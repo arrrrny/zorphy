@@ -38,7 +38,7 @@ an invasive `hide` on the library import; the acceptance criteria (one
 authoritative helper in `shared_part_builder/`, loop collapsed) are met either
 way.
 
-## RED (before the implementation)
+## **RED evidence** — before the implementation (helper did not exist)
 
 The new `findPackageConfigRoot` tests did not exist as a working symbol: the
 helper was not yet defined, so the test file did not load.
