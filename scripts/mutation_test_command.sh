@@ -16,47 +16,94 @@ SCOPE_FILE="${1:-$ROOT_DIR/zorphy/mutation-scope.xml}"
 TEST_TARGET="${2:-test/runtime}"
 
 cd "$ROOT_DIR/zorphy"
-# The sweep runs as a LADDER of test commands, cheapest first. mutation_test
-# (lib/src/core/test_runner.dart `run`) stops at the first command whose result
-# is not `undetected`, so a mutant is killed by whichever command detects it and
-# the expensive command only ever runs for the survivors of the cheap one.
+
+# The mutation ladder, cheapest first. `mutation_test` stops at the first
+# command whose result is not `undetected`; this script is the manifest's single
+# command, so the rungs below ARE the ladder and `set -e` is what stops it at
+# the first rung that detects a mutant.
 #
-# Why a ladder and not one command (issue #468): the analyzer-backed suite
-# (`archetype_parser_evaluated_test.dart`) is the ONLY coverage for
-# `lib/src/parser/archetype_parser.dart`, and one run of it costs ~76 s —
-# running it for all ~1029 mutants would add ~21 h to the gate and was rightly
-# called out at review. Excluding it outright (the previous shape) left the 38
-# parser mutants undetected, because the pure-unit suite never exercises the
-# analyzer element API the parser is built on.
+# This order is the fix for #1441. The old shape ran `--exclude-tags analyzer`
+# and `--tags analyzer` inside Rung 1, so every mutant paid the ~76 s analyzer
+# pass before the cheap pure-unit rungs (CLI, emission unit, migration, MCP
+# unit, annotation suite) ever ran — and only then fell through to the ~2 m
+# contract test. Now: Rung 1 (cheap broad pass) -> fast pure-unit rungs ->
+# analyzer pass -> heavy contract/evaluated strictly last. A mutant the cheap
+# rungs kill never reaches the analyzer pass.
 #
-# So: the pure-unit runtime suite kills almost everything in ~2 s per mutant,
-# and only the survivors — in practice the archetype-parser mutants — pay for
-# one analyzer run. The `analyzer` tag stays on the suite so the ordinary
-# `dart test` gate still reaches those tests.
-#
-# The second command runs the analyzer-tagged suites ALONE, not the whole
-# target: the survivors of the first command are exactly the mutants the
-# pure-unit contract does not cover, so re-running the whole target would
-# charge every survivor for the pure-unit suite twice over (it was just run)
-# and would also drag in analyzer suites that the pure-unit pass excludes but
-# that cover OTHER files. `declared_type_text_evaluated_test.dart` is exactly
-# such a file: analyzer-backed, untagged, and it trips its 30 s per-test
-# timeout under host load — a flake there aborts the sweep with "test commands
-# failed with unmodified code", which reads as a red gate for a PR that never
-# touched it.
-#
-# A narrowed `TEST_TARGET` (one analyzer suite) needs only one command: the
-# cheap pass would select nothing, and `dart test` answers "No tests match"
-# with a non-zero exit — mutation_test counts a non-zero exit as "mutant
-# killed", so the sweep would report 100% killed while testing nothing.
+# The narrow target cases are preserved for targeted re-runs; the manifest
+# invokes this script with no argument, which runs the full ladder on
+# `test/runtime`.
 ANALYZER_TARGET="test/runtime/archetype_parser_evaluated_test.dart"
-if [ "${TEST_TARGET}" = "$ANALYZER_TARGET" ]; then
+if [ "$TEST_TARGET" = "$ANALYZER_TARGET" ]; then
   dart test -j 2 "$ANALYZER_TARGET"
-else
-  dart test -j 2 --exclude-tags analyzer "$TEST_TARGET"
-  dart test -j 2 --tags analyzer "$TEST_TARGET"
+  exit 0
 fi
 
+# Rung 1 — the broad cheap pure-unit pass on the runtime target.
+dart test -j 2 --exclude-tags analyzer "$TEST_TARGET"
+
+# --- Fast pure-unit rungs: before the analyzer pass, so a survivor of these
+# never pays ~76 s first. ---
+
+# CLI command modules + field splitter. Only the fast in-process tests are
+# named (runner_test's subprocess cases and the signal-forwarding spawns are
+# too costly per mutant); they run before the analyzer rung so a CLI survivor
+# does not pay ~76 s first.
+dart test -j 2 test/cli/commands test/cli/utils/field_parser_test.dart
+# Cheap emission unit rungs (the #1303 per-file fixes): spawn-free unit files
+# (~2 s each) that no ladder command reached before, so their lib files were
+# ungraded. The analyzer-backed and subprocess suites stay out.
+dart test -j 1 test/emission/entity_descriptor_generator/sections_b_test.dart test/contract_test/contract_test_ast_emitter/boundary_rows_test.dart test/emission/boundary_codec_emitter/encode_typeparams_test.dart test/emission/boundary_codec_emitter/towire_body_test.dart
+# The paired test for lib/src/emission/wire_codec_table_emitter.dart (#1264):
+# its mutants were false survivors until this rung ran.
+dart test -j 2 test/emission/wire_codec_table_emitter_test.dart
+# The migration suite is the oracle for v3_codemod.dart's text rewrites (#1069).
+dart test -j 2 test/migration/v3_codemod_test.dart
+# The polymorphic_class_emitter parts: pure unit, analyzer-free, cheap.
+dart test -j 2 test/emission/polymorphic_class_emitter
+# variant_scanner ($Variant -> fromTrusted retargeting), fast and ahead of the
+# slow contract test.
+dart test -j 2 test/emission/variant_scanner_test.dart
+# MCP unit tests: the field/variant decoders and the more_tools handlers the
+# fast suites leave open.
+dart test -j 2 test/mcp/zorphy_mcp_server/definitions_test.dart
+dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart
+# The annotation package's own suite: an extension the ANNOTATION tests assert
+# is graded by tests that never call it otherwise. 202 tests in ~15 s, and
+# only its survivors pay for it.
+bash ../scripts/mutation_annotation_suite.sh
+# Paired pure-unit tests for the ten emitters promoted out of the exclusion
+# registry (#1441). Every one is a pure in-memory code_builder AST assertion —
+# none spawns a compiler — so they stay in the cheap phase. The entity_fields
+# compile test was split out of entity_fields_generator_test.dart (it runs
+# `dart pub get` + `dart analyze` on a fixture and is deliberately NOT in the
+# ladder); the polymorphic_matcher/morphing paired tests are new (they were
+# missing entirely).
+dart test -j 2 \
+  test/emission/archetype_composer_test.dart \
+  test/emission/boundary_codec_emitter_test.dart \
+  test/emission/entity_fields_generator_test.dart \
+  test/emission/json_pointer_emitter_test.dart \
+  test/emission/lens_emitter_test.dart \
+  test/emission/mock_fixture_emitter_test.dart \
+  test/emission/polymorphic_class_emitter_test.dart \
+  test/emission/polymorphic_matcher_emitter_test.dart \
+  test/emission/polymorphic_morphing_emitter_test.dart \
+  test/emission/construct_mode_test.dart
+
+# --- Analyzer rung: after the fast rungs, so only their survivors pay ~76 s. ---
+# The analyzer-backed leg (#823 const-constructor mirroring) and the full
+# analyzer-tagged runtime pass (archetype_parser_evaluated and friends).
+dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart test/runtime/intent_emitter_evaluated_test.dart
+dart test -j 2 --tags analyzer test/runtime
+
+# --- Heavy contract/evaluated suites: strictly last. ---
+# The MCP barrel's stdio loop (~2 m): the cheapest suite that pins every mcp/
+# barrel mutant, and last so only mutants nothing above detects pay for it.
+dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart
+
+# Format preflight (non-writing): a sweep must never reformat the tree it
+# grades. Kept as the script's final step, as before.
 targets=()
 while IFS= read -r target; do
   [ -z "$target" ] && continue
