@@ -367,6 +367,55 @@ void main() {
       expect(ZorphyCollections.hash(one), isNot(ZorphyCollections.hash(p)));
     });
 
+    test(
+      'equals is hash-gated: a cyclic value and its depth-shifted twin differ',
+      () {
+        // `c` is a self-loop with a trailing scalar; `copy` repeats the same
+        // elements but reaches `c` one level down. They share one infinite
+        // unfolding, so the coinductive comparison used to close them equal
+        // while the path-sensitive hashes differed — breaking
+        // `a == b => a.hashCode == b.hashCode` for every op that carries the
+        // value (review finding, PR #1617).
+        final c = <Object?>[];
+        c.add(c);
+        c.add(0);
+        final copy = List<Object?>.of(c);
+        expect(ZorphyCollections.hash(c), isNot(ZorphyCollections.hash(copy)));
+        expect(ZorphyCollections.equals(c, copy), isFalse);
+        expect(ZorphyCollections.equals(copy, c), isFalse);
+        // An isomorphic cycle with the same shape still agrees on both.
+        final twin = <Object?>[];
+        twin.add(twin);
+        twin.add(0);
+        expect(ZorphyCollections.equals(c, twin), isTrue);
+        expect(ZorphyCollections.hash(c), ZorphyCollections.hash(twin));
+      },
+    );
+
+    test(
+      'equals is hash-gated: a single-element wrapper around a 2-cycle differs',
+      () {
+        final p = <Object?>[];
+        final q = <Object?>[];
+        p.add(q);
+        q.add(p);
+        final wrapped = <Object?>[p];
+        expect(
+          ZorphyCollections.hash(wrapped),
+          isNot(ZorphyCollections.hash(p)),
+        );
+        expect(ZorphyCollections.equals(wrapped, p), isFalse);
+        expect(ZorphyCollections.equals(p, wrapped), isFalse);
+        // The same 2-cycle shape still compares equal to an isomorphic one.
+        final p2 = <Object?>[];
+        final q2 = <Object?>[];
+        p2.add(q2);
+        q2.add(p2);
+        expect(ZorphyCollections.equals(p, p2), isTrue);
+        expect(ZorphyCollections.hash(p), ZorphyCollections.hash(p2));
+      },
+    );
+
     test('a cyclic structure is not equal to an acyclic one', () {
       final cyclic = <Object?>[];
       cyclic.add(cyclic);

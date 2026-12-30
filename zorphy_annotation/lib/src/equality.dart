@@ -27,7 +27,7 @@ class ListEquality<T> {
   bool equals(List<Object?>? a, List<Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, _EqMemo(), 0);
+    return _deepEqualsWithHashGate(a, b);
   }
 
   /// Hash of [list] consistent with [equals].
@@ -53,7 +53,7 @@ class MapEquality<K, V> {
   bool equals(Map<Object?, Object?>? a, Map<Object?, Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, _EqMemo(), 0);
+    return _deepEqualsWithHashGate(a, b);
   }
 
   /// Hash of [map] consistent with [equals].
@@ -122,7 +122,26 @@ abstract final class ZorphyCollections {
   static int hash(Object? value) => _deepHash(value);
 }
 
-bool _deepEquals(Object? a, Object? b) => _deepCollections(a, b, _EqMemo(), 0);
+bool _deepEquals(Object? a, Object? b) => _deepEqualsWithHashGate(a, b);
+
+/// Deep equality that upholds the `==`/`hashCode` contract against [_deepHash].
+///
+/// The coinductive comparison closes isomorphic cycles equal, but the cyclic
+/// hash is path-sensitive: a self-loop `c = [c, 0]` and its `[c, 0]` twin
+/// reach the same cycle at different depths, and a 2-cycle wrapped in a
+/// single-element list hashes one sentinel layer deeper. Such a pair used to
+/// compare equal while hashing apart, so a patch op carrying it compared equal
+/// with a different `hashCode` (review finding, PR #1617). An equal verdict on
+/// a collection is therefore confirmed against [_deepHash] — the exact function
+/// every `hashCode` calls — so `equals` can never accept a pair that hashes
+/// apart. A non-collection left operand keeps the plain `a == b` fallback:
+/// asymmetric equality is the scalar's own contract (its `hashCode` may differ
+/// from the right operand's while still preserving argument order).
+bool _deepEqualsWithHashGate(Object? a, Object? b) {
+  if (!_deepCollections(a, b, _EqMemo(), 0)) return false;
+  if (a is! List && a is! Map && a is! Set) return true;
+  return _deepHash(a) == _deepHash(b);
+}
 
 /// Identity-keyed pair of objects, used to track collection comparisons.
 class _ObjectPair {
