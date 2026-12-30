@@ -4,7 +4,6 @@
 # paired asserting test (or is deleted); scripts/check_test_pairing.sh fails on
 # a stale entry. Never add a line to silence the gate for a new source: write
 # its paired test instead.
-zorphy_annotation/lib/src/map_patch_op.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/patch.dart
 zorphy_annotation/lib/src/query/query_iterables.dart

@@ -367,6 +367,55 @@ void main() {
       expect(ZorphyCollections.hash(one), isNot(ZorphyCollections.hash(p)));
     });
 
+    test(
+      'equals is hash-gated: a cyclic value and its depth-shifted twin differ',
+      () {
+        // `c` is a self-loop with a trailing scalar; `copy` repeats the same
+        // elements but reaches `c` one level down. They share one infinite
+        // unfolding, so the coinductive comparison used to close them equal
+        // while the path-sensitive hashes differed — breaking
+        // `a == b => a.hashCode == b.hashCode` for every op that carries the
+        // value (review finding, PR #1617).
+        final c = <Object?>[];
+        c.add(c);
+        c.add(0);
+        final copy = List<Object?>.of(c);
+        expect(ZorphyCollections.hash(c), isNot(ZorphyCollections.hash(copy)));
+        expect(ZorphyCollections.equals(c, copy), isFalse);
+        expect(ZorphyCollections.equals(copy, c), isFalse);
+        // An isomorphic cycle with the same shape still agrees on both.
+        final twin = <Object?>[];
+        twin.add(twin);
+        twin.add(0);
+        expect(ZorphyCollections.equals(c, twin), isTrue);
+        expect(ZorphyCollections.hash(c), ZorphyCollections.hash(twin));
+      },
+    );
+
+    test(
+      'equals is hash-gated: a single-element wrapper around a 2-cycle differs',
+      () {
+        final p = <Object?>[];
+        final q = <Object?>[];
+        p.add(q);
+        q.add(p);
+        final wrapped = <Object?>[p];
+        expect(
+          ZorphyCollections.hash(wrapped),
+          isNot(ZorphyCollections.hash(p)),
+        );
+        expect(ZorphyCollections.equals(wrapped, p), isFalse);
+        expect(ZorphyCollections.equals(p, wrapped), isFalse);
+        // The same 2-cycle shape still compares equal to an isomorphic one.
+        final p2 = <Object?>[];
+        final q2 = <Object?>[];
+        p2.add(q2);
+        q2.add(p2);
+        expect(ZorphyCollections.equals(p, p2), isTrue);
+        expect(ZorphyCollections.hash(p), ZorphyCollections.hash(p2));
+      },
+    );
+
     test('a cyclic structure is not equal to an acyclic one', () {
       final cyclic = <Object?>[];
       cyclic.add(cyclic);
@@ -492,6 +541,151 @@ void main() {
       final h2 = await Isolate.run(() => ZorphyCollections.hash(shared))
           .timeout(const Duration(seconds: 15));
       expect(h1, h2, reason: 'hash must be deterministic');
+    });
+  });
+
+  group('ZorphyCollections.equals deep map keys (#1551)', () {
+    test('maps with list keys compare equal when the keys deep-equal', () {
+      // The reported defect: `{[1]: 'a'}` and `{[1]: 'a'}` are different maps
+      // (Dart List `==` is identity), so the old shallow `containsKey` said
+      // false while `_deepHashValue` hashed both keys deeply and reported
+      // equal hashes — an equals/hashCode contract violation.
+      final a = <List<int>, String>{
+        [1]: 'a',
+      };
+      final b = <List<int>, String>{
+        [1]: 'a',
+      };
+      expect(identical(a.keys.first, b.keys.first), isFalse);
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+    });
+
+    test('maps with list keys still distinguish different keys', () {
+      final a = <List<int>, String>{
+        [1]: 'a',
+      };
+      final b = <List<int>, String>{
+        [1, 2]: 'a',
+      };
+      expect(ZorphyCollections.equals(a, b), isFalse);
+      expect(ZorphyCollections.equals(b, a), isFalse);
+    });
+
+    test('maps with map keys compare equal when the keys deep-equal', () {
+      final a = <Map<String, int>, String>{
+        {'k': 1}: 'v',
+      };
+      final b = <Map<String, int>, String>{
+        {'k': 1}: 'v',
+      };
+      expect(identical(a.keys.first, b.keys.first), isFalse);
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+    });
+
+    test('nested collection keys (map keyed by map keyed by list)', () {
+      final a = <Map<List<int>, int>, String>{
+        <List<int>, int>{
+          [1]: 1,
+        }: 'v',
+      };
+      final b = <Map<List<int>, int>, String>{
+        <List<int>, int>{
+          [1]: 1,
+        }: 'v',
+      };
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+    });
+
+    test('a collection key is not confused with a scalar key', () {
+      final a = <Object?, Object?>{1: 'int'};
+      final b = <Object?, Object?>{
+        [1]: 'int',
+      };
+      expect(ZorphyCollections.equals(a, b), isFalse);
+      expect(ZorphyCollections.equals(b, a), isFalse);
+    });
+
+    test('same collection keys with different values differ', () {
+      final a = <List<int>, String>{
+        [1]: 'a',
+      };
+      final b = <List<int>, String>{
+        [1]: 'b',
+      };
+      expect(ZorphyCollections.equals(a, b), isFalse);
+      expect(ZorphyCollections.equals(b, a), isFalse);
+    });
+
+    test('a map mixing scalar and collection keys matches correctly', () {
+      final a = <Object?, Object?>{
+        'scalar': 1,
+        [1, 2]: 'deep',
+        3: <int>[3],
+      };
+      final b = <Object?, Object?>{
+        [1, 2]: 'deep',
+        3: <int>[3],
+        'scalar': 1,
+      };
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+      final c = <Object?, Object?>{
+        [1, 2]: 'deep',
+        3: <int>[3],
+        'scalar': 2,
+      };
+      expect(ZorphyCollections.equals(a, c), isFalse);
+    });
+
+    test('scalar-key maps compare and hash correctly (fast path retained)', () {
+      final a = <String, int>{'x': 1, 'y': 2};
+      final b = <String, int>{'y': 2, 'x': 1};
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+      expect(
+        ZorphyCollections.equals(a, <String, int>{'x': 1, 'y': 3}),
+        isFalse,
+      );
+      expect(ZorphyCollections.equals(a, <String, int>{'x': 1}), isFalse);
+    });
+
+    test('large scalar-key map compares equal in bounded time (no O(N^2))', () {
+      const n = 500;
+      final a = <int, String>{};
+      final b = <int, String>{};
+      for (var i = 0; i < n; i++) {
+        a[i] = 'v$i';
+      }
+      for (var i = n - 1; i >= 0; i--) {
+        b[i] = 'v$i'; // same entries, reversed insertion order
+      }
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+    });
+
+    test('duplicate deep-equal distinct keys in swapped order compare equal (regression)', () {
+      // Two non-scalar keys that deep-equal but are distinct instances (a
+      // codec rebuild can hold both). The consumed-index scan used to take
+      // the FIRST free candidate, compare its value, and give up on a value
+      // mismatch instead of trying the next free candidate — reporting
+      // unequal for maps that are equal (review finding on #1612).
+      final k1 = <int>[1];
+      final k2 = <int>[1];
+      final a = <Object?, Object?>{k1: 'x', k2: 'y'};
+      final b = <Object?, Object?>{k2: 'y', k1: 'x'};
+      expect(identical(k1, k2), isFalse);
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
     });
   });
 }
