@@ -46,6 +46,8 @@ class _ZorphySharedPartBuilder extends Builder {
 
   static Expando<Map<String, _PkgGraph>> _packageGraphCache = Expando();
 
+  // Insertion-ordered (map literal) so overflow evicts the OLDEST entry via
+  // keys.first instead of clearing the whole cache (#1592).
   static final Map<String, _CachedIr> _irCache = {};
   static final Map<String, ArchetypeLibraryIr> _libraryIrCache = {};
   static Object? _irCacheKey;
@@ -322,9 +324,13 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
       parsedLibraries: parsed,
     );
     if (key != null) {
-      if (_ZorphySharedPartBuilder._irCache.length >=
+      while (_ZorphySharedPartBuilder._irCache.length >=
           _ZorphySharedPartBuilder.irCacheLimit) {
-        _ZorphySharedPartBuilder._irCache.clear();
+        // Bounded FIFO eviction: drop the oldest entry until under the bound,
+        // keep the rest (#1592).
+        _ZorphySharedPartBuilder._irCache.remove(
+          _ZorphySharedPartBuilder._irCache.keys.first,
+        );
       }
       _ZorphySharedPartBuilder._irCache[key] = _CachedIr(
         ir,
@@ -354,9 +360,13 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
         continue;
       }
       final value = ArchetypeParser.parseLibrary(entry.value);
-      if (_ZorphySharedPartBuilder._libraryIrCache.length >=
+      while (_ZorphySharedPartBuilder._libraryIrCache.length >=
           _ZorphySharedPartBuilder.libraryIrCacheLimit) {
-        _ZorphySharedPartBuilder._libraryIrCache.clear();
+        // Bounded FIFO eviction: drop the oldest entry until under the bound,
+        // keep the rest (#1592).
+        _ZorphySharedPartBuilder._libraryIrCache.remove(
+          _ZorphySharedPartBuilder._libraryIrCache.keys.first,
+        );
       }
       _ZorphySharedPartBuilder._libraryIrCache[entry.key] = value;
       parsed[entry.value] = value;

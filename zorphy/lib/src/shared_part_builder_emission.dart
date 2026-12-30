@@ -1,10 +1,31 @@
 part of 'shared_part_builder.dart';
 
-/// Number of [DartFormatter] constructions, for the memoization regression
-/// test (#1592). Instrumentation only — the memoization cache lands with the
-/// fix; the counter must stay flat across repeated identical
-/// (languageVersion, trailingCommas) keys once memoized.
+typedef _FormatterKey = (Version, TrailingCommas);
+
+/// Memoized [DartFormatter]s keyed by the exact pair the formatter is built
+/// from, so repeated builds with the same consumer language version and
+/// trailing-commas policy reuse one formatter instead of allocating a new one
+/// per build step (#1592). Bounded by the distinct configs consumers can
+/// request (a few language versions x two policies).
+final Map<_FormatterKey, DartFormatter> _formatterCache = {};
+
+/// Number of [DartFormatter] constructions, observed by the memoization
+/// regression test (#1592): it must stay flat across repeated identical keys
+/// once memoized.
 int _formatterConstructions = 0;
+
+DartFormatter _formatterFor(Version version, TrailingCommas trailingCommas) {
+  final key = (version, trailingCommas);
+  final cached = _formatterCache[key];
+  if (cached != null) return cached;
+  final created = DartFormatter(
+    languageVersion: version,
+    trailingCommas: trailingCommas,
+  );
+  _formatterConstructions++;
+  _formatterCache[key] = created;
+  return created;
+}
 
 /// The `// ignore_for_file` header `PartBuilder` used to prepend.
 ///
@@ -87,11 +108,7 @@ String _format(
 }) {
   final version = canonicalFormatVersion(languageVersion);
   try {
-    final formatter = DartFormatter(
-      languageVersion: version,
-      trailingCommas: trailingCommas,
-    );
-    _formatterConstructions++;
+    final formatter = _formatterFor(version, trailingCommas);
     return formatter.format(source, uri: sourcePath);
   } on FormatterException catch (error) {
     throw InvalidGenerationSourceError(
@@ -128,7 +145,10 @@ String formatSourceForTest(
 int get formatterConstructionsForTest => _formatterConstructions;
 
 @visibleForTesting
-void resetFormatterCachesForTest() => _formatterConstructions = 0;
+void resetFormatterCachesForTest() {
+  _formatterCache.clear();
+  _formatterConstructions = 0;
+}
 
 /// The trailing-commas policy the consumer's formatter config asks for.
 ///
