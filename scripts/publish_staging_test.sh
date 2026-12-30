@@ -90,10 +90,50 @@ else
     pass "no blanket git add . / add -A / add -u in publish.sh"
 fi
 
-if grep -q 'stage_release_paths' "$PUBLISH_SH"; then
-    pass "publish.sh uses the explicit stage_release_paths helper"
+echo "== #1569 static: both commit call sites pass a path array =="
+# The release commit and the post-publish lock-refresh commit must each call
+# stage_release_paths with an explicit path array. A bare helper name, a missing
+# second invocation, or a single array argument must all fail (the old test
+# matched the bare name only — blind to a missing/second/bare call site).
+array_call_sites() {
+    grep -vE '^[[:space:]]*#' "$1" | grep -cE 'stage_release_paths.*\[@\]' || true
+}
+sites="$(array_call_sites "$PUBLISH_SH")"
+if [ "$sites" -eq 2 ] \
+   && grep -qE 'stage_release_paths.*\$\{RELEASE_PATHS\[@\]\}' "$PUBLISH_SH" \
+   && grep -qE 'stage_release_paths.*\$\{POST_PUBLISH_PATHS\[@\]\}' "$PUBLISH_SH"; then
+    pass "both call sites (release + post-publish) stage via a path array"
 else
-    fail "publish.sh does not use stage_release_paths (fix not present)"
+    fail "expected 2 stage_release_paths path-array call sites (RELEASE_PATHS + POST_PUBLISH_PATHS), found $sites"
+fi
+
+# Self-check: the detector is not vacuous — reject a single-site file and a
+# bare-name-only file, the two blind spots of the old name-only grep.
+SELF="$(mktemp -d "${TMPDIR:-/tmp}/publish-staging-test.XXXXXX")"
+printf '%s\n' 'stage_release_paths "$REPO_ROOT" "${RELEASE_PATHS[@]}"' > "$SELF/one.sh"
+if [ "$(array_call_sites "$SELF/one.sh")" -ne 2 ]; then
+    pass "detector rejects a single call site"
+else
+    fail "detector did not reject a single call site (vacuous check)"
+fi
+printf '%s\n' 'stage_release_paths "$REPO_ROOT"' 'stage_release_paths "$REPO_ROOT"' > "$SELF/bare.sh"
+if [ "$(array_call_sites "$SELF/bare.sh")" -ne 2 ]; then
+    pass "detector rejects bare-name-only calls (no path array)"
+else
+    fail "detector did not reject bare-name calls (vacuous check)"
+fi
+rm -rf "$SELF"
+
+echo "== #1569 static: post-publish lock refresh covers the migrator example lock =="
+# publish_after_indexing rewrites zorphy_migrator/example/pubspec.lock (example
+# resolution is on); it must be copied from the enforced tree AND accepted by
+# the post-publish path list, or stage_release_paths aborts after all three
+# packages published, before the lock commit/push/tags.
+if grep -qE 'for pkg in .*zorphy_migrator/example' "$PUBLISH_SH" \
+   && grep -qE '"zorphy_migrator/example/pubspec\.lock"' "$PUBLISH_SH"; then
+    pass "copy loop + POST_PUBLISH_PATHS include zorphy_migrator/example/pubspec.lock"
+else
+    fail "zorphy_migrator/example/pubspec.lock missing from copy loop or POST_PUBLISH_PATHS"
 fi
 
 echo "== #1569 behavioral: stage_release_paths on a throwaway repo =="
@@ -172,6 +212,25 @@ else
         pass "skips non-existent explicit paths"
     else
         fail "non-existent explicit path caused abort"
+    fi
+
+    # 5. A failing `git status` must abort (never read as "clean" and stage).
+    #    #1569 follow-up: gate the status exit code before filtering.
+    d="$(mktemp -d "${TMPDIR:-/tmp}/publish-staging-test.XXXXXX")"
+    TMPDIRS+=("$d")
+    mkdir -p "$d/zorphy"
+    printf 'release\n' > "$d/zorphy/pubspec.yaml"
+    # $d is not a git repo, so `git status` fails (exit 128); the helper must
+    # abort and stage nothing rather than treating the error as clean.
+    if stage_release_paths "$d" "${EXPLICIT[@]}" 2>/dev/null; then
+        fail "expected abort when git status fails (not a git repo)"
+    else
+        pass "aborts when git status fails"
+    fi
+    if [ -n "$(git -C "$d" diff --cached --name-only 2>/dev/null)" ]; then
+        fail "staged something when git status failed"
+    else
+        pass "nothing staged when git status failed"
     fi
 fi
 

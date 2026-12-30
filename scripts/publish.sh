@@ -17,11 +17,20 @@ stage_release_paths() {
     shift
     local -a paths=("$@")
     local -a existing=()
-    local p unexpected
+    local p unexpected status_out status_rc=0
     for p in "${paths[@]}"; do
         [ -e "$repo/$p" ] && existing+=("$p")
     done
-    unexpected="$(git -C "$repo" status --porcelain --untracked-files=all | cut -c4- | grep -vxF -f <(for e in "${existing[@]}"; do echo "$e"; done) | grep -v '^$' || true)"
+    # Capture the status output separately and gate on its exit status BEFORE
+    # filtering: a failing `git status` must abort, never be read as "clean"
+    # (which would stage anyway). #1569 follow-up: fail closed on status errors.
+    status_out="$(git -C "$repo" status --porcelain --untracked-files=all)" || status_rc=$?
+    if [ "$status_rc" -ne 0 ]; then
+        echo "❌ Aborting release commit: git status failed (exit $status_rc):" >&2
+        git -C "$repo" status --porcelain --untracked-files=all >&2 || true
+        return 1
+    fi
+    unexpected="$(printf '%s\n' "$status_out" | cut -c4- | grep -vxF -f <(for e in "${existing[@]}"; do echo "$e"; done) | grep -v '^$' || true)"
     if [ -n "$unexpected" ]; then
         echo "❌ Aborting release commit: unexpected dirty/untracked files:" >&2
         echo "$unexpected" | sed 's/^/   /' >&2
@@ -491,7 +500,7 @@ post_publish_verify() {
     #    re-editing in the maintainer worktree) guarantees the committed files
     #    are exactly the ones CI will enforce on the release tip.
     if ! $DRY_RUN; then
-        for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example; do
+        for pkg in zorphy_annotation zorphy zorphy_migrator zorphy/example zorphy_migrator/example; do
             run cp "$check_dir/$pkg/pubspec.lock" "$REPO_ROOT/$pkg/pubspec.lock"
         done
         run cp "$check_dir/zorphy/pubspec.yaml" "$REPO_ROOT/zorphy/pubspec.yaml"
@@ -532,6 +541,7 @@ post_publish_verify() {
         "zorphy/pubspec.lock"
         "zorphy_migrator/pubspec.lock"
         "zorphy/example/pubspec.lock"
+        "zorphy_migrator/example/pubspec.lock"
         "zorphy/pubspec.yaml"
         "zorphy_migrator/pubspec.yaml"
         "zorphy/api.txt"
