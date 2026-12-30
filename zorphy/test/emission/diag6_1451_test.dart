@@ -12,9 +12,6 @@ Future<String> _compose(String source) async {
   final fixture = Directory(root).createTempSync('fixture_');
   addTearDown(() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
-    if (Directory(root).existsSync()) {
-      Directory(root).deleteSync(recursive: true);
-    }
   });
   final path = '${fixture.path}/probe.dart';
   File(path).writeAsStringSync(source);
