@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
 import 'package:package_config/package_config.dart';
+import 'package:source_gen/source_gen.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
 
@@ -236,6 +237,32 @@ abstract class \$Shape {
           '_validatePartDirective re-read the input via readAsString even '
           'though the AST was already resolved (#1587); it must reuse the '
           'parsed CompilationUnit instead.',
+    );
+  });
+
+  test('#1587: a missing part directive with the AST available throws and '
+      'does not re-read the input', () async {
+    write('nodes.dart', '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+'''); // deliberately no `part 'nodes.zorphy.dart';`
+    final resolver = await resolveSharedPartRootResolver(
+      tempDir.path,
+      'nodes.dart',
+    );
+    final buildStep = _CountingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
+    await expectLater(
+      zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep),
+      throwsA(isA<InvalidGenerationSourceError>()),
+    );
+    expect(
+      buildStep.inputReads,
+      0,
+      reason: 'the AST path threw before re-reading the input (#1587)',
     );
   });
 }
