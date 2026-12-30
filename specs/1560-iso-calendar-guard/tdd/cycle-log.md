@@ -53,3 +53,26 @@ A standalone replica was diffed against `DateTime.tryParse` acceptance over a
 wideners.
 
 **GREEN evidence.** (filled after the fix lands — see the fix commit)
+
+- `cd zorphy_annotation && dart test test/patch_wire/wire_value_test.dart -j 2`
+  → `00:00 +30: All tests passed!` (the four G13 tests that were red now
+  green; the pre-existing #215/#1445 cases untouched).
+- `cd zorphy_annotation && dart analyze --fatal-warnings` → `No issues found!`
+- blast-radius (zorphy): `wire_capability_matrix_test.dart`,
+  `patch_wire_evaluated_test.dart`, `patch_wire_primitives_evaluated_test.dart`
+  → `All tests passed!` (+53); annotation caller
+  `patch_wire_review_fixes_test.dart` → `All tests passed!` (+11).
+- Grammar validation before landing: a standalone replica of the new matcher
+  diffed against `DateTime.tryParse` over a 111-string battery → 0 regressions,
+  0 wrong accepts, 0 wideners. A 13,500-case generated fuzz (year/date/time/
+  offset/fraction/separator cross-product, extended and compact, signed and
+  unsigned) on the final grammar → 0 grammar gaps (no `tryParse`-accepted
+  string missed), 0 wideners (the matcher accepts nothing `tryParse` rejects);
+  the 6,685 `tryParse`-accepted-but-rejected strings are all
+  grammar-matched-and-bounds-failed (invalid), never grammar-missed.
+- Mutation (manual — `zmutation_gate` not installed on this host): the
+  offset-hour/minute-bounds mutant is KILLED by the G13 offset tests. The
+  fail-closed and tz-without-time branches are equivalent — the fuzz shows the
+  grammar is comprehensive (0 gaps, 0 wideners), so those branches only fire
+  for strings `DateTime.tryParse` rejects, which the public API already
+  rejects via its own `tryParse` gate; no observable input distinguishes them.
