@@ -102,10 +102,14 @@ abstract class \$Shape {
     /// (name -> rootUri) and returns the config path. Real filesystem.
     String writeConfig(String root, Map<String, String> packages) {
       final entries = packages.entries
-          .map((e) => '    {"name": "${e.key}", "rootUri": "${e.value}", '
-              '"packageUri": "lib/", "languageVersion": "2.12"}')
+          .map(
+            (e) =>
+                '    {"name": "${e.key}", "rootUri": "${e.value}", '
+                '"packageUri": "lib/", "languageVersion": "2.12"}',
+          )
           .join(',\n');
-      final dotTool = Directory('${root}/.dart_tool')..createSync(recursive: true);
+      final dotTool = Directory('$root/.dart_tool')
+        ..createSync(recursive: true);
       final config = '${dotTool.path}/package_config.json';
       File(config).writeAsStringSync('{\n  "packages": [\n$entries\n  ]\n}\n');
       return config;
@@ -122,21 +126,24 @@ abstract class \$Shape {
       }
     }
 
-    test('walks up from a nested dir to the nearest config listing the package',
-        () {
-      final root = Directory.systemTemp.createTempSync('zorphy_fc1_');
-      try {
-        Directory('${root.path}/my_pkg/lib').createSync(recursive: true);
-        File('${root.path}/my_pkg/lib/a.dart').writeAsStringSync('');
-        writeConfig(root.path, {'my_pkg': '../my_pkg'});
-        final nested = Directory('${root.path}/a/b/c')..createSync(recursive: true);
-        inCwd(nested.path, () {
-          expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
-        });
-      } finally {
-        root.deleteSync(recursive: true);
-      }
-    });
+    test(
+      'walks up from a nested dir to the nearest config listing the package',
+      () {
+        final root = Directory.systemTemp.createTempSync('zorphy_fc1_');
+        try {
+          Directory('${root.path}/my_pkg/lib').createSync(recursive: true);
+          File('${root.path}/my_pkg/lib/a.dart').writeAsStringSync('');
+          writeConfig(root.path, {'my_pkg': '../my_pkg'});
+          final nested = Directory('${root.path}/a/b/c')
+            ..createSync(recursive: true);
+          inCwd(nested.path, () {
+            expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
+          });
+        } finally {
+          root.deleteSync(recursive: true);
+        }
+      },
+    );
 
     test('a nearer config that does not list the package is skipped; the '
         'farther one wins', () {
@@ -151,7 +158,8 @@ abstract class \$Shape {
           '{"packages":[{"name":"other","rootUri":"../other",'
           '"packageUri":"lib/","languageVersion":"2.12"}]}',
         );
-        final nested = Directory('${root.path}/sub/a')..createSync(recursive: true);
+        final nested = Directory('${root.path}/sub/a')
+          ..createSync(recursive: true);
         inCwd(nested.path, () {
           expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
         });
@@ -164,7 +172,8 @@ abstract class \$Shape {
       final root = Directory.systemTemp.createTempSync('zorphy_fc3_');
       try {
         writeConfig(root.path, {'other_pkg': '../other_pkg'});
-        final nested = Directory('${root.path}/x/y')..createSync(recursive: true);
+        final nested = Directory('${root.path}/x/y')
+          ..createSync(recursive: true);
         inCwd(nested.path, () {
           expect(findPackageConfigRoot('my_pkg'), isNull);
         });
@@ -195,11 +204,12 @@ abstract class \$Shape {
         Directory('${root.path}/my_pkg/lib').createSync(recursive: true);
         File('${root.path}/my_pkg/lib/a.dart').writeAsStringSync('');
         writeConfig(root.path, {'my_pkg': '../my_pkg'});
-        final near = Directory('${root.path}/sub/.dart_tool')..createSync(recursive: true);
-        File('${near.path}/package_config.json').writeAsStringSync(
-          '{ this is not json ',
-        );
-        final nested = Directory('${root.path}/sub')..createSync(recursive: true);
+        final near = Directory('${root.path}/sub/.dart_tool')
+          ..createSync(recursive: true);
+        File('${near.path}/package_config.json')
+            .writeAsStringSync('{ this is not json ');
+        final nested = Directory('${root.path}/sub')
+          ..createSync(recursive: true);
         inCwd(nested.path, () {
           expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
         });
@@ -212,16 +222,19 @@ abstract class \$Shape {
         'continues to a farther valid config', () {
       final root = Directory.systemTemp.createTempSync('zorphy_fc6_');
       try {
-        final near = Directory('${root.path}/sub/.dart_tool')..createSync(recursive: true);
+        final near = Directory('${root.path}/sub/.dart_tool')
+          ..createSync(recursive: true);
         File('${near.path}/package_config.json').writeAsStringSync(
           '{"packages":[{"name":"my_pkg","rootUri":"../empty",'
           '"packageUri":"lib/","languageVersion":"2.12"}]}',
         );
-        Directory('${root.path}/sub/empty').createSync(recursive: true); // no lib/
+        Directory('${root.path}/sub/empty')
+            .createSync(recursive: true); // no lib/
         Directory('${root.path}/my_pkg/lib').createSync(recursive: true);
         File('${root.path}/my_pkg/lib/a.dart').writeAsStringSync('');
         writeConfig(root.path, {'my_pkg': '../my_pkg'});
-        final nested = Directory('${root.path}/sub')..createSync(recursive: true);
+        final nested = Directory('${root.path}/sub')
+          ..createSync(recursive: true);
         inCwd(nested.path, () {
           expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
         });

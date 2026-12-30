@@ -110,42 +110,9 @@ extension _ZorphySharedPartBuilderGraph on _ZorphySharedPartBuilder {
     final fromBuild = await fromConfig(await buildStep.packageConfig);
     if (fromBuild != null) return fromBuild;
 
-    // Walk-up fallback for standalone builds / fixtures the build config omits.
-    var dir = Directory.current;
-    while (true) {
-      final configFile = File('${dir.path}/.dart_tool/package_config.json');
-      if (configFile.existsSync()) {
-        try {
-          final decoded =
-              jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
-          for (final raw
-              in (decoded['packages'] as List<dynamic>? ?? const [])) {
-            final entry = raw as Map<String, dynamic>;
-            if (entry['name'] != packageName) continue;
-            final rootUri = entry['rootUri'];
-            if (rootUri is! String) continue;
-            // rootUri is relative to the .dart_tool/ dir holding the config;
-            // the trailing slash makes it resolve as a directory, and the
-            // trailing slash is stripped from the result below.
-            final base = Uri.file('${dir.path}/.dart_tool/');
-            for (final root in <Uri>[
-              base.resolveUri(Uri.parse(rootUri)),
-              Uri.file(dir.path).resolveUri(Uri.parse(rootUri)),
-            ]) {
-              if (root.scheme != 'file') continue;
-              final path = root.toFilePath().replaceAll(RegExp(r'/+$'), '');
-              if (Directory('$path/lib').existsSync()) return path;
-            }
-          }
-        } on Object catch (_) {
-          // A config that will not resolve is skipped, not fatal.
-        }
-      }
-      final parent = dir.parent;
-      if (parent.path == dir.path) break; // reached the filesystem root
-      dir = parent;
-    }
-    return null;
+    // Walk-up fallback for standalone builds / fixtures the build config
+    // omits. Single authoritative walk-up (#1582), shared with the emitter.
+    return findPackageConfigRoot(packageName);
   }
 
   /// The input package's library graph, enumerated ONCE per
