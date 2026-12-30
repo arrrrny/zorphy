@@ -16,6 +16,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/declared_type_text.dart';
@@ -158,6 +159,129 @@ void main() {
           declaredTypeText(callback.element.type, callback),
           'void Function(p.CommandData cb)',
         );
+      },
+    );
+  });
+
+  test(
+    'parseString runs at most once per fragment across N recovery fields',
+    () async {
+      await _withLibrary(
+        {
+          'contract.dart': 'class CommandData {}\n',
+          'types.dart':
+              "import 'contract.dart' as p;\n"
+              'class Holder {\n'
+              '  p.CommandData? a;\n'
+              '  p.CommandData? b;\n'
+              '  p.CommandData? c;\n'
+              '  p.CommandData? d;\n'
+              '  p.CommandData? e;\n'
+              '}\n',
+        },
+        (library) async {
+          final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+          var parses = 0;
+          final countingParse = (String content, String path) {
+            parses++;
+            return parseString(
+              content: content,
+              path: path,
+              throwIfDiagnostics: false,
+            ).unit;
+          };
+          // Every field needs recovery (imported only under `p`, so the display
+          // string is not unprefixed-visible) — all five share one fragment.
+          for (final f in holder.fields) {
+            expect(
+              declaredTypeText(
+                f.type,
+                f.firstFragment,
+                parse: countingParse,
+              ),
+              'p.CommandData?',
+            );
+          }
+          expect(
+            parses,
+            1,
+            reason:
+                'parseString should run once per fragment, not once per field '
+                '(issue #1593)',
+          );
+        },
+      );
+    },
+  );
+
+  test('parseString runs once per library fragment (no cross-library cache '
+      'hit)', () async {
+    int aParses = 0;
+    await _withLibrary(
+      {
+        'contract.dart': 'class CommandData {}\n',
+        'types.dart':
+            "import 'contract.dart' as p;\n"
+            'class Holder {\n'
+            '  p.CommandData? a;\n'
+            '  p.CommandData? b;\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        final countingParse = (String content, String path) {
+          aParses++;
+          return parseString(
+            content: content,
+            path: path,
+            throwIfDiagnostics: false,
+          ).unit;
+        };
+        for (final f in holder.fields) {
+          expect(
+            declaredTypeText(
+              f.type,
+              f.firstFragment,
+              parse: countingParse,
+            ),
+            'p.CommandData?',
+          );
+        }
+        expect(aParses, 1, reason: 'one parse per library fragment (A)');
+      },
+    );
+    int bParses = 0;
+    await _withLibrary(
+      {
+        'other.dart': 'class Other {}\n',
+        'types.dart':
+            "import 'other.dart' as o;\n"
+            'class Holder {\n'
+            '  o.Other? a;\n'
+            '  o.Other? b;\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        final countingParse = (String content, String path) {
+          bParses++;
+          return parseString(
+            content: content,
+            path: path,
+            throwIfDiagnostics: false,
+          ).unit;
+        };
+        for (final f in holder.fields) {
+          expect(
+            declaredTypeText(
+              f.type,
+              f.firstFragment,
+              parse: countingParse,
+            ),
+            'o.Other?',
+          );
+        }
+        expect(bParses, 1, reason: 'one parse per library fragment (B)');
       },
     );
   });
