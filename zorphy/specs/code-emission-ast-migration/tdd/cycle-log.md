@@ -35,6 +35,7 @@ in the same change.
     raw Code( in lib/src/emission/** is 291, above the ratcheted baseline 276. ...
   00:00 +1 -1: Some tests failed.
   ```
+  Summary: → +1 -1: Some tests failed. (Test B red: Expected <=276, Actual 291.)
 - **GREEN** — with `sections_a.dart`/`sections_b.dart` converted to typed nodes,
   same command → `00:00 +2: All tests passed!`. Count 291 → 276
   (sections_a 14 → 5, sections_b 11 → 5).
