@@ -241,4 +241,45 @@ void main() {
       expect((ops[1] as Map<String, Object?>)['op'], 'updateAt');
     });
   });
+
+  group('ListPatchDelta.diff scans the common prefix once (#1591)', () {
+    test('a long common prefix is scanned once, not twice', () {
+      const n = 1000;
+      const p = 900;
+      final previous = <_EqCounter>[for (var i = 0; i < n; i++) _EqCounter(i)];
+      final next = <_EqCounter>[for (var i = 0; i < n; i++) _EqCounter(i)];
+      next[p] = _EqCounter(1 << 20); // first difference at p
+      _EqCounter.calls = 0;
+      final delta = ListPatchDelta.diff<_EqCounter>(previous, next);
+      final calls = _EqCounter.calls;
+      expect(
+        calls,
+        lessThan(1500),
+        reason: 'one prefix scan + one tail scan (O(N)); the old full+prefix+full scan is O(2N+P)',
+      );
+      expect(delta.ops, hasLength(1));
+      expect((delta.ops.single as ListUpdateAt<_EqCounter>).index, p);
+    });
+  });
+}
+
+// --- helper for the #1591 prefix-scan test ---
+
+/// Counts == invocations so a test can assert an algorithm's order without
+/// timing: the old diff scans the full list plus the prefix twice; the O(N) fix
+/// scans each position once. Stable hashCode (id) keeps the elements usable.
+class _EqCounter {
+  final int id;
+  _EqCounter(this.id);
+  static int calls = 0;
+  @override
+  bool operator ==(Object other) {
+    if (other is! _EqCounter) return false;
+    calls++;
+    return other.id == id;
+  }
+  @override
+  int get hashCode => id;
+  @override
+  String toString() => '_EqCounter($id)';
 }

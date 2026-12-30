@@ -216,9 +216,59 @@ void main() {
       },
     );
   });
+
+  group('SetPatchDelta.apply keeps one working copy (#1591)', () {
+    test('a multi-op set delta folds into one working set', () {
+      const m = 300;
+      const k = 200;
+      final target = <_HashCounter>{
+        for (var i = 0; i < m; i++) _HashCounter(i),
+      };
+      final ops = <SetPatchOp<_HashCounter>>[
+        for (var i = 0; i < k; i++) ...[
+          SetPatchOp<_HashCounter>.remove(_HashCounter(i)),
+          SetPatchOp<_HashCounter>.add(_HashCounter(m + i)),
+        ],
+      ];
+      final delta = SetPatchDelta<_HashCounter>(ops);
+      _HashCounter.hc = 0;
+      final result = delta.apply(target);
+      final hc = _HashCounter.hc;
+      expect(
+        hc,
+        lessThan(10 * m + 10 * k),
+        reason: 'one working set; the old per-op rebuild is O(K*M) hashes',
+      );
+      expect(result.length, m);
+      expect(target.length, m);
+      expect(result.contains(_HashCounter(m + k - 1)), isTrue);
+      expect(result.contains(_HashCounter(0)), isFalse);
+    });
+  });
 }
 
 // A tiny helper so the identity test can build a delta without duplicating the
 // diff call inline; keeps the test readable.
 SetPatchDelta<String> deltaOf(Set<String> previous, Set<String> next) =>
     SetPatchDelta.diff(previous, next);
+
+// --- helper for the #1591 allocation test ---
+
+/// Counts hashCode invocations while returning a STABLE hashCode (id), so the
+/// value stays usable in sets: the counter observes hashing work without
+/// changing identity. The old per-op rebuild re-hashes the whole collection per
+/// op (O(K*M)); the single working copy hashes it once (O(M+K)).
+class _HashCounter {
+  final int id;
+  _HashCounter(this.id);
+  static int hc = 0;
+  @override
+  int get hashCode {
+    hc++;
+    return id.hashCode;
+  }
+  @override
+  bool operator ==(Object other) => other is _HashCounter && other.id == id;
+  @override
+  String toString() => '_HashCounter($id)';
+}
