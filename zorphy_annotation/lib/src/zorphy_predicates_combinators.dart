@@ -150,7 +150,8 @@ final class ZorphySort<T> {
     } else if (valA is bool && valB is bool) {
       result = valA == valB ? 0 : (valA ? 1 : -1);
     } else if (valA is Enum && valB is Enum) {
-      result = valA.index.compareTo(valB.index);
+      final order = _compareSortValues(valA, valB);
+      if (order != null) result = order;
     }
     return descending ? -result : result;
   }
@@ -166,6 +167,20 @@ final class ZorphySort<T> {
 /// value that compares equal to 0, so `nextRefreshAtMillis.lessOrEqual(now)`
 /// cannot select an entity whose millis were never set (issue #845).
 int? _cmp(Object? a, Object? b) => compareComparable(a, b);
+
+/// Orders two enum operands by declaration index, guarding cross-type operands
+/// (issue #1564).
+///
+/// Returns the index comparison when both operands are enums of the SAME
+/// runtime type, and `null` when they are enums of DIFFERENT runtime types:
+/// unrelated enum types share no declared ordering, so they must not fall
+/// through to a `.index` comparison that would silently rank one enum's members
+/// against another's by ordinal. `null` means "no ordering" and the caller
+/// leaves the result at 0, matching the mismatched-`Comparable` contract.
+int? _compareSortValues(Enum a, Enum b) {
+  if (a.runtimeType != b.runtimeType) return null;
+  return a.index.compareTo(b.index);
+}
 
 /// A typed ordering over an entity's COMPOSITE principal key (zorphy#997).
 ///
@@ -208,7 +223,8 @@ final class ZorphyKeySort<T> {
       } else if (valA is bool && valB is bool) {
         result = valA == valB ? 0 : (valA ? 1 : -1);
       } else if (valA is Enum && valB is Enum) {
-        result = valA.index.compareTo(valB.index);
+        final order = _compareSortValues(valA, valB);
+        if (order != null) result = order;
       }
       if (result != 0) return descending ? -result : result;
     }
