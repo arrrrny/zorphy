@@ -210,14 +210,14 @@ final class ZorphyWireCodecTable<Base> {
     if (result != null) {
       try {
         return result(wire, mode: resolvedMode, maxDepth: resolvedMaxDepth);
-      } on Object {
+      } on Object catch (e) {
         return BoundaryErr<Base>(
           targetType: entry.typeName,
           violations: <FieldViolation>[
             FieldViolation(
               path: '',
               expected: 'a decodable wire map',
-              actual: 'decoder threw',
+              actual: _decoderDiagnostic(e),
             ),
           ],
         );
@@ -238,19 +238,31 @@ final class ZorphyWireCodecTable<Base> {
               ],
             )
           : BoundaryOk<Base>(value);
-    } on Object {
+    } on Object catch (e) {
       return BoundaryErr<Base>(
         targetType: entry.typeName,
         violations: <FieldViolation>[
           FieldViolation(
             path: '',
             expected: 'a decodable wire map',
-            actual: 'decoder threw',
+            actual: _decoderDiagnostic(e),
           ),
         ],
       );
     }
   }
+}
+
+/// Renders a decoder failure as the bounded `actual` of a [FieldViolation]:
+/// the throwable's runtime type and message, clipped so a pathological message
+/// cannot bloat the boundary result. The old catch discarded `e` and reported
+/// the constant `'decoder threw'`, hiding why a decode failed — including an
+/// [Error] such as a [TypeError] from a malformed wire — so the failure was
+/// silent (#1572). The table stays total and fail-closed (it never throws);
+/// every captured failure is now actionable.
+String _decoderDiagnostic(Object e) {
+  final text = '${e.runtimeType}: $e';
+  return text.length > 200 ? '${text.substring(0, 200)}…' : text;
 }
 
 /// Builds the name→entry map, refusing a duplicate

@@ -198,9 +198,9 @@ abstract final class ZorphyPatchWire {
 
   /// The wire spelling of one `Map` key (the encode side of [mapKey]).
   ///
-  /// Throws an [ArgumentError] for a key type that has no round-trip: a JSON
-  /// object cannot carry it, and stringifying it silently would lose every
-  /// entry on decode.
+  /// Throws an [ArgumentError] for a null key or a key type with no round-trip:
+  /// a JSON object cannot carry either, and stringifying a null key silently
+  /// would collapse it onto the string key "null" and lose entries on decode.
   static String mapKeyOf<K>(K key) => _mapKeyOf<K>(key);
 
   /// [value] as one of [values], matched by NAME rather than by index.
