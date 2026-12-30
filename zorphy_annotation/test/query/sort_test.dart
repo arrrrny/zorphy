@@ -65,5 +65,23 @@ void main() {
         returnsNormally,
       );
     });
+
+    test('getter-less field throws the descriptive StateError, not a null-check TypeError', () {
+      final noGetter = Field<SortItem, String>('noGetter');
+      final sort = Sort<SortItem>(noGetter);
+      expect(
+        () => sort.compare(const SortItem('a'), const SortItem('b')),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('noGetter'),
+          ),
+        ),
+        reason: 'Sort.compare must use the shared safe field read, which '
+            'throws a StateError naming the field instead of dereferencing '
+            'getValue! and throwing a null-check TypeError',
+      );
+    });
   });
 }
