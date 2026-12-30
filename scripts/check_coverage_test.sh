@@ -28,6 +28,18 @@ mkpkg() {
   echo 100 > "$root/$p/coverage-floor.txt"
 }
 
+# Package with a deliberately failing test (red suite), for scenario E.
+mkredpkg() {
+  local p="$1" root="$2"
+  mkdir -p "$root/$p/lib" "$root/$p/test"
+  printf 'name: %s\nenvironment:\n  sdk: ^3.0.0\ndev_dependencies:\n  test: ^1.25.0\n' \
+    "$p" > "$root/$p/pubspec.yaml"
+  printf 'int add(int a, int b) => a + b;\n' > "$root/$p/lib/$p.dart"
+  printf 'import "package:%s/%s.dart";\nimport "package:test/test.dart";\n\nvoid main() {\n  test("intentionally fails", () => fail("boom"));\n}\n' \
+    "$p" "$p" > "$root/$p/test/${p}_test.dart"
+  echo 100 > "$root/$p/coverage-floor.txt"
+}
+
 fail=0
 
 # check <name> <expected_rc> <output-file> <needle-or-empty>
@@ -80,5 +92,23 @@ if grep -q 'zci-off-platform-inconclusive' "$WORK/c.out"; then
 else
   echo "PASS: no false inconclusive when the floor is met"
 fi
+
+# D: on-platform but floor met (min 40, actual 50%) -> the normal green path
+# still exits 0 with no inconclusive (the common case is untouched)
+run "$WORK/d.out" 40 ZORPHY_COVERAGE_PACKAGE=zorphy
+check "on-platform floor met passes (exit 0)" 0 "$WORK/d.out" ""
+if grep -q 'zci-off-platform-inconclusive' "$WORK/d.out"; then
+  echo "FAIL: false inconclusive on an on-platform pass"; fail=1
+else
+  echo "PASS: on-platform pass is not mislabeled inconclusive"
+fi
+
+# E: off-platform + RED suite -> must still FAIL (exit 1), never masked as
+# inconclusive. A red suite is exit 3 with no floor marker; the fix must not
+# treat it as platform calibration.
+mkredpkg zorphy_red "$WORK"
+( cd "$WORK/zorphy_red" && dart pub get >/dev/null 2>&1 )
+run "$WORK/e.out" 100 ZORPHY_COVERAGE_PACKAGE=zorphy_red ZCI_OFF_PLATFORM=macos
+check "off-platform red suite still fails (exit 1)" 1 "$WORK/e.out" ""
 
 exit "$fail"
