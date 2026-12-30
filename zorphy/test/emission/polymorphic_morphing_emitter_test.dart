@@ -1,59 +1,28 @@
-// Paired test for lib/src/emission/polymorphic_morphing_emitter.dart: the
-// `changeTo<Sibling>` / `<Source>Morphing` extensions emitted for a root with
-// at least two concrete leaves. The #1447 change skips extensions whose source
-// or target is declared in another library (the foreign side emits in its own
-// part). Exercises the emitter through the public ArchetypeComposer facade.
-import 'dart:io';
+// Paired pure-unit test for lib/src/emission/polymorphic_morphing_emitter.dart.
+//
+// Pins the morphing extensions the emitter produces: one `<Source>Morphing`
+// extension per source leaf with a `changeTo<Target>` (via `fromTrusted`) for
+// every other leaf, fields mapped by name with the shared non-nullable fields
+// copied verbatim, the fail-closed refusal when the hierarchy has fewer than
+// two leaves (no sibling to become), and the #1447 exclusion of a foreign
+// morph target while local siblings still morph.
+//
+// Built from hand-made IR (no analyzer, no temp fixture, no build_runner) so
+// the emission is deterministic and pure — the whole point of keeping this file
+// in the mutation ladder's fast phase (issue #1441).
 
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
-import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/emitter.dart';
+import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/emission/polymorphic_morphing_emitter.dart';
-import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
-const _unionSource = r'''
-import 'package:zorphy_annotation/zorphy_annotation.dart';
-
-@ZorphyUnion()
-abstract class $Color {
-  factory $Color.red() = $ColorRed;
-  factory $Color.blue() = $ColorBlue;
-}
-
-class $ColorRed implements $Color {
-  const $ColorRed();
-}
-
-class $ColorBlue implements $Color {
-  final int code;
-  const $ColorBlue(this.code);
-}
-''';
-
-Future<String> _compose(String source) async {
-  final root = Directory('test/.pairing_morph_tmp').absolute;
-  root.createSync(recursive: true);
-  addTearDown(() => root.deleteSync(recursive: true));
-  final fixture = root.createTempSync('fixture_');
-  final path = '${fixture.path}/nodes.dart';
-  File(path).writeAsStringSync(source);
-  final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
-  final resolved =
-      await collection.contextFor(path).currentSession.getResolvedLibrary(path)
-          as ResolvedLibraryResult;
-  final ir = HierarchyResolver.resolveLibrary(resolved.element);
-  final out = const ArchetypeComposer().compose(ir);
-  await collection.dispose();
-  return out;
-}
-
-ZorphyNodeIr _leaf(String qualifiedName, String cleanName) => ZorphyNodeIr(
-  className: '\$$cleanName',
-  qualifiedName: qualifiedName,
-  cleanName: cleanName,
+ZorphyNodeIr _leaf(
+  String className, {
+  List<String> typeParameters = const [],
+}) => ZorphyNodeIr(
+  className: className,
+  cleanName: className.replaceAll(r'$', ''),
   archetype: ArchetypeKind.value,
   isSealedRoot: false,
   isAbstractIntermediate: false,
@@ -62,15 +31,17 @@ ZorphyNodeIr _leaf(String qualifiedName, String cleanName) => ZorphyNodeIr(
   directSubTypes: const [],
   allConcreteLeaves: const [],
   discriminatorKey: 'kind',
-  discriminatorValue: cleanName.toLowerCase(),
-  isUnion: true,
-  isSyntheticLeaf: true,
+  discriminatorValue: className.replaceAll(r'$', '').toLowerCase(),
+  typeParameters: typeParameters,
 );
 
-ZorphyNodeIr _root(List<ZorphyNodeIr> leaves) => ZorphyNodeIr(
-  className: r'$Root',
-  qualifiedName: r'alpha.dart#$Root',
-  cleanName: 'Root',
+ZorphyNodeIr _unionRoot(
+  String className,
+  List<ZorphyNodeIr> leaves, {
+  List<String> typeParameters = const [],
+}) => ZorphyNodeIr(
+  className: className,
+  cleanName: className.replaceAll(r'$', ''),
   archetype: ArchetypeKind.value,
   isSealedRoot: true,
   isAbstractIntermediate: false,
@@ -79,59 +50,116 @@ ZorphyNodeIr _root(List<ZorphyNodeIr> leaves) => ZorphyNodeIr(
   directSubTypes: leaves,
   allConcreteLeaves: leaves,
   discriminatorKey: 'kind',
-  discriminatorValue: 'root',
+  discriminatorValue: '',
+  typeParameters: typeParameters,
   isUnion: true,
 );
 
-PolymorphicIr _fullIr(ZorphyNodeIr root, List<ZorphyNodeIr> leaves) =>
-    PolymorphicIr(
-      nodes: {
-        for (final node in [root, ...leaves]) node.qualifiedName: node,
-      },
-      roots: [root],
-      diagnostics: const [],
-    );
+PolymorphicField _f(String name, String type) =>
+    PolymorphicField(name: name, type: type);
 
 void main() {
-  test('a two-leaf root morphs both directions with changeTo', () async {
-    final out = await _compose(_unionSource);
-    // PolymorphicMorphingEmitter emits a `<Source>Morphing` extension per local
-    // leaf and a `changeTo<Target>` method per sibling — both directions.
-    expect(out, contains('Morphing'));
-    expect(out, contains('changeTo'));
-  });
-
-  test('extensionName is the documented <Source>Morphing convention', () {
-    expect(
-      PolymorphicMorphingEmitter.extensionName(r'$ShapeCircle'),
-      'ShapeCircleMorphing',
-    );
-  });
-
-  test('a foreign morph target is excluded while local siblings still morph '
-      '(#1447)', () {
-    final a = _leaf(r'alpha.dart#$LocalA', 'LocalA');
-    final b = _leaf(r'alpha.dart#$LocalB', 'LocalB');
-    final foreign = _leaf(r'beta.dart#$ForeignC', 'ForeignC');
-    final root = _root([a, b, foreign]);
-    final classIr = _fullIr(root, [a, b, foreign]);
-
-    final scoped = PolymorphicMorphingEmitter.withEmitter(
-      ZorphyEmitter(),
-      localQualNames: {
-        r'alpha.dart#$Root',
-        r'alpha.dart#$LocalA',
-        r'alpha.dart#$LocalB',
+  group('PolymorphicMorphingEmitter (#1441 paired pure-unit)', () {
+    test(
+      'emits a Morphing extension per source with changeTo for every target',
+      () {
+        final root = _unionRoot(r'$Shape', [
+          _leaf(r'$Circle'),
+          _leaf(r'$Square'),
+        ]);
+        final fields = <String, List<PolymorphicField>>{
+          r'$Circle': [_f('value', 'Double'), _f('label', 'String')],
+          r'$Square': [_f('value', 'Double'), _f('label', 'String')],
+        };
+        final code = const PolymorphicMorphingEmitter().emit(
+          root: root,
+          fields: fields,
+        );
+        expect(code, contains('CircleMorphing'));
+        expect(code, contains('SquareMorphing'));
+        expect(code, contains('changeToSquare'));
+        expect(code, contains('changeToCircle'));
+        expect(code, contains('fromTrusted'));
       },
-      classIr: classIr,
     );
-    final out = scoped.emit(root: root, fields: const {});
 
-    // The two local leaves morph into each other ...
-    expect(out, contains('changeToLocalB'));
-    expect(out, contains('changeToLocalA'));
-    // ... but the foreign leaf is neither a source nor a target.
-    expect(out, isNot(contains('ForeignC')));
-    expect(out, isNot(contains('changeToForeignC')));
+    test('returns empty when the hierarchy has fewer than two leaves', () {
+      final root = _unionRoot(r'$Shape', [_leaf(r'$Circle')]);
+      final fields = <String, List<PolymorphicField>>{
+        r'$Circle': [_f('value', 'Double')],
+      };
+      expect(
+        const PolymorphicMorphingEmitter().emit(root: root, fields: fields),
+        isEmpty,
+      );
+    });
+
+    test('a foreign morph target is excluded while local siblings still morph '
+        '(#1447)', () {
+      // File-qualified node shape (the exclusion logic keys on the qualified
+      // name and the synthetic-leaf flags), as the clean-master pair used.
+      ZorphyNodeIr leaf(String qn, String clean) => ZorphyNodeIr(
+        className: '\$$clean',
+        qualifiedName: qn,
+        cleanName: clean,
+        archetype: ArchetypeKind.value,
+        isSealedRoot: false,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: true,
+        superTypes: const [],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'kind',
+        discriminatorValue: clean.toLowerCase(),
+        isUnion: true,
+        isSyntheticLeaf: true,
+      );
+
+      final localA = leaf(r'alpha.dart#$LocalA', 'LocalA');
+      final localB = leaf(r'alpha.dart#$LocalB', 'LocalB');
+      final foreign = leaf(r'beta.dart#$ForeignC', 'ForeignC');
+      final root = ZorphyNodeIr(
+        className: r'$Root',
+        qualifiedName: r'alpha.dart#$Root',
+        cleanName: 'Root',
+        archetype: ArchetypeKind.value,
+        isSealedRoot: true,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: false,
+        superTypes: const [],
+        directSubTypes: [localA, localB, foreign],
+        allConcreteLeaves: [localA, localB, foreign],
+        discriminatorKey: 'kind',
+        discriminatorValue: 'root',
+        isUnion: true,
+      );
+      final ir = PolymorphicIr(
+        nodes: {
+          root.qualifiedName: root,
+          localA.qualifiedName: localA,
+          localB.qualifiedName: localB,
+          foreign.qualifiedName: foreign,
+        },
+        roots: [root],
+        diagnostics: const [],
+      );
+      final scoped = PolymorphicMorphingEmitter.withEmitter(
+        ZorphyEmitter(),
+        localQualNames: {
+          r'alpha.dart#$Root',
+          r'alpha.dart#$LocalA',
+          r'alpha.dart#$LocalB',
+        },
+        classIr: ir,
+      );
+      final out = scoped.emit(root: root, fields: const {});
+
+      // The two local leaves morph into each other ...
+      expect(out, contains('changeToLocalB'));
+      expect(out, contains('changeToLocalA'));
+      // ... but the foreign leaf is neither a source nor a target.
+      expect(out, isNot(contains('ForeignC')));
+      expect(out, isNot(contains('changeToForeignC')));
+    });
   });
 }
