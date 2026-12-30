@@ -181,7 +181,7 @@ final class _ParamShape {
     : name = parameter.name,
       required = parameter.required,
       type =
-          parameter.type?.symbol ??
+          _typeSource(parameter.type) ??
           (parameter.toThis ? fieldTypes[parameter.name] : null);
 
   final String name;
@@ -192,13 +192,145 @@ final class _ParamShape {
   final String? type;
 }
 
+/// The full source text of a code_builder [type] (`List<int>`, `String?`), or
+/// `null` when the parameter carries no explicit type.
+///
+/// [Reference.symbol] alone is only the base name of a non-nullable generic
+/// (`List<int>` stores `symbol = 'List'` and the arguments in `types`), so the
+/// arguments are rendered back for the comparator to see them.
+String? _typeSource(Reference? type) {
+  if (type == null) return null;
+  final symbol = type.symbol;
+  if (symbol == null || symbol.isEmpty) return null;
+  if (type is TypeReference && type.types.isNotEmpty) {
+    final base = '$symbol<${type.types.map(_typeSource).join(', ')}>';
+    return type.isNullable == true ? '$base?' : base;
+  }
+  return symbol;
+}
+
 /// Whether a value of type [from] can be passed where [to] is expected.
 ///
-/// Both are source text, and only an exact match (or an absent type on
-/// either side, which is `dynamic`) is provably assignable without a subtype
-/// oracle. A mismatch is treated as incompatible: the mirror skips rather
-/// than emitting a redirect the analyzer would reject.
+/// Both are source text. An exact match (or an absent type on either side,
+/// which is `dynamic`) is assignable. Beyond that this compares GENERIC
+/// parameter shapes (#1506): `Object?`/`dynamic` targets accept any source, an
+/// `Object` target accepts any non-nullable source (never a nullable one or
+/// `Null`), a `dynamic` source is assignable to any target, covariant
+/// collection generics recurse into their type arguments with the same rules
+/// (Dart generics are covariant), and the numeric subtyping `int`/`double` <:
+/// `num` is honored. Nullability must agree (a nullable source does not flow to
+/// a non-nullable target). A mismatch is treated as incompatible: the mirror
+/// skips rather than emitting a redirect the analyzer would reject. The
+/// covariant-base restriction keeps the recursion sound for the built-in
+/// collection generics and refuses anything unproven.
 bool _assignableType(String? from, String? to) {
   if (from == null || to == null) return true;
-  return from == to;
+  if (from == to) return true;
+  final f = from.trim();
+  final t = to.trim();
+  if (f == t) return true;
+  // Tops: `Object?`/`dynamic` accept any source; a dynamic source flows to any
+  // target. `Object` is handled separately: it accepts non-nullable sources
+  // only (never a nullable source or `Null`).
+  if (_isTopType(t) || f == 'dynamic') return true;
+  if (_isTopType(f)) {
+    // An Object? source is not concrete-assignable.
+    return false;
+  }
+  if (t == 'Object') return !f.endsWith('?') && f != 'Null';
+  // Nullability must agree for a redirect.
+  if (f.endsWith('?') != t.endsWith('?')) return false;
+  final fBase = _stripNullable(f);
+  final tBase = _stripNullable(t);
+  // Generic with a covariant collection base: compare type arguments recursively.
+  final fGen = _splitGeneric(fBase);
+  final tGen = _splitGeneric(tBase);
+  if (fGen != null && tGen != null && fGen.base == tGen.base) {
+    if (!_covariantGenericBases.contains(fGen.base)) return false;
+    if (fGen.args.length != tGen.args.length) return false;
+    for (var i = 0; i < fGen.args.length; i++) {
+      if (!_assignableType(fGen.args[i], tGen.args[i])) return false;
+    }
+    return true;
+  }
+  // Numeric subtyping: int/double <: num (int is NOT a subtype of double).
+  if (_isNumericSubtype(fBase, tBase)) return true;
+  return false;
 }
+
+/// The built-in generics Dart declares covariant (no `in` modifiers), so a
+/// redirect between same-base instantiations may recurse into their arguments.
+const _covariantGenericBases = <String>{
+  'List',
+  'Set',
+  'Map',
+  'Future',
+  'Stream',
+  'Iterable',
+  'Sequence',
+  'Queue',
+};
+
+bool _isTopType(String type) => type == 'dynamic' || type == 'Object?';
+
+String _stripNullable(String type) =>
+    type.endsWith('?') ? type.substring(0, type.length - 1) : type;
+
+bool _isNumericSubtype(String from, String to) =>
+    (from == 'int' || from == 'double') && to == 'num';
+
+/// Splits `Base<a, b>` into its base and top-level type arguments, or `null`
+/// when [type] is not a generic type application (or the base is not an
+/// identifier). Angle-bracket nesting and nested commas are respected.
+({String base, List<String> args})? _splitGeneric(String type) {
+  final open = type.indexOf('<');
+  if (open <= 0) return null;
+  final close = _matchingAngle(type, open);
+  if (close != type.length - 1) return null;
+  final base = type.substring(0, open);
+  if (!_isIdentifier(base)) return null;
+  final inner = type.substring(open + 1, close);
+  final args = <String>[];
+  var depth = 0;
+  var start = 0;
+  for (var i = 0; i < inner.length; i++) {
+    final c = inner[i];
+    if (c == '<') depth++;
+    if (c == '>') depth--;
+    if (c == ',' && depth == 0) {
+      args.add(inner.substring(start, i).trim());
+      start = i + 1;
+    }
+  }
+  args.add(inner.substring(start).trim());
+  return (base: base, args: args);
+}
+
+int _matchingAngle(String type, int open) {
+  var depth = 0;
+  for (var i = open; i < type.length; i++) {
+    if (type[i] == '<') depth++;
+    if (type[i] == '>') {
+      depth--;
+      if (depth == 0) return i;
+    }
+  }
+  return -1;
+}
+
+bool _isIdentifier(String s) {
+  if (s.isEmpty) return false;
+  for (var i = 0; i < s.length; i++) {
+    final c = s.codeUnitAt(i);
+    final ok = i == 0
+        ? _isLetter(c) || c == 0x5F || c == 0x24
+        : _isLetter(c) || _isDigit(c) || c == 0x5F || c == 0x24;
+    if (!ok) return false;
+  }
+  return true;
+}
+
+bool _isLetter(int c) =>
+    (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || c == 0x5F;
+
+bool _isDigit(int c) => c >= 0x30 && c <= 0x39;

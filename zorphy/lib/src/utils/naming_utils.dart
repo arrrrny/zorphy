@@ -60,6 +60,11 @@ class NamingUtils {
       'Stream',
       'void',
       'Null',
+      'Duration',
+      'Uri',
+      'Uint8List',
+      'BigInt',
+      'ZorphyPatch',
     };
     return primitives.contains(type);
   }

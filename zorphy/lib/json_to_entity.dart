@@ -1,6 +1,11 @@
 /// JSON to Zorphy entity converter
 /// Infers types from JSON and generates Zorphy entities
+///
+/// Thin facade over the shared engine (`lib/src/json_to_entity/engine.dart`)
+/// so the CLI, the MCP, and this library infer identically (#1457).
 library;
+
+import 'src/json_to_entity/engine.dart';
 
 class JsonToEntity {
   final bool prefixNested;
@@ -14,81 +19,21 @@ class JsonToEntity {
     String name, {
     String? parentPrefix,
   }) {
-    final fullName = prefixNested && parentPrefix != null
+    // Preserve the legacy accumulation: a non-null parentPrefix prefixes the
+    // root name when prefixing is on (mirrors the previous recursion).
+    final rootName = (prefixNested && parentPrefix != null)
         ? '$parentPrefix$name'
         : name;
-    final fields = <Field>[];
-    final nested = <JsonEntityResult>[];
-
-    for (final entry in json.entries) {
-      final key = entry.key;
-      final value = entry.value;
-
-      final isNullable = key.endsWith('?');
-      final fieldName = isNullable ? key.substring(0, key.length - 1) : key;
-
-      if (value is Map<String, dynamic>) {
-        // Nested object
-        final nestedName = _toPascal(fieldName);
-        final nestedResult = parse(
-          value,
-          nestedName,
-          parentPrefix: prefixNested ? fullName : null,
-        );
-        nested.add(nestedResult);
-        fields.add(Field(fieldName, '\$${nestedResult.name}', isNullable));
-      } else if (value is List && value.isNotEmpty && value.first is Map) {
-        // List of objects
-        final nestedName = _toPascal(_singularize(fieldName));
-        final nestedResult = parse(
-          value.first as Map<String, dynamic>,
-          nestedName,
-          parentPrefix: prefixNested ? fullName : null,
-        );
-        nested.add(nestedResult);
-        fields.add(
-          Field(fieldName, 'List<\$${nestedResult.name}>', isNullable),
-        );
-      } else {
-        // Primitive
-        final type = _inferType(value);
-        fields.add(Field(fieldName, type, isNullable || value == null));
-      }
-    }
-
-    return JsonEntityResult(fullName, fields, nested);
+    return _toResult(
+      parseJsonSchema(json, rootName, prefixNested: prefixNested),
+    );
   }
 
-  String _inferType(dynamic value) {
-    if (value == null) return 'dynamic';
-    if (value is String) {
-      if (DateTime.tryParse(value) != null) return 'DateTime';
-      return 'String';
-    }
-    if (value is int) return 'int';
-    if (value is double) return 'double';
-    if (value is bool) return 'bool';
-    if (value is List) {
-      if (value.isEmpty) return 'List<dynamic>';
-      final first = value.first;
-      return 'List<${_inferType(first)}>';
-    }
-    return 'dynamic';
-  }
-
-  String _toPascal(String s) {
-    return s
-        .split(RegExp(r'[_\s-]'))
-        .map((p) => p.isEmpty ? '' : p[0].toUpperCase() + p.substring(1))
-        .join('');
-  }
-
-  String _singularize(String s) {
-    if (s.endsWith('ies')) return '${s.substring(0, s.length - 3)}y';
-    if (s.endsWith('es')) return s.substring(0, s.length - 2);
-    if (s.endsWith('s')) return s.substring(0, s.length - 1);
-    return s;
-  }
+  JsonEntityResult _toResult(JsonEntitySchema schema) => JsonEntityResult(
+    schema.name,
+    [for (final f in schema.fields) Field(f.dartName, f.type, f.nullable)],
+    [for (final child in schema.nested) _toResult(child)],
+  );
 }
 
 class JsonEntityResult {

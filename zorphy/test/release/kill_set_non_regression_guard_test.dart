@@ -252,11 +252,12 @@ void main() {
 
         void commit2(String message) {
           Process.runSync('git', ['add', '-A'], workingDirectory: t.path);
-          final c = Process.runSync(
-            'git',
-            ['commit', '-q', '-m', message],
-            workingDirectory: t.path,
-          );
+          final c = Process.runSync('git', [
+            'commit',
+            '-q',
+            '-m',
+            message,
+          ], workingDirectory: t.path);
           expect(c.exitCode, 0, reason: '${c.stdout}${c.stderr}');
         }
 
@@ -273,7 +274,9 @@ void main() {
         git2(['config', 'commit.gpgsign', 'false']);
         File('${t.path}/scripts/check_kill_set_non_regression.sh')
           ..createSync(recursive: true)
-          ..writeAsStringSync(_read('scripts/check_kill_set_non_regression.sh'));
+          ..writeAsStringSync(
+            _read('scripts/check_kill_set_non_regression.sh'),
+          );
         File('${t.path}/mutation-scope.xml').writeAsStringSync(
           '<?xml version="1.0"?><mutations><files>'
           '<file>zorphy_migrator/lib/src/x.dart</file></files></mutations>',
@@ -284,8 +287,9 @@ void main() {
 
         // Kill-set test referencing the package URI (not the root-relative path).
         String killTest(int asserts) {
-          final b = StringBuffer("import 'package:zorphy_migrator/src/x.dart';\n")
-            ..writeln('void main() {');
+          final b = StringBuffer(
+            "import 'package:zorphy_migrator/src/x.dart';\n",
+          )..writeln('void main() {');
           for (var i = 0; i < asserts; i++) {
             b.writeln("  test('t$i', () { expect($i, $i); });");
           }

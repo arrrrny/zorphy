@@ -324,9 +324,9 @@ void main() {
       expect(() => FieldDefinition.parse('id'), throwsArgumentError);
     });
 
-    test('four parts throw', () {
+    test('an unknown extra meta token throws', () {
       expect(
-        () => FieldDefinition.parse('a:String:json=x:extra'),
+        () => FieldDefinition.parse('a:String:json=x;extra'),
         throwsArgumentError,
       );
     });

@@ -257,12 +257,12 @@ abstract class \$Unsafe {
 ''';
 
 /// #600 — the `@ZorphyIntent` command-payload allowlist: scalars, `DateTime`,
-/// enums, a locally declared `@ZorphyValue` DTO, `ZorphyPatch<StandaloneEntity>`,
-/// and `List`/`Map<String, V>` of those are accepted; a raw `@ZorphyEntity` is
-/// fail-closed, and so are the shapes with no boundary wire codec (`Duration`,
-/// `Uri`, `Set`/`Iterable`, nested collections, generic/hierarchy-leaf patches,
-/// imported values) — issue #606 review narrowed the allowlist to exactly what
-/// the boundary codec round-trips.
+/// `Duration`, `Uri`, enums, a locally declared `@ZorphyValue` DTO,
+/// `ZorphyPatch<StandaloneEntity>`, and `List`/`Map<String, V>` of those are
+/// accepted; a raw `@ZorphyEntity` is fail-closed, and so are the shapes with
+/// no boundary wire codec (`dynamic`, `Set`/`Iterable`, nested collections,
+/// generic/hierarchy-leaf patches, imported values) — issue #606 review
+/// narrowed the allowlist to exactly what the boundary codec round-trips.
 const _commandIntentSource =
     '''
 $_annotationImport
@@ -284,6 +284,8 @@ abstract class \$AddProduct {
   ZorphyPatch<\$Product>? get patch;
   \$CommandData? get data;
   DateTime? get at;
+  Duration? get ttl;
+  Uri? get link;
   Tier? get tier;
   List<\$CommandData>? get history;
 }
@@ -318,13 +320,13 @@ abstract class \$CommandData {
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-abstract class \$RejectDuration {
-  Duration? get ttl;
+abstract class \$RejectDynamic {
+  dynamic get value;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-abstract class \$RejectUri {
-  Uri? get link;
+abstract class \$RejectIterable {
+  Iterable<String>? get items;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
@@ -344,17 +346,17 @@ abstract class \$RejectLeafPatch {
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
 abstract class \$RejectMap {
-  Map<String, Duration>? get ttl;
+  Map<String, Set<String>>? get ttl;
 }
 
 @ZorphyValue(discriminator: 'kind')
-abstract class \$LocalValueWithDuration {
-  Duration? get ttl;
+abstract class \$LocalValueWithSet {
+  Set<String>? get ttl;
 }
 
 @ZorphyIntent(replaySafe: true, discriminator: 'kind')
-abstract class \$RejectLocalValueDuration {
-  \$LocalValueWithDuration? get payload;
+abstract class \$RejectLocalValueSet {
+  \$LocalValueWithSet? get payload;
 }
 ''';
 
@@ -1285,24 +1287,22 @@ abstract class \$Ratio {
       });
     });
 
-    test(
-      '#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads',
-      () async {
-        await _withLibrary({'command.dart': _commandIntentSource}, (
-          library,
-        ) async {
-          final ir = HierarchyResolver.resolveLibrary(library);
-          expect(
-            _diags(
-              ir,
-              ZorphyDiagnosticCode.e004FieldNotEncodable,
-            ).where((d) => d.nodeName == r'$AddProduct'),
-            isEmpty,
-            reason: 'patch/value/DateTime/enum/List<value> are allowed',
-          );
-        });
-      },
-    );
+    test('#600 accepts ZorphyPatch/@ZorphyValue/scalar command payloads', () async {
+      await _withLibrary({'command.dart': _commandIntentSource}, (
+        library,
+      ) async {
+        final ir = HierarchyResolver.resolveLibrary(library);
+        expect(
+          _diags(
+            ir,
+            ZorphyDiagnosticCode.e004FieldNotEncodable,
+          ).where((d) => d.nodeName == r'$AddProduct'),
+          isEmpty,
+          reason:
+              'patch/value/DateTime/Duration/Uri/enum/List<value> are allowed',
+        );
+      });
+    });
 
     test(
       '#606 review fail-closes the shapes with no boundary wire codec',
@@ -1318,27 +1318,27 @@ abstract class \$Ratio {
           expect(
             rejected,
             containsAll(<String>[
-              r'$RejectDuration',
-              r'$RejectUri',
+              r'$RejectDynamic',
+              r'$RejectIterable',
               r'$RejectSet',
               r'$RejectNestedList',
               r'$RejectLeafPatch',
-              r'$RejectLocalValueDuration',
+              r'$RejectLocalValueSet',
             ]),
             reason:
-                'Duration/Uri/Set/nested collection/hierarchy-leaf patch/local '
-                'value with a non-canonical field have no boundary wire codec '
-                'and must fail closed',
+                'dynamic/Iterable/Set/nested collection/hierarchy-leaf '
+                'patch/local value with a non-canonical field have no '
+                'boundary wire codec and must fail closed',
           );
           final localValueDiag = _diags(
             ir,
             ZorphyDiagnosticCode.e004FieldNotEncodable,
-          ).singleWhere((d) => d.nodeName == r'$RejectLocalValueDuration');
+          ).singleWhere((d) => d.nodeName == r'$RejectLocalValueSet');
           expect(
             localValueDiag.message,
-            contains('LocalValueWithDuration'),
+            contains('LocalValueWithSet'),
             reason:
-                'a local @ZorphyValue carrying a Duration field has no '
+                'a local @ZorphyValue carrying a Set field has no '
                 'canonical wire form (issue #606 review)',
           );
         });
@@ -1416,10 +1416,10 @@ abstract class \$Ratio {
         // the key/value split is the `lastIndexOf(',')` +1 that this pins.
         expect(
           messageFor(r'$RejectMap'),
-          'intent field "ttl" has type "Map<String, Duration>" with no '
+          'intent field "ttl" has type "Map<String, Set<String>>" with no '
           'canonical command wire envelope.\n'
-          '  --> fix: replace `Map<String, Duration>` with '
-          '`Map<String, ZorphyPatch<Duration>>` so the entity element '
+          '  --> fix: replace `Map<String, Set<String>>` with '
+          '`Map<String, ZorphyPatch<Set<String>>>` so the entity element '
           'becomes a patch, or a `@ZorphyValue` command payload.',
         );
       });
@@ -1497,12 +1497,26 @@ abstract class \$Ratio {
             HierarchyResolver.resolveLibrary(library),
             'AppFailure',
           );
-          expect(root.variantsWithoutFromTrusted, contains('TimeoutFailure'));
+          final timeout = root.directSubTypes.firstWhere(
+            (n) => n.cleanName == 'TimeoutFailure',
+          );
+          final network = root.directSubTypes.firstWhere(
+            (n) => n.cleanName == 'NetworkFailure',
+          );
           expect(
             root.variantsWithoutFromTrusted,
-            isNot(contains('NetworkFailure')),
+            contains(timeout.qualifiedName),
           );
-          expect(root.variantsWithoutFromTrusted, isNot(contains('Stray')));
+          expect(
+            root.variantsWithoutFromTrusted,
+            isNot(contains(network.qualifiedName)),
+          );
+          expect(
+            root.variantsWithoutFromTrusted.any(
+              (identity) => identity.endsWith(r'$Stray'),
+            ),
+            isFalse,
+          );
         });
       },
     );

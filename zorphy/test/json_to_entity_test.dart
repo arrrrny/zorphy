@@ -36,11 +36,18 @@ void main() {
       expect(result.fields.single.type, 'DateTime');
     });
 
-    test('a null value makes the field nullable and dynamic', () {
+    test('a null value makes the field nullable Object, not dynamic', () {
       final result = JsonToEntity().parse({'meta': null}, 'Node');
 
-      expect(result.fields.single.type, 'dynamic');
+      expect(result.fields.single.type, 'Object');
       expect(result.fields.single.nullable, isTrue);
+      expect(result.fields.single.fullType, 'Object?');
+    });
+
+    test('an 8-digit numeric string is a String, not a DateTime', () {
+      final result = JsonToEntity().parse({'stamp': '20240101'}, 'S');
+
+      expect(result.fields.single.type, 'String');
     });
 
     test('a trailing ? marks the field nullable and strips from the name', () {

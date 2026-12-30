@@ -1,5 +1,5 @@
 // Private spec-building helpers (group B) of entity_template_generator.dart.
-///
+//
 // Part of entity_template_generator.dart; see the facade for the public
 // entry points.
 part of '../entity_template_generator.dart';
@@ -66,14 +66,26 @@ class _EntityTemplateSpecsB {
         ..name = '\$${variant.className}'
         ..docs.add('/// ${variant.className} variant of ${root.className}')
         ..annotations.add(refer('ZorphyValue').call([]))
-        ..implements.add(refer('\$${root.className}'));
+        ..implements.add(refer(EntityTemplateGenerator._genericRootRef(root)));
+      EntityTemplateGenerator._addTypeParameters(c, root);
       for (final field in fields) {
+        final annotations = <Expression>[
+          if (field.jsonName != null)
+            refer('ZorphyField').call([], {
+              'wireName': CodeExpression(
+                Code(
+                  "'${EntityTemplateGenerator.escapeDartStringLiteral(field.jsonName!)}'",
+                ),
+              ),
+            }),
+        ];
         c.fields.add(
           Field(
             (f) => f
               ..name = field.name
               ..modifier = FieldModifier.final$
-              ..type = refer(field.fullType),
+              ..type = refer(field.fullType)
+              ..annotations.addAll(annotations),
           ),
         );
       }
@@ -151,25 +163,71 @@ class _EntityTemplateSpecsB {
             ..name = field.name
             ..type = MethodType.getter
             ..returns = refer(field.fullType);
-          if (field.jsonName != null) {
-            m.annotations.add(
-              refer('ZorphyField').call([], {
-                'wireName': CodeExpression(
-                  Code(
-                    "'${EntityTemplateGenerator.escapeDartStringLiteral(field.jsonName!)}'",
-                  ),
-                ),
-              }),
-            );
-          }
+          // Issue #1456: the full v3 field surface — one combined
+          // `@ZorphyField(...)` for the wire flags plus the standalone
+          // `@ZorphyRedacted()` / `@ZorphyDomainBool()` / `@ZorphyMock(...)`
+          // annotations the create CLI now accepts in the field meta.
+          m.annotations.addAll(_fieldAnnotations(field));
         }),
       );
     }
   }
 
-  /// Emits [fields] as a code_builder-built class body for insertion into an
-  /// existing source class. The temporary class is never written; only its
-  /// formatted body is returned so user-owned source is not re-emitted.
+  /// The annotations to emit on [field]'s getter: one combined
+  /// `@ZorphyField(...)` carrying every set wire flag (wireName, ignore,
+  /// includeIfNull, unknownEnumValue, includeInDigest), plus the standalone
+  /// `@ZorphyRedacted()` / `@ZorphyDomainBool()` / `@ZorphyMock(...)` when the
+  /// field declares them. Defaults emit nothing, so the pre-#1456 output for
+  /// a plain field is byte-identical.
+  static List<Expression> _fieldAnnotations(FieldDefinition field) {
+    final annotations = <Expression>[];
+    if (field.hasZorphyFieldFlags) {
+      final args = <String, Expression>{};
+      if (field.jsonName != null) {
+        args['wireName'] = CodeExpression(
+          Code(
+            "'${EntityTemplateGenerator.escapeDartStringLiteral(field.jsonName!)}'",
+          ),
+        );
+      }
+      if (field.ignore) {
+        args['ignore'] = literal(true);
+      }
+      if (field.includeIfNull != null) {
+        args['includeIfNull'] = literal(field.includeIfNull!);
+      }
+      if (field.unknownEnumValue != null) {
+        args['unknownEnumValue'] = refer(field.unknownEnumValue!);
+      }
+      if (field.includeInDigest != null) {
+        args['includeInDigest'] = literal(field.includeInDigest!);
+      }
+      annotations.add(refer('ZorphyField').call([], args));
+    }
+    if (field.redacted) {
+      annotations.add(refer('ZorphyRedacted').call([]));
+    }
+    if (field.domainBool) {
+      annotations.add(refer('ZorphyDomainBool').call([]));
+    }
+    if (field.mockPreset != null || field.mockExample != null) {
+      final args = <String, Expression>{};
+      if (field.mockPreset != null) {
+        args['preset'] = CodeExpression(
+          Code(
+            "'${EntityTemplateGenerator.escapeDartStringLiteral(field.mockPreset!)}'",
+          ),
+        );
+      }
+      if (field.mockExample != null) {
+        args['example'] = refer(field.mockExample!);
+      }
+      annotations.add(refer('ZorphyMock').call([], args));
+    }
+    return annotations;
+  }
+
+  /// Emits static final class members in "name:type:value" format.
   static void _addStatics(ClassBuilder c, List<String> staticMembers) {
     for (final entry in staticMembers) {
       final parts = entry.split(':');

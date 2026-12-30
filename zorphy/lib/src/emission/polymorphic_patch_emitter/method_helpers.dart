@@ -124,21 +124,28 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
   /// A JSON transport spells every key as a `String`, so a non-String key
   /// (`Map<int, V>`) is parsed back through `ZorphyPatchWire.mapKey` instead of
   /// being read with a bare `as<T>` that would report every entry as corrupt.
-  /// An enum key keeps its name resolution; a nullable key keeps its null.
+  /// An enum key keeps its name resolution and threads the decode [mode] (and
+  /// the field's `unknownEnumValue` fallback, only when it names that enum);
+  /// a nullable key keeps its null.
   String _readKeyValue(
     String type,
     String value,
     String path,
-    Set<String> enumTypes,
-  ) {
+    Set<String> enumTypes, {
+    required String mode,
+    String? unknownEnumValue,
+  }) {
     if (type.endsWith('?')) {
       final bare = type.substring(0, type.length - 1).trim();
       return '($value == null ? null : '
-          '${_readKeyValue(bare, value, path, enumTypes)})';
+          '${_readKeyValue(bare, value, path, enumTypes, mode: mode, unknownEnumValue: unknownEnumValue)})';
     }
     if (enumTypes.contains(type)) {
+      final fallback = _enumFallbackFor(unknownEnumValue, type);
       return 'ZorphyPatchWire.enumByName<$type>('
-          '$type.values, $value, $path, violations)';
+          '$type.values, $value, $path, violations, '
+          '${fallback != null ? 'unknownValue: $fallback, ' : ''}'
+          'mode: $mode)';
     }
     if (type == 'String' || type == 'dynamic') {
       return 'ZorphyPatchWire.as<$type>($value, $path, violations)';
@@ -153,8 +160,12 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     String value,
     String path,
     String declared,
-    Set<String> enumTypes,
-  ) {
+    Set<String> enumTypes, {
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
+  }) {
     final element = _listElementType(declared)!;
     final read = _readValue(
       element,
@@ -163,6 +174,10 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       enumTypes,
       wireTypes: field.wireElementTypes,
       wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: depth,
+      unknownEnumValue: unknownEnumValue,
     );
     return '(() { '
         'if ($value is List) { '
@@ -194,10 +209,21 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     String value,
     String path,
     String declared,
-    Set<String> enumTypes,
-  ) {
+    Set<String> enumTypes, {
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
+  }) {
     final args = _typeArguments(declared)!;
-    final readKey = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
+    final readKey = _readKeyValue(
+      args[0],
+      'key',
+      'keyPath',
+      enumTypes,
+      mode: mode,
+      unknownEnumValue: unknownEnumValue,
+    );
     final readValue = _readValue(
       args[1],
       'entry',
@@ -205,6 +231,10 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
       enumTypes,
       wireTypes: field.wireElementTypes,
       wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: depth,
+      unknownEnumValue: unknownEnumValue,
     );
     return '(() { '
         'if ($value is Map) { '
@@ -227,6 +257,60 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
         '} '
         'violations.add(FieldViolation(path: $path, '
         "expected: 'Map<Object?, Object?> or a map delta', "
+        'actual: ZorphyPatchWire.describe($value))); '
+        'return null; })()';
+  }
+
+  /// The shape-discriminated decode for a delta-capable `Set` field (#1462):
+  /// a bare array is a whole set decoded through `setValue` with strict-mode
+  /// duplicate detection (one [SetReplaceAll]), the wrapped `{'ops': [...]}`
+  /// map a [SetPatchDelta] of element-level steps. Mirrors [_listDeltaDecode];
+  /// the whole-value branch keeps the #1451/#1024 strict `duplicateElement`
+  /// parity, and the delta branch reads through `ZorphyPatchWire.setDelta`.
+  String _setDeltaDecode(
+    NameTypeClassComment field,
+    String value,
+    String path,
+    String declared,
+    Set<String> enumTypes, {
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
+  }) {
+    final element = _setElementType(declared)!;
+    final read = _readValue(
+      element,
+      'element',
+      'elementPath',
+      enumTypes,
+      wireTypes: field.wireElementTypes,
+      wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: depth,
+      unknownEnumValue: unknownEnumValue,
+    );
+    return '(() { '
+        'if ($value is List) { '
+        'final decoded = ZorphyPatchWire.setValue<$element>('
+        '$value, $path, violations, '
+        'strict: $mode == ZorphyWireMode.strict, '
+        'decodeElement: (element, elementPath, violations) => $read); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.set(decoded); '
+        '} '
+        'if ($value is Map) { '
+        'final decoded = ZorphyPatchWire.setDelta<$element>('
+        '$value, $path, violations, '
+        '(element, elementPath, violations) => $read); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.delta(decoded); '
+        '} '
+        'violations.add(FieldViolation(path: $path, '
+        "expected: 'Set<Object?> or a set delta', "
         'actual: ZorphyPatchWire.describe($value))); '
         'return null; })()';
   }

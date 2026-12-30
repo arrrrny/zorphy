@@ -9,11 +9,10 @@ import 'package:yaml/yaml.dart';
 
 import '../models/entity_config.dart';
 
-/// The annotation package barrel — used when the consumer's `zuraffa_core`
-
 part 'entity_template_generator/entity_template_spec_a.dart';
 part 'entity_template_generator/entity_template_spec_b.dart';
 
+/// The annotation package barrel — used when the consumer's `zuraffa_core`
 /// does NOT re-export the zorro surface (below `8.0.0-dev.68`).
 const String zorroAnnotationPackageUri =
     'package:zorphy_annotation/zorphy_annotation.dart';
@@ -186,10 +185,30 @@ class EntityTemplateGenerator {
       Directive.part(sharedPartUri(subtypeConfig)),
       _EntityTemplateSpecsA._subtypeClassSpec(
         subtypeConfig,
+        parentConfig,
         parentClassName,
         isSealed,
       ),
     ]);
+  }
+
+  /// The `$Parent` reference for [root], with its type arguments appended when
+  /// the root declares type parameters (issue #1503) — `implements $Box<T>`.
+  /// Emitted as a symbol string via `refer`, the same mechanism the emitter
+  /// already uses for generic field types, so this needs no separate
+  /// type-argument node and leaves non-generic roots byte-identical.
+  static String _genericRootRef(EntityConfig root) {
+    final name = '\$${root.className}';
+    if (root.typeParams.isEmpty) return name;
+    return '$name<${root.typeParams.join(', ')}>';
+  }
+
+  /// Adds [config]'s type parameters to the class being built, in declaration
+  /// order. No-op when the config declares none, so every default scaffold is
+  /// byte-identical to the non-generic form (issue #1503).
+  static void _addTypeParameters(ClassBuilder c, EntityConfig config) {
+    if (config.typeParams.isEmpty) return;
+    c.types.addAll([for (final tp in config.typeParams) Reference(tp)]);
   }
 
   /// Generate inline subtype (for sealed classes).
@@ -200,13 +219,14 @@ class EntityTemplateGenerator {
     List<FieldDefinition> fields,
     EntityConfig parentConfig,
   ) {
-    final parentRef = '\$$parentClassName';
+    final parentRef = _genericRootRef(parentConfig);
     return _emit([
       _EntityTemplateSpecsA._inlineSubtypeClassSpec(
         subtypeName,
         parentClassName,
         parentRef,
         fields,
+        parentConfig,
       ),
     ]);
   }
@@ -261,8 +281,9 @@ class EntityTemplateGenerator {
 
   static String _emit(List<Spec> specs) => emitLibrary(specs);
 
-  /// The auto-generated header comment. A `Code` span (not a declaration),
-  /// with a trailing newline so the following directive starts on its own
+  /// Emits [fields] as a code_builder-built class body for insertion into an
+  /// existing source class. The temporary class is never written; only its
+  /// formatted body is returned so user-owned source is not re-emitted.
   static String generateFieldInsertions(List<FieldDefinition> fields) {
     final source = _emit([
       Class((c) {
@@ -288,5 +309,72 @@ class EntityTemplateGenerator {
     return match.group(1)!;
   }
 
-  /// Emits static final class members in "name:type:value" format.
+  /// The components expression source for [index] — `#a`/`[#a, #b]` for a
+  /// symbol index or `['a.b', 'c.d']` for a path index (issue #1456).
+  /// Public so the `add-index` duplicate guard compares the same emission.
+  static String indexComponentsSource(IndexDefinition index) =>
+      index.paths != null
+      ? _EntityTemplateSpecsA._indexPathsExpression(index.paths!)
+      : _EntityTemplateSpecsA._indexComponentsExpression(index.fields);
+
+  /// The `@ZorphyIndex(...)` annotation source for [index] — the symbol form
+  /// `@ZorphyIndex([#a, #b], unique: true)` or the nested-path form
+  /// `@ZorphyIndex(['a.b', 'c.d'])` (issue #1456, `zorphy add-index`).
+  ///
+  /// Returned unformatted (a `#symbol` argument is only valid in a constant
+  /// annotation context, not standalone); the `add-index` caller splices it
+  /// into the class and formats the whole file, exactly like the create path.
+  static String generateIndexAnnotation(IndexDefinition index) {
+    final isPath = index.paths != null;
+    final components = isPath
+        ? _EntityTemplateSpecsA._indexPathsExpression(index.paths!)
+        : _EntityTemplateSpecsA._indexComponentsExpression(index.fields);
+    final args = <String>[components];
+    if (index.unique) args.add('unique: true');
+    // Review of #1497, #15: a path index must use the named `.path`
+    // constructor (the unnamed one expects symbol components and leaves
+    // nestedPaths null → malformed, ZORPHY_E007). The unnamed constructor
+    // stays for symbol indexes.
+    final ctor = isPath ? 'ZorphyIndex.path' : 'ZorphyIndex';
+    return '@$ctor(${args.join(', ')})';
+  }
+
+  /// The source of a single union variant class (`\$Name implements \$Union`,
+  /// final fields + a const constructor), ready to append to the union
+  /// library — the same emission `create --variant` uses inline (issue #1456,
+  /// `zorphy add-variant`).
+  static String generateUnionVariantSource(
+    EntityConfig root,
+    UnionVariantDefinition variant,
+  ) {
+    return _emit([_EntityTemplateSpecsB._unionVariantClassSpec(root, variant)])
+        .trim();
+  }
+
+  /// The factory declaration source for [variant] on the union [root], matching
+  /// the emission `create --variant` uses — a factory on the union named after
+  /// the variant (lowercase), redirecting to the variant class, over the
+  /// merged common+variant fields (issue #1456, `zorphy add-variant`). Built
+  /// as source (a code_builder `Constructor` is not a standalone `Spec`) and
+  /// formatted.
+  static String generateUnionFactory(
+    EntityConfig root,
+    UnionVariantDefinition variant,
+  ) {
+    final fields = _EntityTemplateSpecsB._mergedVariantFields(root, variant);
+    // Review of #1497, #16: type-before-name (`required String message`),
+    // not the invalid name-before-type the old emitter produced; and an
+    // empty merged set emits `()` rather than an empty named group.
+    final params = fields
+        .map((f) => '${f.nullable ? '' : 'required '}${f.fullType} ${f.name}')
+        .join(', ');
+    final paramGroup = fields.isEmpty ? '' : '{$params}';
+    final source =
+        'factory \$${root.className}.${variant.factoryName}'
+        '($paramGroup) = \$${variant.className};';
+    // Returned unformatted: a factory is class-member-only, so it cannot be
+    // formatted standalone (the caller formats the merged file, where it
+    // sits inside the union class and the formatter normalizes spacing).
+    return source;
+  }
 }

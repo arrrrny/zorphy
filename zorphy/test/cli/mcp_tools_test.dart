@@ -169,7 +169,14 @@ void main() {
 
       final response = await callTool(root, 'no_such_tool');
 
-      expect(resultText(response), startsWith('Error:'));
+      expect(
+        response['result'],
+        isNull,
+        reason: 'an unknown tool is a JSON-RPC error',
+      );
+      final error = response['error'] as Map<String, dynamic>;
+      expect(error['code'], -32602);
+      expect(error['message'], contains('Unknown tool: no_such_tool'));
     });
 
     test('add_field on a missing entity names the entity', () async {

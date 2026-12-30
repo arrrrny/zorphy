@@ -9,6 +9,13 @@ final class ZorphyVariantFactoryIr {
   /// `$`-prefixed name is lowered.
   final String variantClassName;
 
+  /// The variant target's qualified identity (`libraryUri#ClassName`), or
+  /// empty for a hand-built IR. Two libraries may declare the same
+  /// `$NetworkFailure`; the emitter matches this identity before falling back
+  /// to [variantClassName] so a factory never reads a same-named foreign
+  /// variant's fields (arrrrny/zorphy#1447).
+  final String variantQualifiedName;
+
   /// The factory's parameters EXACTLY as the source declared them (names,
   /// requiredness, defaults), or `const []` when the IR was built without the
   /// analyzer element.
@@ -34,6 +41,7 @@ final class ZorphyVariantFactoryIr {
   const ZorphyVariantFactoryIr({
     required this.name,
     required this.variantClassName,
+    this.variantQualifiedName = '',
     this.parameters = const [],
     this.hasDeclaredParameters = false,
   });

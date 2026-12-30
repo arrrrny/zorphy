@@ -500,12 +500,13 @@ class $Charge {
       expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
     });
 
-    test('negative control: a raw @ZorroEntity field still emits ZORPHY_E004',
-        () {
-      const validator = ZorphyArchetypeValidator();
-      final diagnostics = validator.validateSource(
-        _annotationImport +
-            r'''
+    test(
+      'negative control: a raw @ZorroEntity field still emits ZORPHY_E004',
+      () {
+        const validator = ZorphyArchetypeValidator();
+        final diagnostics = validator.validateSource(
+          _annotationImport +
+              r'''
 part 'nodes.zorphy.dart';
 
 @ZorroEntity(principalKey: #id)
@@ -518,10 +519,11 @@ class $Order {
   $LineItem get lineItem;
 }
 ''',
-        filePath: 'nodes.dart',
-      );
+          filePath: 'nodes.dart',
+        );
 
-      expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
-    });
+        expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
+      },
+    );
   });
 }

@@ -828,4 +828,246 @@ packages:
       },
     );
   });
+
+  group('v3 field and class scaffolding (issue #1456)', () {
+    test('a field emits every set annotation on its getter', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Pay',
+          fields: [
+            FieldDefinition(
+              name: 'ssn',
+              type: 'String',
+              jsonName: 'ssn',
+              redacted: true,
+              includeInDigest: false,
+            ),
+            FieldDefinition(name: 'active', type: 'bool', domainBool: true),
+            FieldDefinition(name: 'email', type: 'String', mockPreset: 'email'),
+            FieldDefinition(name: 'note', type: 'String', includeIfNull: false),
+            FieldDefinition(name: 'raw', type: 'String', ignore: true),
+          ],
+        ),
+        const [],
+      );
+
+      expect(
+        source,
+        contains("@ZorphyField(wireName: 'ssn', includeInDigest: false)"),
+      );
+      expect(source, contains('@ZorphyRedacted()'));
+      expect(source, contains('@ZorphyDomainBool()'));
+      expect(source, contains("@ZorphyMock(preset: 'email')"));
+      expect(source, contains('@ZorphyField(includeIfNull: false)'));
+      expect(source, contains('@ZorphyField(ignore: true)'));
+      // The annotated getters sit on the class.
+      expect(source, contains('String get ssn;'));
+      expect(source, contains('bool get active;'));
+    });
+
+    test('a plain field emits NO annotations (default output unchanged)', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Plain',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+        const [],
+      );
+      expect(source, contains('String get id;'));
+      expect(source, isNot(contains('ZorphyField')));
+      expect(source, isNot(contains('ZorphyRedacted')));
+      expect(source, isNot(contains('ZorphyMock')));
+    });
+
+    test(
+      'entity schemaVersion/migrateWireName/discriminator emit when set',
+      () {
+        final source = EntityTemplateGenerator.generate(
+          const EntityConfig(
+            name: 'Order',
+            discriminator: 'kind',
+            schemaVersion: 2,
+            migrateWireName: 'migrateEntity',
+            fields: [FieldDefinition(name: 'id', type: 'String')],
+          ),
+          const [],
+        );
+        expect(source, contains('schemaVersion: 2'));
+        expect(source, contains('migrateWireName: #migrateEntity'));
+        expect(source, contains("discriminator: 'kind'"));
+      },
+    );
+
+    test('the default entity emits no discriminator/schemaVersion', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Order',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+        const [],
+      );
+      expect(source, contains('@ZorphyEntity(principalKey: #id)'));
+      expect(source, isNot(contains('schemaVersion')));
+      expect(source, isNot(contains('migrateWireName')));
+    });
+
+    test('intent name and identity emit as symbols', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Pay',
+          archetype: ZorphyArchetype.intent,
+          replaySafe: true,
+          intentName: 'PayIntent',
+          intentIdentity: ['target', 'refreshKey'],
+          fields: [
+            FieldDefinition(name: 'target', type: 'String'),
+            FieldDefinition(name: 'refreshKey', type: 'String'),
+          ],
+        ),
+        const [],
+      );
+      expect(source, contains("name: 'PayIntent'"));
+      expect(source, contains('identity: [#target, #refreshKey]'));
+    });
+
+    test(
+      'a path index emits @ZorphyIndex.path and a symbol index the symbol form',
+      () {
+        final source = EntityTemplateGenerator.generate(
+          EntityConfig(
+            name: 'Order',
+            indexes: [
+              IndexDefinition.parse('customerId,orderNo:unique'),
+              IndexDefinition.parsePaths('current.observedAtMillis'),
+            ],
+            fields: [
+              FieldDefinition(name: 'id', type: 'String'),
+              FieldDefinition(name: 'customerId', type: 'String'),
+              FieldDefinition(name: 'orderNo', type: 'String'),
+            ],
+          ),
+          const [],
+        );
+        expect(
+          source,
+          contains('@ZorphyIndex([#customerId, #orderNo], unique: true)'),
+        );
+        expect(
+          source,
+          contains("@ZorphyIndex.path(['current.observedAtMillis'])"),
+        );
+      },
+    );
+  });
+
+  group('generic entity declarations (issue #1503)', () {
+    /// Parses [source] and returns the syntax diagnostics, so a generated
+    /// generic scaffold with a broken declaration fails here, not later.
+    List<String> syntaxErrors(String source) {
+      final result = parseString(content: source, throwIfDiagnostics: false);
+      return result.errors.map((d) => d.toString()).toList();
+    }
+
+    test('a generic root entity emits its type parameters and parses', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Box',
+          typeParams: ['T'],
+          fields: [FieldDefinition(name: 'value', type: 'T')],
+        ),
+        const [],
+      );
+
+      expect(source, contains(r'class $Box<T>'));
+      expect(source, contains('T get value;'));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test(
+      'a generic union root declares the parameters on root and variants',
+      () {
+        final source = EntityTemplateGenerator.generate(
+          const EntityConfig(
+            name: 'Shape',
+            isSealed: true,
+            typeParams: ['T'],
+            fields: [FieldDefinition(name: 'requestId', type: 'String')],
+            variants: [
+              UnionVariantDefinition(
+                name: 'Circle',
+                fields: [FieldDefinition(name: 'radius', type: 'double')],
+              ),
+            ],
+          ),
+          const [],
+        );
+
+        expect(source, contains(r'class $Shape<T>'));
+        expect(source, contains(r'class $Circle<T>'));
+        expect(source, contains(r'implements $Shape<T>'));
+        expect(syntaxErrors(source), isEmpty);
+      },
+    );
+
+    test('a subtype of a generic parent declares the parameters and implements with args', () {
+      final source = EntityTemplateGenerator.generateSubtype(
+        const EntityConfig(
+          name: 'Box',
+          typeParams: ['T'],
+          fields: [FieldDefinition(name: 'value', type: 'T')],
+        ),
+        const EntityConfig(
+          name: 'Wrapper',
+          typeParams: ['T'],
+          fields: [FieldDefinition(name: 'inner', type: 'T')],
+        ),
+        'Box',
+        false,
+        const [],
+      );
+
+      // generateSubtype emits the subtype file only — the parent $Box<T> is
+      // covered by the generic-root test. The subtype must declare the
+      // inherited type parameter and implement the parent with type args, and
+      // its member may use that parameter.
+      expect(source, contains(r'class $Wrapper<T>'));
+      expect(source, contains(r'implements $Box<T>'));
+      expect(source, contains('T get inner;'));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test(
+      'an inline subtype of a generic sealed root declares the parameters',
+      () {
+        final source = EntityTemplateGenerator.generateInlineSubtype(
+          'Square',
+          'Shape',
+          true,
+          const [FieldDefinition(name: 'side', type: 'num')],
+          const EntityConfig(name: 'Shape', isSealed: true, typeParams: ['T']),
+        );
+
+        expect(source, contains(r'class $Square<T>'));
+        expect(source, contains(r'implements $Shape<T>'));
+        expect(syntaxErrors(source), isEmpty);
+      },
+    );
+
+    test(
+      'absent and explicit-empty type params produce identical default output',
+      () {
+        EntityConfig base() => const EntityConfig(
+          name: 'Todo',
+          fields: [FieldDefinition(name: 'title', type: 'String')],
+        );
+        final without = EntityTemplateGenerator.generate(base(), const []);
+        final withEmpty = EntityTemplateGenerator.generate(
+          base().copyWith(typeParams: const []),
+          const [],
+        );
+        expect(withEmpty, without);
+        expect(without, isNot(contains('<T>')));
+      },
+    );
+  });
 }

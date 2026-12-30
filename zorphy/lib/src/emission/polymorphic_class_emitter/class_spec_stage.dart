@@ -74,7 +74,10 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
     // abstract getter, so its concrete getter carries `@override`.
     bool copyWithOverride = false,
   }) {
-    final ownFields = fields[node.className] ?? const <PolymorphicField>[];
+    final ownFields =
+        fields[nodeMapKey(node)] ??
+        fields[node.className] ??
+        const <PolymorphicField>[];
     // A leaf redeclares its inherited fields (`@override final String id;`),
     // so its field list is the union of its own and every ancestor's, nearest
     // last. The root has no ancestors and keeps just its own. A caller that
@@ -158,7 +161,9 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
       final inheritedNames = {
         for (final ancestor in ancestors)
           for (final field
-              in fields[ancestor.className] ?? const <PolymorphicField>[])
+              in fields[nodeMapKey(ancestor)] ??
+                  fields[ancestor.className] ??
+                  const <PolymorphicField>[])
             field.name,
       };
       if (node.isConcreteLeaf) {
@@ -240,10 +245,15 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
       }
 
       // A getter the source COMPUTED (a body, not a stored field) is emitted
-      // verbatim (issue #972): it is the variant's documented invariant and
-      // satisfies an ancestor's abstract declaration without becoming a
-      // constructor parameter or a wire key. No parameters and no generic
-      // parameters exist on a getter, so the body is the whole signature.
+      // verbatim (issue #972) — EXCEPT that a body carrying a `$Variant`
+      // reference is token-aware variant-lowered like every other spliced
+      // fragment (issue #1506): the generated class is `Child`, never
+      // `$Child`, so an unlowered getter body would not compile. Lowering is
+      // restricted to archetype names in scope, so unrelated `$` local
+      // bindings and prose survive; the rewriter also skips strings/comments.
+      final archetypeNames = node.computedGetters.isEmpty
+          ? const <String>{}
+          : _archetypeNamesInScope(node, fields.keys);
       for (final getter in node.computedGetters) {
         c.methods.add(
           Method((m) {
@@ -256,7 +266,12 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
               m.annotations.add(refer('override'));
             }
             m.lambda = getter.bodyIsLambda;
-            m.body = Code(getter.bodySource);
+            m.body = Code(
+              _rewriteVariants(
+                getter.bodySource,
+                archetypeNames: archetypeNames,
+              ),
+            );
           }),
         );
       }
@@ -313,4 +328,45 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
       }
     });
   }
+}
+
+/// The clean names of every archetype a computed getter body may reference:
+/// the node itself, its supertypes/subtypes/leaves, its hierarchy root's
+/// whole tree, and every node emitted beside it in the same part.
+Set<String> _archetypeNamesInScope(
+  ZorphyNodeIr node,
+  Iterable<String> fieldKeys,
+) {
+  final names = <String>{};
+  void addNode(ZorphyNodeIr n) {
+    names.add(n.cleanName);
+    for (final superType in n.superTypes) {
+      names.add(superType.cleanName);
+    }
+    for (final child in n.directSubTypes) {
+      names.add(child.cleanName);
+    }
+    for (final leaf in n.allConcreteLeaves) {
+      names.add(leaf.cleanName);
+    }
+  }
+
+  addNode(node);
+  final root = node.root;
+  if (root != null) {
+    final seen = <ZorphyNodeIr>{};
+    void walk(ZorphyNodeIr n) {
+      if (!seen.add(n)) return;
+      addNode(n);
+      for (final child in n.directSubTypes) {
+        walk(child);
+      }
+    }
+
+    walk(root);
+  }
+  for (final key in fieldKeys) {
+    names.add(key.startsWith(r'$') ? key.substring(1) : key);
+  }
+  return names;
 }

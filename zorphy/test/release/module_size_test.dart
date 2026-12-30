@@ -74,26 +74,31 @@ bool _isBarrel(String relativePath) {
       .where((s) => s.isNotEmpty)
       .toList();
   if (directives.isEmpty) return false;
-  return directives.every((d) =>
-      d.startsWith('export ') ||
-      RegExp(r'^library\b').hasMatch(d) ||
-      RegExp(r'^part of\b').hasMatch(d));
+  return directives.every(
+    (d) =>
+        d.startsWith('export ') ||
+        RegExp(r'^library\b').hasMatch(d) ||
+        RegExp(r'^part of\b').hasMatch(d),
+  );
 }
 
 void main() {
-  test('every hand-written lib module is <= $moduleCeiling LOC (full scan)', () {
-    final oversized = <String>[];
-    for (final path in allModules()) {
-      final lines = File('$repoRoot/$path').readAsLinesSync().length;
-      if (lines > moduleCeiling) oversized.add('$path: $lines');
-    }
-    expect(
-      oversized,
-      isEmpty,
-      reason:
-          '#1463 generalizes #1026: every hand-written lib/**/*.dart in the '
-          'three packages is <= $moduleCeiling LOC; these grew back:\n'
-          '${oversized.join('\n')}',
-    );
-  });
+  test(
+    'every hand-written lib module is <= $moduleCeiling LOC (full scan)',
+    () {
+      final oversized = <String>[];
+      for (final path in allModules()) {
+        final lines = File('$repoRoot/$path').readAsLinesSync().length;
+        if (lines > moduleCeiling) oversized.add('$path: $lines');
+      }
+      expect(
+        oversized,
+        isEmpty,
+        reason:
+            '#1463 generalizes #1026: every hand-written lib/**/*.dart in the '
+            'three packages is <= $moduleCeiling LOC; these grew back:\n'
+            '${oversized.join('\n')}',
+      );
+    },
+  );
 }

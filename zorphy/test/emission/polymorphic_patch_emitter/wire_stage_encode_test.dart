@@ -19,12 +19,14 @@ NameTypeClassComment field(
   String type, {
   bool isEnum = false,
   Set<String> enumElementTypes = const {},
+  String? unknownEnumValue,
 }) => NameTypeClassComment(
   name,
   type,
   '',
   isEnum: isEnum,
   enumElementTypes: enumElementTypes,
+  unknownEnumValue: unknownEnumValue,
 );
 
 const _emitter = PolymorphicPatchEmitter(nodeTypes: {'Address'});
@@ -91,12 +93,15 @@ void main() {
   });
 
   group('collection encode arms', () {
-    test('a Set encodes as a JSON List through map(...).toList()', () {
+    test('a Set encodes as a sorted JSON List in a null-safe closure', () {
       expect(
         has(
           src,
-          "wire['setNames'] = this.setNames.valueOrNull ?.map((element) => "
-          'element) .toList();',
+          "wire['setNames'] = (() { final _src = "
+          'this.setNames.valueOrNull?.map((element) => element); '
+          'if (_src == null) return null; '
+          'final _l = List<Object?>.of(_src, growable: false); '
+          '_l.sort(); return _l; })();',
         ),
         isTrue,
       );
@@ -148,16 +153,31 @@ void main() {
   });
 
   group('collection decode arms', () {
-    test('a Set decodes as a list then rebuilds with toSet()', () {
+    test('a Set decodes through setValue with strict duplicate detection '
+        'and a set-delta map branch (#1462)', () {
       expect(
         has(
           src,
-          "setNamesValue = (() { final setNamesDecoded = "
-          "ZorphyPatchWire.listValue<String>(rawValue, '\$prefix/setNames', "
-          "violations, (element, elementPath, violations) => "
-          "ZorphyPatchWire.as<String>(element, elementPath, violations))"
-          '?.toSet(); return setNamesDecoded == null ? null : '
-          'PatchValue<Set<String>>.set(setNamesDecoded); })();',
+          'setNamesValue = (() { if (rawValue is List) { '
+          'final decoded = ZorphyPatchWire.setValue<String>(rawValue, '
+          "'\$prefix/setNames', violations, "
+          'strict: mode == ZorphyWireMode.strict, '
+          'decodeElement: (element, elementPath, violations) => '
+          'ZorphyPatchWire.as<String>(element, elementPath, violations)); '
+          'return decoded == null ? null : '
+          'PatchValue<Set<String>>.set(decoded); } '
+          'if (rawValue is Map) { '
+          'final decoded = ZorphyPatchWire.setDelta<String>(rawValue, '
+          "'\$prefix/setNames', violations, "
+          '(element, elementPath, violations) => '
+          'ZorphyPatchWire.as<String>(element, elementPath, violations)); '
+          'return decoded == null ? null : '
+          'PatchValue<Set<String>>.delta(decoded); } '
+          'violations.add(FieldViolation(path: '
+          "'\$prefix/setNames', "
+          "expected: 'Set<Object?> or a set delta', "
+          'actual: ZorphyPatchWire.describe(rawValue))); '
+          'return null; })()',
         ),
         isTrue,
       );
@@ -275,11 +295,71 @@ void main() {
       expect(
         has(
           src,
-          'return map == null ? null : Address.fromWire(map).fold<Address?>('
-          '(decoded) => decoded, (error) {',
+          'return map == null ? null : Address.fromWire(map, '
+          'mode: mode, maxDepth: maxDepth, depth: (depth) + 1)'
+          '.fold<Address?>((decoded) => decoded, (error) {',
         ),
         isTrue,
       );
     });
+  });
+
+  group('enum fallback identity matching (#1451)', () {
+    test('a prefixed enum field receives its qualified fallback', () {
+      final prefixed = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          field(
+            'tier',
+            'p.Tier',
+            isEnum: true,
+            unknownEnumValue: 'p.Tier.unknown',
+          ),
+        ],
+      );
+      expect(
+        has(
+          prefixed,
+          'ZorphyPatchWire.enumByName<p.Tier>(p.Tier.values, rawValue, '
+          "'\$prefix/tier', violations, unknownValue: p.Tier.unknown, "
+          'mode: mode)',
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'a Map of a local and a prefixed same-named enum sends the fallback only '
+      'to the prefixed enum',
+      () {
+        final mapped = _emitter.emitStandalone(
+          name: 'Doc',
+          fields: [
+            field(
+              'tiers',
+              'Map<Tier, p.Tier>',
+              enumElementTypes: {'Tier', 'p.Tier'},
+              unknownEnumValue: 'p.Tier.unknown',
+            ),
+          ],
+        );
+        final normalized = _normalize(mapped);
+        expect(
+          normalized.contains(
+            'ZorphyPatchWire.enumByName<Tier>(Tier.values, key, keyPath, '
+            'violations, mode: mode)',
+          ),
+          isTrue,
+          reason: 'the local Tier key must not receive the p.Tier fallback',
+        );
+        expect(
+          normalized.contains(
+            'ZorphyPatchWire.enumByName<p.Tier>(p.Tier.values, entry, '
+            'entryPath, violations, unknownValue: p.Tier.unknown, mode: mode)',
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 }

@@ -225,7 +225,7 @@ extension _IntentClassMembers on IntentEmitter {
   /// archetype: the public interface types each parameter strictly, the
   /// private carrier widens them to `Object? = _sentinel` so an explicit
   /// `null` CLEARS a nullable field while an omitted argument keeps it.
-  Method _copyWithGetter(ZorphyNodeIr node) {
+  Method _copyWithGetter(ZorphyNodeIr node, {bool annotateOverride = false}) {
     final typeArgs = _typeArgumentList(node);
     return Method((m) {
       m
@@ -234,6 +234,25 @@ extension _IntentClassMembers on IntentEmitter {
         ..returns = refer('${node.cleanName}CopyWith$typeArgs')
         ..lambda = true
         ..body = Code('_${node.cleanName}CopyWith$typeArgs(this)');
+      if (annotateOverride) m.annotations.add(refer('override'));
+    });
+  }
+
+  /// The abstract `XCopyWith get copyWith` contract a cross-library intent
+  /// base declares (#1399): its cross-library child's `XCopyWith` interface
+  /// implements this, and callers on the base type resolve to the child's
+  /// implementation at runtime.
+  Method _abstractCopyWithGetter(ZorphyNodeIr node) {
+    final typeArgs = _typeArgumentList(node);
+    return Method((m) {
+      m
+        ..type = MethodType.getter
+        ..name = 'copyWith'
+        ..returns = refer('${node.cleanName}CopyWith$typeArgs');
+      if (node.superTypes.isNotEmpty &&
+          _isCrosslibBase(node.superTypes.first)) {
+        m.annotations.add(refer('override'));
+      }
     });
   }
 

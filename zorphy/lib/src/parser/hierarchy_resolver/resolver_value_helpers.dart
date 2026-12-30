@@ -296,20 +296,37 @@ String? _unknownEnumValue(Element? element) {
 
 /// The import prefix [from] uses to name [target]'s library, or `null` when
 /// the libraries are the same or the import is unprefixed.
+///
+/// A prefix can reach the target through a re-export
+/// (`import 'barrel.dart' as e;` where the barrel exports the declaring
+/// library), so the prefix's resolved namespace is consulted as well as the
+/// direct imported library.
 String? _importPrefixFor(Element from, Element target) {
   final fromLib = from.library;
   final targetLib = target.library;
   if (fromLib == null || targetLib == null || fromLib == targetLib) {
     return null;
   }
+  final targetName = target.name;
   for (final fragment in fromLib.fragments) {
     for (final import in fragment.libraryImports) {
-      if (import.importedLibrary == targetLib && import.prefix != null) {
-        return import.prefix!.name;
+      final prefix = import.prefix;
+      if (prefix == null) continue;
+      if (import.importedLibrary == targetLib) return prefix.name;
+      if (targetName != null && _prefixResolves(prefix, targetName, target)) {
+        return prefix.name;
       }
     }
   }
   return null;
+}
+
+/// Whether [prefix]'s namespace resolves [name] to [target]'s declaration.
+bool _prefixResolves(PrefixFragment prefix, String name, Element target) {
+  final found = prefix.element.scope.lookup(name).getter;
+  if (found == null) return false;
+  if (found == target) return true;
+  return found.name == name && found.library?.uri == target.library?.uri;
 }
 
 /// How [interface] can be written from [scope]: its bare name when the library

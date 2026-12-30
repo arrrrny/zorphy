@@ -2,6 +2,8 @@ export '../../archetype.dart';
 
 import '../../archetype.dart';
 
+part 'entity_config/field_definition.dart';
+
 /// Legacy semantic kind retained for source compatibility with callers of
 /// [EntityConfig]. New CLI/MCP inputs use [ZorphyArchetype] directly.
 enum ZorphyKind { entity, valueObject }
@@ -41,7 +43,21 @@ class IndexDefinition {
   final List<String> fields;
   final bool unique;
 
-  const IndexDefinition(this.fields, {this.unique = false});
+  /// Nested component paths for `@ZorphyIndex.path([...])` (issue #1275),
+  /// or null when this index is declared over plain component symbols.
+  ///
+  /// A path index indexes nested `@ZorphyValue` getters without hoisting the
+  /// leaf onto the entity; the generator emits
+  /// `@ZorphyIndex.path(['current.observedAtMillis'])` instead of the symbol
+  /// form `@ZorphyIndex(#component)`.
+  final List<String>? paths;
+
+  const IndexDefinition(this.fields, {this.unique = false, this.paths});
+
+  /// An index over nested getter paths: `@ZorphyIndex.path([...])`.
+  IndexDefinition.paths(List<String> paths, {this.unique = false})
+    : fields = const [],
+      paths = List.unmodifiable(paths);
 
   /// Parses `field[,field...][:unique]` — the `--index` value.
   static IndexDefinition parse(String raw) {
@@ -72,6 +88,48 @@ class IndexDefinition {
       }
     }
     return IndexDefinition(fields, unique: unique);
+  }
+
+  /// Parses a nested-path index — the `--index-path` value:
+  /// `path[,path...][:unique]`, e.g.
+  /// `--index-path current.observedAtMillis` or
+  /// `--index-path a.b,c.d:unique`. Each path is a dot-separated getter
+  /// chain on the entity (issue #1275).
+  static IndexDefinition parsePaths(String raw) {
+    var text = raw.trim();
+    var unique = false;
+    final marker = text.lastIndexOf(':');
+    if (marker >= 0 && text.substring(marker + 1).trim() == 'unique') {
+      unique = true;
+      text = text.substring(0, marker);
+    }
+    final paths = <String>[
+      for (final part in text.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
+    if (paths.isEmpty) {
+      throw ArgumentError(
+        'Invalid --index-path "$raw": name at least one dotted path '
+        '(e.g. --index-path current.observedAtMillis).',
+      );
+    }
+    final seen = <String>{};
+    for (final path in paths) {
+      if (!seen.add(path)) {
+        throw ArgumentError(
+          'Duplicate --index-path "$path" in "$raw" — declare each path once.',
+        );
+      }
+      for (final component in path.split('.')) {
+        if (component.trim().isEmpty) {
+          throw ArgumentError(
+            'Invalid --index-path "$raw": "$path" has an empty component '
+            '(a leading/trailing/double dot).',
+          );
+        }
+      }
+    }
+    return IndexDefinition.paths(paths, unique: unique);
   }
 
   @override
@@ -151,6 +209,25 @@ class EntityConfig {
   /// declaration order (issue #996).
   final List<IndexDefinition> indexes;
 
+  /// The `discriminator` for the archetype annotation (`kind` default, which
+  /// is emitted only when the caller sets it explicitly; issue #1456).
+  final String? discriminator;
+
+  /// The `schemaVersion` for `@ZorphyEntity` (1 default, emitted when set).
+  final int? schemaVersion;
+
+  /// The `@ZorphyEntity(migrateWireName:)` top-level upcaster Symbol
+  /// (`#migrateEntity`), emitted when set (issue #1456).
+  final String? migrateWireName;
+
+  /// The `@ZorphyIntent(name:)` durable identity name (issue #1456).
+  final String? intentName;
+
+  /// The `@ZorphyIntent(identity:)` durable-identity component field names
+  /// (emitted as `#field` symbols), or null for "every digest-included
+  /// field participates" (zorphy#1273).
+  final List<String>? intentIdentity;
+
   ZorphyArchetype get effectiveArchetype {
     if (archetype != null) return archetype!;
     if (isSealed) return ZorphyArchetype.union;
@@ -172,6 +249,12 @@ class EntityConfig {
   /// Static class members in "name:type:value" format.
   /// Emitted as `static final TYPE NAME = VALUE;` in the generated class.
   final List<String> staticMembers;
+
+  /// Generic type-parameter names on the entity, in declaration order
+  /// (issue #1503). Emitted as `class $Name<T, U>` (and on variants/subtypes
+  /// that compose off a generic root) by the template generator. Empty — the
+  /// default — keeps every scaffold byte-identical to the non-generic form.
+  final List<String> typeParams;
 
   const EntityConfig({
     required this.name,
@@ -198,6 +281,12 @@ class EntityConfig {
     this.typeKey,
     this.subtypeWireValue,
     this.staticMembers = const [],
+    this.typeParams = const [],
+    this.discriminator,
+    this.schemaVersion,
+    this.migrateWireName,
+    this.intentName,
+    this.intentIdentity,
   });
 
   String get defaultOutputDir => 'lib/src/domain/entities';
@@ -247,6 +336,12 @@ class EntityConfig {
     String? typeKey,
     String? subtypeWireValue,
     List<String>? staticMembers,
+    List<String>? typeParams,
+    String? discriminator,
+    int? schemaVersion,
+    String? migrateWireName,
+    String? intentName,
+    List<String>? intentIdentity,
   }) {
     return EntityConfig(
       name: name ?? this.name,
@@ -273,115 +368,12 @@ class EntityConfig {
       typeKey: typeKey ?? this.typeKey,
       subtypeWireValue: subtypeWireValue ?? this.subtypeWireValue,
       staticMembers: staticMembers ?? this.staticMembers,
-    );
-  }
-}
-
-/// Field definition for an entity
-class FieldDefinition {
-  final String name;
-  final String type;
-  final bool nullable;
-
-  /// Optional JSON wire name for the field, when it differs from the Dart
-  /// [name]. Needed for GraphQL fields whose wire name is a Dart-reserved
-  /// keyword (`in`, `required`) or that legitimately differ on the wire
-  /// (Vendure's `_and` / `_or` filter operators). When set, the generated
-  /// source getter carries `@ZorphyField(wireName: '<jsonName>')`, which the
-  /// zorphy builder already propagates into the concrete class and wire codecs.
-  /// (`@JsonKey(name: …)` stays recognized on input for compatibility, but is
-  /// never emitted: layer 0 does not re-export it since 3.9.0, #1027.)
-  final String? jsonName;
-
-  /// True when the type was written with the `!` prefix (e.g. `url:!WebUri?`),
-  /// marking it as EXTERNAL — a type that lives outside the entity tree
-  /// (plugin wrappers like `WebUri`, SDK classes, ...). External types are
-  /// kept as-is: no `$` prefix is added by `FieldNormalizer`, no entity/enum
-  /// import is resolved by `ImportResolver`, and on-disk validation is
-  /// skipped. The user is responsible for importing the type in the
-  /// generated entity source.
-  final bool isExternal;
-
-  const FieldDefinition({
-    required this.name,
-    required this.type,
-    this.nullable = false,
-    this.jsonName,
-    this.isExternal = false,
-  });
-
-  String get fullType => nullable && !type.endsWith('?') ? '$type?' : type;
-
-  /// Parses a field definition in one of three forms:
-  ///
-  /// - `name:type` (e.g. `id:String`, `note:String?`, `countries:List<Country>`)
-  /// - `name:!type` (e.g. `url:!WebUri?`) — external (non-entity, non-enum)
-  ///   type, kept as-is with no `$` prefix, no import resolution, no
-  ///   on-disk validation (see [isExternal]).
-  /// - `name:type:json=<wireName>` (e.g. `in_:String:json=in`,
-  ///   `and:ProductFilterParameter:json=_and`)
-  factory FieldDefinition.parse(String definition) {
-    final parts = definition.split(':');
-    if (parts.length < 2 || parts.length > 3) {
-      throw ArgumentError(
-        'Invalid field format: "$definition". '
-        'Expected "name:type" or "name:type:json=<wireName>"',
-      );
-    }
-    final fieldName = parts[0].trim();
-    var fieldType = parts[1].trim();
-    final isExternal = fieldType.startsWith('!');
-    if (isExternal) {
-      fieldType = fieldType.substring(1);
-      if (fieldType.isEmpty) {
-        throw ArgumentError(
-          'Invalid field format: "$definition". '
-          'The "!" prefix requires a type name after it.',
-        );
-      }
-    }
-    final isNullable = fieldType.endsWith('?');
-    if (isNullable) {
-      fieldType = fieldType.substring(0, fieldType.length - 1);
-    }
-    String? jsonName;
-    if (parts.length == 3) {
-      final meta = parts[2].trim();
-      const prefix = 'json=';
-      if (!meta.startsWith(prefix)) {
-        throw ArgumentError(
-          'Invalid field meta: "$meta". Expected "json=<wireName>"',
-        );
-      }
-      jsonName = meta.substring(prefix.length).trim();
-      if (jsonName.isEmpty) {
-        throw ArgumentError(
-          'Invalid field meta: "$meta". "json=" requires a wire name',
-        );
-      }
-    }
-    return FieldDefinition(
-      name: fieldName,
-      type: fieldType,
-      nullable: isNullable,
-      jsonName: jsonName,
-      isExternal: isExternal,
-    );
-  }
-
-  FieldDefinition copyWith({
-    String? name,
-    String? type,
-    bool? nullable,
-    String? jsonName,
-    bool? isExternal,
-  }) {
-    return FieldDefinition(
-      name: name ?? this.name,
-      type: type ?? this.type,
-      nullable: nullable ?? this.nullable,
-      jsonName: jsonName ?? this.jsonName,
-      isExternal: isExternal ?? this.isExternal,
+      typeParams: typeParams ?? this.typeParams,
+      discriminator: discriminator ?? this.discriminator,
+      schemaVersion: schemaVersion ?? this.schemaVersion,
+      migrateWireName: migrateWireName ?? this.migrateWireName,
+      intentName: intentName ?? this.intentName,
+      intentIdentity: intentIdentity ?? this.intentIdentity,
     );
   }
 }

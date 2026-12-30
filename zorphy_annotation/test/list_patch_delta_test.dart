@@ -119,6 +119,72 @@ void main() {
     });
   });
 
+  group('concurrent keyed appends do not silently overwrite (#1437)', () {
+    // Two deltas derived independently from the same base that each append a
+    // new element. Composing them must keep both, and the merge gate must see
+    // the collision instead of reporting disjoint element paths.
+    test('compose keeps both appended elements', () {
+      final d1 = ListPatchDelta.diffKeyed<String>(
+        ['x'],
+        ['x', 'a'],
+        keyOf: (element) => element,
+      );
+      final d2 = ListPatchDelta.diffKeyed<String>(
+        ['x'],
+        ['x', 'b'],
+        keyOf: (element) => element,
+      );
+      final composed = d1.compose(d2);
+      expect(composed.apply(['x']), [
+        'x',
+        'a',
+        'b',
+      ], reason: 'neither appended element may be lost');
+    });
+
+    test('the concurrent appends conflict instead of reading disjoint', () {
+      final d1 = ListPatchDelta.diffKeyed<String>(
+        ['x'],
+        ['x', 'a'],
+        keyOf: (element) => element,
+      );
+      final d2 = ListPatchDelta.diffKeyed<String>(
+        ['x'],
+        ['x', 'b'],
+        keyOf: (element) => element,
+      );
+      expect(
+        d1.conflictingPaths(d2),
+        isNotEmpty,
+        reason: 'two tail appends against one base collide on the list',
+      );
+    });
+
+    test('an in-place keyed update still reports its element path', () {
+      // Elements carry a stable id and a mutable value, so a value change is
+      // an in-place upsert keyed by id — not a remove+insert under a new key.
+      final ({String id, int v}) a1 = (id: 'a', v: 1);
+      final ({String id, int v}) a2 = (id: 'a', v: 2);
+      final ({String id, int v}) b1 = (id: 'b', v: 1);
+      final ({String id, int v}) b2 = (id: 'b', v: 2);
+      final base = <({String id, int v})>[a1, b1];
+      final d1 = ListPatchDelta.diffKeyed<({String id, int v})>(base, [
+        a2,
+        b1,
+      ], keyOf: (element) => element.id);
+      final d2 = ListPatchDelta.diffKeyed<({String id, int v})>(base, [
+        a1,
+        b2,
+      ], keyOf: (element) => element.id);
+      // Each replaces its own element in place by key — disjoint element
+      // paths, no conflict, and the fix must not over-report the collection
+      // root for these positional replaces.
+      expect(d1.changedPaths, <String>{'/a'});
+      expect(d2.changedPaths, <String>{'/b'});
+      expect(d1.conflictingPaths(d2), isEmpty);
+      expect(d1.compose(d2).apply(base), [a2, b2]);
+    });
+  });
   group('ListPatchDelta operations and wire shape', () {
     test('a non-append structural change replaces all', () {
       final delta = ListPatchDelta.diff<int>(<int>[1, 2], <int>[1, 3, 4]);

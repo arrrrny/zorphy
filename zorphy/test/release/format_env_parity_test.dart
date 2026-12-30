@@ -64,39 +64,46 @@ void main() {
       final formatJob = (ci['jobs'] as YamlMap)['format'] as YamlMap;
       final runs = _runSteps(formatJob);
 
-      final pubGetAt = runs.indexWhere(
-        (s) => '${s['run']}'.contains('dart pub get'),
-      );
-      final formatAt = runs.indexWhere(
-        (s) => '${s['run']}'.contains('dart format'),
-      );
-
+      // The job formats every package in one loop step: each iteration runs
+      // `dart pub get` in the package directory before `dart format`, so the
+      // formatter always sees a package config pinning the declared language
+      // version (issue #327).
+      final formatRuns = runs
+          .where((s) => '${s['run']}'.contains('dart format'))
+          .toList();
       expect(
-        formatAt,
-        isNonNegative,
+        formatRuns,
+        isNotEmpty,
         reason: 'the format job must run `dart format`',
       );
-      expect(
-        pubGetAt,
-        isNonNegative,
-        reason:
-            'the CI format job must run `dart pub get` so the formatter sees '
-            'a package config pinning the declared language version — without '
-            'it the job formats short-style while the release gate formats '
-            'tall-style, and the two disagree (issue #327)',
-      );
-      expect(
-        pubGetAt < formatAt,
-        isTrue,
-        reason:
-            '`dart pub get` must run BEFORE `dart format` in the format job',
-      );
-      for (final i in [pubGetAt, formatAt]) {
+      for (final step in formatRuns) {
+        final run = '${step['run']}';
+        final pubGetAt = run.indexOf('dart pub get');
+        final formatAt = run.indexOf('dart format');
         expect(
-          runs[i]['working-directory'],
-          'zorphy',
+          pubGetAt,
+          isNonNegative,
           reason:
-              'both steps must target the package the formatter walks — a '
+              'the CI format job must run `dart pub get` so the formatter sees '
+              'a package config pinning the declared language version — '
+              'without it the job formats short-style while the release gate '
+              'formats tall-style, and the two disagree (issue #327)',
+        );
+        expect(
+          pubGetAt < formatAt,
+          isTrue,
+          reason:
+              '`dart pub get` must run BEFORE `dart format` in the format job',
+        );
+        // The combined loop step `cd`s into each package before resolving and
+        // formatting; a step that pins a working-directory must target the
+        // `zorphy` package the formatter walks (issue #327).
+        final workdir = step['working-directory'];
+        expect(
+          workdir == null || workdir == 'zorphy',
+          isTrue,
+          reason:
+              'resolve and format must target the same package directory — a '
               'different working-directory leaves the format step without its '
               'package config and CI drifts back to short style (issue #327)',
         );

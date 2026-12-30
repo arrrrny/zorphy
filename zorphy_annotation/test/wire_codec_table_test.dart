@@ -109,5 +109,128 @@ void main() {
       expect(empty.encodeWire(const _Cat('Tom')), isNull);
       expect(empty.decodeWire('cat', const <String, Object?>{}), isNull);
     });
+
+    test('a duplicate typeName is rejected instead of silently last-wins (issue #1462)', () {
+      expect(
+        () => ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'dup',
+            matches: (_) => true,
+            encode: (Object? v) => <String, Object?>{},
+            decode: (Map<String, Object?> w) => null,
+          ),
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'dup',
+            matches: (_) => true,
+            encode: (Object? v) => <String, Object?>{},
+            decode: (Map<String, Object?> w) => null,
+          ),
+        ]),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
+
+  group('#1451 item 6 — violation-preserving decode + mode/maxDepth', () {
+    test(
+      'decodeWireResult preserves violations and forwards mode/maxDepth',
+      () {
+        ZorphyWireMode? seenMode;
+        int? seenMaxDepth;
+        final strictEntry = ZorphyWireCodecEntry<Object?>(
+          typeName: 'strict',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{'name': (value as _Cat).name},
+          decode: (wire) => _Cat(wire['name']! as String),
+          mode: ZorphyWireMode.tolerant,
+          maxDepth: 32,
+          decodeResult: (wire, {ZorphyWireMode? mode, int? maxDepth}) {
+            seenMode = mode;
+            seenMaxDepth = maxDepth;
+            final name = wire['name'];
+            if (name is String) return BoundaryOk<Object?>(_Cat(name));
+            return const BoundaryErr<Object?>(
+              targetType: 'strict',
+              violations: <FieldViolation>[
+                FieldViolation(
+                  path: 'name',
+                  expected: 'String',
+                  actual: 'int',
+                  code: 'typeMismatch',
+                ),
+              ],
+            );
+          },
+        );
+        final table = ZorphyWireCodecTable<Object?>([strictEntry]);
+
+        final result = table.decodeWireResult(
+          'strict',
+          {'name': 7},
+          mode: ZorphyWireMode.strict,
+          maxDepth: 99,
+        );
+        expect(result, isA<BoundaryErr<Object?>>());
+        final err = result as BoundaryErr<Object?>;
+        expect(err.violations, hasLength(1));
+        expect(err.violations.single.code, 'typeMismatch');
+        // The caller's override wins over the entry default; the violation list
+        // is preserved (not collapsed to null).
+        expect(seenMode, ZorphyWireMode.strict);
+        expect(seenMaxDepth, 99);
+
+        // The value-only decodeWire still answers null on rejection and returns
+        // the decoded value for a good wire (backwards compatible).
+        expect(table.decodeWire('strict', {'name': 7}), isNull);
+        expect(table.decodeWire('strict', {'name': 'ok'}), isA<_Cat>());
+      },
+    );
+
+    test(
+      'an entry without decodeResult falls back to the value-only decode',
+      () {
+        final table = ZorphyWireCodecTable<Object?>([_catEntry()]);
+        final ok = table.decodeWireResult('cat', {'name': 'Tom'});
+        expect(ok, isA<BoundaryOk<Object?>>());
+        expect((ok as BoundaryOk<Object?>).value, isA<_Cat>());
+        final bad = table.decodeWireResult('cat', const <String, Object?>{});
+        expect(bad, isA<BoundaryErr<Object?>>());
+        expect(table.decodeWire('cat', const <String, Object?>{}), isNull);
+      },
+    );
+
+    test('an unknown type name is a BoundaryErr, not a throw', () {
+      final table = ZorphyWireCodecTable<Object?>([_catEntry()]);
+      final result = table.decodeWireResult('wolf', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      final err = result as BoundaryErr<Object?>;
+      expect(err.targetType, 'wolf');
+      expect(err.violations.single.path, '');
+    });
+
+    test('map-level decode failures use the empty root pointer', () {
+      final table = ZorphyWireCodecTable<Object?>([_catEntry()]);
+      final rejected = table.decodeWireResult(
+        'cat',
+        const <String, Object?>{},
+      ) as BoundaryErr<Object?>;
+      expect(rejected.targetType, 'cat');
+      expect(rejected.violations.single.path, '');
+
+      final throwing = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => throw StateError('boom'),
+        ),
+      ]);
+      final threw = throwing.decodeWireResult(
+        'boom',
+        const <String, Object?>{},
+      ) as BoundaryErr<Object?>;
+      expect(threw.targetType, 'boom');
+      expect(threw.violations.single.path, '');
+    });
   });
 }

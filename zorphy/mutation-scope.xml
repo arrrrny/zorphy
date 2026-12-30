@@ -29,6 +29,7 @@
   <files>
     <file>../zorphy_annotation/lib/src/boundary.dart</file>
     <file>../zorphy_annotation/lib/src/equality.dart</file>
+    <file>../zorphy_annotation/lib/src/query/compare.dart</file>
     <file>../zorphy_annotation/lib/src/intent.dart</file>
     <file>../zorphy_annotation/lib/src/lens.dart</file>
     <file>../zorphy_annotation/lib/src/patch.dart</file>
@@ -37,6 +38,8 @@
     <file>../zorphy_annotation/lib/src/map_patch_op.dart</file>
     <file>../zorphy_annotation/lib/src/list_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/map_patch_delta.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>
@@ -68,7 +71,6 @@
     <file>lib/src/plugin/plugin_context.dart</file>
     <file>lib/src/plugin/plugin_context_from_node.dart</file>
     <file>lib/src/plugin/zorphy_plugin.dart</file>
-    <file>lib/src/analysis/cross_entity_import_detector.dart</file>
     <file>lib/src/parser/archetype_parser.dart</file>
     <file>lib/src/parser/archetype_parser_resolution.dart</file>
     <file>lib/src/parser/archetype_parser/model.dart</file>
@@ -161,13 +163,14 @@
     <file>lib/src/helpers.dart</file>
     <file>lib/src/helpers/enum_names.dart</file>
     <file>lib/src/helpers/field_cast.dart</file>
-    <file>lib/src/helpers/patch_class.dart</file>
     <file>lib/src/helpers/type_text.dart</file>
     <file>lib/src/shared_part_builder.dart</file>
     <file>lib/src/shared_part_builder/builder_core.dart</file>
+    <file>lib/src/shared_part_builder/builder_core_support.dart</file>
     <file>lib/src/shared_part_builder/contract_visibility.dart</file>
     <file>lib/src/shared_part_builder_emission.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
+    <file>lib/src/cli/services/version_checker_internal.dart</file>
     <file>lib/src/cli/services/version_checker_hooks.dart</file>
     <file>lib/validator.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
@@ -212,11 +215,14 @@
     <file>lib/src/utils/naming_utils.dart</file>
     <file>lib/src/utils/string_utils.dart</file>
     <file>lib/src/cli/generators/entity_template_generator.dart</file>
+    <file>lib/src/cli/generators/entity_template_generator/entity_template_spec_a.dart</file>
+    <file>lib/src/cli/generators/entity_template_generator/entity_template_spec_b.dart</file>
     <file>lib/src/cli/models/update_result.dart</file>
     <file>lib/src/migration/migrate_v3_runner.dart</file>
     <file>lib/src/migration/part_directive_cleaner.dart</file>
     <file>lib/src/cli/models/validation_result.dart</file>
     <file>lib/src/cli/models/entity_config.dart</file>
+    <file>lib/src/cli/models/entity_config/field_definition.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
     <file>../zorphy_annotation/lib/zorphy.dart</file>
@@ -235,6 +241,7 @@
     <file>lib/src/cli/utils/signal_forwarding.dart</file>
     <file>lib/src/cli/runner.dart</file>
     <file>lib/src/cli/commands/entity_commands.dart</file>
+    <file>lib/src/cli/commands/entity_commands/mutating_commands.dart</file>
     <file>lib/src/cli/commands/build_commands.dart</file>
     <file>lib/src/cli/commands/inspect_commands.dart</file>
     <file>lib/src/cli/commands/update_commands.dart</file>
@@ -245,8 +252,11 @@
     <file>lib/src/version.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/json_to_entity.dart</file>
+    <file>lib/src/json_to_entity/engine.dart</file>
+    <file>lib/src/json_to_entity/from_json_pipeline.dart</file>
     <file>lib/src/contract_test/zorphy_contract_test_builder.dart</file>
     <file>lib/src/contract_test/sample_value_ast_builder.dart</file>
+    <file>lib/src/contract_test/sample_value_ast_builder_internal.dart</file>
     <file>lib/src/contract_test/zorphy_contract_extractor.dart</file>
     <file>lib/src/contract_test/zorphy_contract_extractor_helpers.dart</file>
     <file>lib/src/contract_test/zorphy_contract_extractor/field_extraction.dart</file>
@@ -255,6 +265,8 @@
     <file>lib/src/emission/intent_emitter/class_members_copy_with.dart</file>
     <file>lib/src/migration/v3_codemod/codemod_scans.dart</file>
     <file>lib/src/emission/entity_descriptor_generator.dart</file>
+    <file>lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart</file>
+    <file>lib/src/emission/json_pointer_emitter_internal.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>

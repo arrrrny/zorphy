@@ -415,4 +415,71 @@ void main() {
       );
     });
   });
+
+  group('fromWire rejects non-bool flags', () {
+    test('contains fromWire rejects a non-bool caseSensitive', () {
+      expect(
+        () => _decode({
+          'op': 'contains',
+          'field': '/id',
+          'value': 'a',
+          'caseSensitive': 1,
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => _decode({
+          'op': 'contains',
+          'field': '/id',
+          'value': 'a',
+          'caseSensitive': 'false',
+        }),
+        throwsFormatException,
+      );
+      // absent/null defaults to case-sensitive true and still matches
+      expect(
+        _decode({'op': 'contains', 'field': '/note', 'value': 'ell'})
+            .matches(_item),
+        isTrue,
+      );
+      expect(
+        _decode({
+          'op': 'contains',
+          'field': '/note',
+          'value': 'ELL',
+          'caseSensitive': true,
+        }).matches(_item),
+        isFalse,
+      );
+    });
+
+    test('a cyclic nested wire behind an untyped Map child throws before resolveNested', () {
+      final untyped = <dynamic, dynamic>{'op': 'not'};
+      untyped['filter'] = untyped; // self-cycle, Map<dynamic,dynamic>
+      final inner = <String, Object?>{
+        'op': 'and',
+        'filters': [untyped],
+      };
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': inner,
+      };
+      var nestedCalls = 0;
+      ZorphyFilter<Object?> resolveNested(Map<String, Object?> w) {
+        nestedCalls++;
+        return ZorphyFilter.fromWire<Object?>(w, (pointer) => null);
+      }
+
+      expect(
+        () => _decode(wire, resolveNested: resolveNested),
+        throwsFormatException,
+      );
+      expect(
+        nestedCalls,
+        0,
+        reason: 'the pre-walk must catch the cycle before decoding',
+      );
+    });
+  });
 }

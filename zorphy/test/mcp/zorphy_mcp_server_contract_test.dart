@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zorphy/src/mcp/zorphy_mcp_server.dart';
 import 'package:zorphy/src/version.dart';
 
 import '../support/mcp_harness.dart';
@@ -18,19 +17,6 @@ import '../support/mcp_harness.dart';
 /// end-to-end tool flows; duplicating them here would only make every mutant
 /// pay for them again.
 void main() {
-  group('SharedResources', () {
-    test('instance is one singleton', () async {
-      final concurrent = await Future.wait([
-        SharedResources.instance,
-        SharedResources.instance,
-        SharedResources.instance,
-      ]);
-      expect(identical(concurrent[0], concurrent[1]), isTrue);
-      expect(identical(concurrent[1], concurrent[2]), isTrue);
-      expect(identical(concurrent[0], await SharedResources.instance), isTrue);
-    });
-  });
-
   group('stdio contract', () {
     late Directory workdir;
 
@@ -181,12 +167,14 @@ void main() {
           'params': {'name': 'nope', 'arguments': <String, dynamic>{}},
         });
         final unknownTool = await nextResponse();
-        final unknownToolResult = unknownTool['result'] as Map<String, dynamic>;
-        expect(unknownToolResult['isError'], isTrue);
         expect(
-          ((unknownToolResult['content'] as List).single as Map)['text'],
-          'Error: Unknown tool: nope',
+          unknownTool['result'],
+          isNull,
+          reason: 'an unknown tool is a JSON-RPC invalid-params error',
         );
+        final unknownToolError = unknownTool['error'] as Map<String, dynamic>;
+        expect(unknownToolError['code'], -32602);
+        expect(unknownToolError['message'], contains('Unknown tool: nope'));
 
         // A blank line is skipped silently; a batch array is an invalid
         // request answered with -32600 (null id), then id 6 answers.

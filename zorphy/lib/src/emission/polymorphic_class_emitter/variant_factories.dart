@@ -38,7 +38,10 @@ extension _PolymorphicVariantFactories on PolymorphicClassEmitter {
     ZorphyNodeIr node,
     Map<String, List<PolymorphicField>> fields,
   ) {
-    final taken = _rootBaseNames(node, fields[node.className] ?? const []);
+    final taken = _rootBaseNames(
+      node,
+      fields[nodeMapKey(node)] ?? fields[node.className] ?? const [],
+    );
     // A variant factory may not shadow a user member the root also forwards.
     for (final member in node.userMembers) {
       if (member.name.isNotEmpty) taken.add(member.name);
@@ -49,12 +52,14 @@ extension _PolymorphicVariantFactories on PolymorphicClassEmitter {
         _logSkipped(node, factory.name);
         continue;
       }
-      final variant = _variantNode(node, factory.variantClassName);
+      final variant = _variantNode(node, factory);
       final variantFields = variant == null
           ? const <PolymorphicField>[]
           : _withInheritedFields(
               variant,
-              fields[variant.className] ?? const [],
+              fields[nodeMapKey(variant)] ??
+                  fields[variant.className] ??
+                  const [],
               fields,
             );
       // `fromTrusted` is const unless a collection field is snapshotted in
@@ -223,15 +228,32 @@ extension _PolymorphicVariantFactories on PolymorphicClassEmitter {
     ZorphyNodeIr node,
     Map<String, List<PolymorphicField>> fields,
   ) {
-    final taken = _rootBaseNames(node, fields[node.className] ?? const []);
+    final taken = _rootBaseNames(
+      node,
+      fields[nodeMapKey(node)] ?? fields[node.className] ?? const [],
+    );
     // The generated leaf's `fromTrusted` is the retargeting destination for
     // `$Variant(...)` calls in forwarded bodies (#293). Keep its field order
     // and source defaults so positional args and omitted fields can be bound
     // correctly (#291).
-    final variantShapes = <String, List<PolymorphicField>>{
-      for (final name in node.variantsWithoutFromTrusted)
-        name: _variantFieldsFor(node, name, fields),
-    };
+    // `variantsWithoutFromTrusted` holds qualified identities on a resolved
+    // IR (legacy bare clean names on hand-built IR). Key the shapes by the
+    // `$Variant` token the rewriter sees; when two libraries declare the same
+    // variant name, the root's own library wins so a foreign same-named variant
+    // cannot overwrite the local shape (arrrrny/zorphy#1447).
+    final variantShapes = <String, List<PolymorphicField>>{};
+    final localTokens = <String>{};
+    for (final identity in node.variantsWithoutFromTrusted) {
+      final token = _variantTokenName(node, identity);
+      final variant = _findVariantNode(node, identity);
+      final local =
+          variant != null &&
+          _sameLibrary(node, variant) &&
+          variant.qualifiedName.isNotEmpty;
+      if (localTokens.contains(token)) continue;
+      if (local) localTokens.add(token);
+      variantShapes[token] = _variantFieldsFor(node, identity, fields);
+    }
     // A user member is the author's OWN declaration and always survives (issue
     // #271 §3.4 makes the GENERATED factory yield to it, never the reverse); it
     // only yields to a member the root already carries from another emitter.

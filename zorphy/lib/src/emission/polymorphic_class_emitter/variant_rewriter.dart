@@ -25,6 +25,7 @@ part of '../polymorphic_class_emitter.dart';
 String _rewriteVariants(
   String source, {
   Map<String, List<PolymorphicField>> variantShapes = const {},
+  Set<String>? archetypeNames,
 }) {
   final result = <String>[];
   var i = 0;
@@ -63,6 +64,15 @@ String _rewriteVariants(
       }
       if (end > i + 1) {
         final name = source.substring(i + 1, end);
+        // When the caller knows the archetypes in scope, only a real
+        // archetype reference is lowered: an unrelated local binding like
+        // `final $value = 1` (and the string interpolation that names it)
+        // must survive verbatim.
+        if (archetypeNames != null && !archetypeNames.contains(name)) {
+          result.add(source.substring(i, end));
+          i = end;
+          continue;
+        }
         // `<...>` type arguments may sit between the name and the call's
         // `(`; whitespace may not. They are captured so a retargeted call
         // emits `Ready<T>.fromTrusted()` instead of `Ready.fromTrusted<T>()`.

@@ -52,7 +52,33 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
             ..type = referType('Map<String, Object?>');
         }),
       );
-
+    // #1451 item 4: the patch fromWire carries the recursion policy
+    // (issue #384) as OPTIONAL named params with the pre-#384 defaults, so
+    // existing call sites keep type-checking and a caller can bound the
+    // decode. The tokens below thread them into the per-field reads.
+    m.optionalParameters.addAll([
+      Parameter((p) {
+        p
+          ..name = 'mode'
+          ..named = true
+          ..type = referType('ZorphyWireMode')
+          ..defaultTo = const Code('ZorphyWireMode.tolerant');
+      }),
+      Parameter((p) {
+        p
+          ..name = 'depth'
+          ..named = true
+          ..type = referType('int')
+          ..defaultTo = const Code('0');
+      }),
+      Parameter((p) {
+        p
+          ..name = 'maxDepth'
+          ..named = true
+          ..type = referType('int')
+          ..defaultTo = const Code('64');
+      }),
+    ]);
     final cleanSubtypes = subtypeNames.map(_clean).toList();
     final kinds = ['shared', ...cleanSubtypes].join(', ');
     // Only an EMITTED subtype kind is valid: `hierarchy` also contains the root
@@ -99,7 +125,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
       // Shared-surface decode: the shared patch IS a root patch, and it is the
       // one concrete root-typed patch a generated library always declares.
       '  final prefix = ZorphyPatchWire.opsPathOf(raw);',
-      '  final decoded = $sharedName.fromWire(ops);',
+      '  final decoded = $sharedName.fromWire(ops, mode: mode, maxDepth: maxDepth, depth: depth);',
       // Unknown-key validation applies to EVERY kind, including shared: the
       // old early return let a shared envelope silently discard an op it
       // could not express (#215).
@@ -179,6 +205,32 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
             ..type = referType('Map<String, Object?>');
         }),
       );
+    // #1451 item 4: the concrete/shared patch fromWire carries the recursion
+    // policy (issue #384) as OPTIONAL named params with the pre-#384
+    // defaults; the per-field decode threads them (see wire_stage_encode).
+    m.optionalParameters.addAll([
+      Parameter((p) {
+        p
+          ..name = 'mode'
+          ..named = true
+          ..type = referType('ZorphyWireMode')
+          ..defaultTo = const Code('ZorphyWireMode.tolerant');
+      }),
+      Parameter((p) {
+        p
+          ..name = 'depth'
+          ..named = true
+          ..type = referType('int')
+          ..defaultTo = const Code('0');
+      }),
+      Parameter((p) {
+        p
+          ..name = 'maxDepth'
+          ..named = true
+          ..type = referType('int')
+          ..defaultTo = const Code('64');
+      }),
+    ]);
 
     final lines = <String>['final violations = <FieldViolation>[];'];
     // `ops` is only read inside the per-field loop below; a field-less patch
@@ -210,7 +262,7 @@ extension _PolymorphicPatchWireStage on PolymorphicPatchEmitter {
         )
         ..add(
           '  ${name}Value = '
-          '${_wireDecodeExpression(field, 'rawValue', nome: name)};',
+          '${_wireDecodeExpression(field, 'rawValue', nome: name, mode: 'mode', maxDepth: 'maxDepth', depth: 'depth', unknownEnumValue: field.unknownEnumValue)};',
         )
         ..add('}');
     }

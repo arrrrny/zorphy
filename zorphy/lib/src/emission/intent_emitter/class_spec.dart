@@ -11,6 +11,11 @@ extension _IntentClassSpec on IntentEmitter {
   /// sealed root is `sealed`, so `switch (intent)` over it is exhaustive.
   Class _classSpec(ZorphyNodeIr node) {
     final payload = _payloadFields(node);
+    // #1399: a non-leaf intent base extended from another library is emitted
+    // `base` (a sealed/final type cannot be implemented outside its library)
+    // and declares the abstract `XCopyWith get copyWith` contract its
+    // cross-library child's `CopyWith` interface implements.
+    final crosslibBase = _isCrosslibBase(node);
     final parents = <Reference>[
       refer('ZorphyIntentBase'),
       // The wire capability is an opt-in interface, never a member of the
@@ -69,6 +74,9 @@ extension _IntentClassSpec on IntentEmitter {
         // `other is <Leaf>` while hashing its own `runtimeType`, breaking
         // `a == b ⇒ a.hashCode == b.hashCode`.
         c.modifier = ClassModifier.final$;
+      } else if (crosslibBase) {
+        c.modifier = ClassModifier.base;
+        c.abstract = true;
       } else if (node.isSealedRoot) {
         c.sealed = true;
       } else {
@@ -134,18 +142,25 @@ extension _IntentClassSpec on IntentEmitter {
         // surface the entity/state/value archetypes emit. A dispatch node is
         // abstract and carries none of it; its leaves each do.
         if (node.isConcreteLeaf) ...[
-          _copyWithGetter(node),
+          _copyWithGetter(
+            node,
+            annotateOverride:
+                node.superTypes.isNotEmpty &&
+                _isCrosslibBase(node.superTypes.first),
+          ),
           _equals(node, payload),
           _hashCode(node, payload),
+        ] else if (crosslibBase) ...[
+          _abstractCopyWithGetter(node),
         ],
       ]);
 
-      final resolvePath = _resolvePaths[node.className];
+      final resolvePath = _resolvePaths[nodeMapKey(node)];
       if (resolvePath != null) c.methods.add(resolvePath);
 
       final registry = _lensRegistries[node.className];
       if (registry != null) c.fields.add(registry);
-      final pointerConsts = _pointerConsts[node.className];
+      final pointerConsts = _pointerConsts[nodeMapKey(node)];
       if (pointerConsts != null) c.fields.addAll(pointerConsts);
 
       // A getter the source COMPUTED (a body, not a stored field) is emitted

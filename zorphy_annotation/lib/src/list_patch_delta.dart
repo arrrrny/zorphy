@@ -116,7 +116,8 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
   ///
   /// Ops are ordered so [apply] folds them in one pass: removals first, from
   /// the end of [previous] backwards (so each remaining index stays valid),
-  /// then one upsert per element that is new, at a different position, or
+  /// then one append or upsert per element that is new — a new element past
+  /// the accumulated end appends, one in a slot or moved upserts — or
   /// content-changed. The vocabulary has no move step, so a reordering costs
   /// one upsert per moved element.
   ///
@@ -151,12 +152,24 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
     final survivingIndex = <Object?, int>{
       for (var i = 0; i < surviving.length; i++) keyOf(surviving[i]): i,
     };
+    // Ops fold over the accumulated list, which the removals shrink to
+    // `surviving` and in-place upserts leave at that length; only appends
+    // grow it. A NEW element past the accumulated end is a tail append and is
+    // emitted as [ListAppend], not [ListUpsert]: an upsert there would report
+    // an element path that a sibling append may have displaced, and composing
+    // it would overwrite that append (#1437).
+    var length = surviving.length;
     for (var i = 0; i < next.length; i++) {
       final element = next[i];
       final key = keyOf(element);
       final at = survivingIndex[key];
       if (at == null || at != i || !_deepEquals(surviving[at], element)) {
-        ops.add(ListPatchOp<E>.upsert(i, element, key: key));
+        if (at == null && i >= length) {
+          ops.add(ListPatchOp<E>.append(element));
+          length++;
+        } else {
+          ops.add(ListPatchOp<E>.upsert(i, element, key: key));
+        }
       }
     }
     return ops.isEmpty ? empty : ListPatchDelta<E>(ops);
@@ -209,10 +222,14 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
   /// That is [ListReplaceAll] and [ListAppend] (whose tail position is only
   /// known against a base), and [ListRemove]/[ListRemoveAt], because a
   /// removal shifts every later position while [compose] concatenates the
-  /// positional steps of both deltas. A [ListUpsert] names its element, but it
-  /// appends when its index is past the end, so two deltas derived from the
-  /// same base are only guaranteed to merge while neither changes the list
-  /// length; an appending upsert is positional at the tail.
+  /// positional steps of both deltas. A [ListUpsert] names its element and is
+  /// a positional replace-or-append, so a tail append must not travel as one:
+  /// [diffKeyed] emits a new element past the accumulated end as [ListAppend]
+  /// instead, so two concurrent appends report the collection root and
+  /// composing them keeps both (#1437). A [ListUpsert] built by hand stays
+  /// positional — it replaces in range and appends past the end — so it reports
+  /// its element pointer and two hand-built appending upserts are the caller's
+  /// to sequence, not this algebra's to merge.
   ///
   /// Part of the [ZorphyPatch] contract, so a patch that carries this delta
   /// reports the element paths instead of the collection root.

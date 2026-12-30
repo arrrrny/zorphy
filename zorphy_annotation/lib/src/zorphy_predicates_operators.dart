@@ -14,7 +14,8 @@ final class ZorphyEquals<T, V> extends ZorphyFilter<T> {
   const ZorphyEquals(this.field, this.value);
 
   @override
-  bool matches(T instance) => field.get(instance) == value;
+  bool matches(T instance) =>
+      ZorphyCollections.equals(field.get(instance), value);
 
   @override
   Map<String, Object?> toWire() => {
@@ -31,7 +32,8 @@ final class ZorphyNotEquals<T, V> extends ZorphyFilter<T> {
   const ZorphyNotEquals(this.field, this.value);
 
   @override
-  bool matches(T instance) => field.get(instance) != value;
+  bool matches(T instance) =>
+      !ZorphyCollections.equals(field.get(instance), value);
 
   @override
   Map<String, Object?> toWire() => {
@@ -45,10 +47,12 @@ final class ZorphyIn<T, V> extends ZorphyFilter<T> {
   final ZorphyField<T, V> field;
   final List<V> values;
 
-  const ZorphyIn(this.field, this.values);
+  ZorphyIn(this.field, List<V> values) : values = List<V>.unmodifiable(values);
 
   @override
-  bool matches(T instance) => values.contains(field.get(instance));
+  bool matches(T instance) => values.any(
+    (candidate) => ZorphyCollections.equals(candidate, field.get(instance)),
+  );
 
   @override
   Map<String, Object?> toWire() => {

@@ -103,3 +103,56 @@ Added to `zorphy_annotation/test/intent_test.dart` (the 1:1 paired test):
   RED→GREEN tests.
 
 All pass in the post-fix slice and the full suite.
+
+## Cycle 5 — #1502 whole-number double cross-target rule: documented and tested on both (no source behavior change)
+
+The follow-up issue #1502 asks to normalize whole-number doubles across VM and
+JS ("canonical integer representation or documented rule tested on both"). The
+code-level fixes are blocked on a platform/contract decision (Cycle 3), so this
+cycle delivers the item's OWN documented-rule alternative: the rule is now
+documented and pinned by a check running on BOTH targets, with no lib/ source
+behavior change and no guarded-contract weakening.
+
+**Before (the gap):** VM behavior was correct and suite-tested (Cycle 4), but
+the JS collapse existed only in a scratch repro (Cycle 3) — no permanent test
+exercised the JS target and the rule was undocumented. Measured: on dart2js
+`identical(2, 2.0) == true` and int 2 / double 2.0 both produce
+`{"fields":{"v":2},"intentName":"N"}`; on VM they differ
+(`..."v":2.0` vs `..."v":2`).
+
+**Change (characterization/pinning — no lib/ source change, so no RED: no
+behavior is added or altered; the gap closed was the absence of a permanent
+cross-target test and the documentation):**
+- `zorphy_annotation/tool/whole_double_cross_platform_check.dart` (new): plain
+  main asserting the platform rule; run on VM (`dart run …`) and JS
+  (`dart compile js … && node …`). Exit 0 = rule holds on that runtime.
+- `zorphy_annotation/test/intent_test.dart`: one platform-aware test in the
+  #1446 whole-number-double group — asserts the VM contract on VM and the
+  documented dart2js collapse when run on a runtime where `identical(2, 2.0)`.
+
+**GREEN evidence (real commands/outputs):**
+- VM suite: `dart test -j 2 test/intent_test.dart` → `00:00 +15: All tests
+  passed!` (15 tests, including the new `whole-number double rule across VM and
+  dart2js (#1502)`).
+- Tool on VM: `dart run tool/whole_double_cross_platform_check.dart` →
+  `runtime: VM (int and double distinguishable)` … `PASS`.
+- Tool on JS: `dart compile js tool/whole_double_cross_platform_check.dart -o
+  /tmp/x.js && node /tmp/x.js` → `runtime: dart2js (int and a whole double are
+  one runtime value)`, `double 2.0 -> {"fields":{"v":2},"intentName":"N"}`,
+  `PASS` (the `.0` cannot survive the runtime collapse — the documented rule).
+- `dart format --output=none --set-exit-if-changed` on the touched paths → exit
+  0 (clean).
+- `dart analyze` on the touched paths → `No issues found!` exit 0. Package-wide
+  `dart analyze --fatal-warnings` reports 6 PRE-EXISTING issues in untouched
+  files (`test/set_patch_op_test.dart` infos, `test/set_patch_delta_test.dart`
+  warning) — the identical count with this change stashed, so this change adds
+  zero; disclosed, not fixed (out of scope).
+
+**Not done (and why, per the issue body):** the byte-parity code paths —
+(a) collapse the guarded #1197 distinction (would fail the two guard tests; needs
+the maintainer's decision + test updates) and (b) a generator change preserving
+the double type past `Map<String, Object?>` — are deliberately not attempted:
+both change a deliberate contract or need that decision, and the brief forbids
+weakening a gate to manufacture a green. The item is satisfied via its own
+"documented rule tested on both" alternative. Full-suite run is the merge gate's
+job (forklift#1184 / repo test-run slicing rule), not this implement task.

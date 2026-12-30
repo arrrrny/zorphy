@@ -835,14 +835,14 @@ void main() {
         );
       });
 
-      test('a non-bool nullsFirst on the wire decodes as the default', () {
+      test('a non-bool nullsFirst on the wire throws FormatException (issue #1444)', () {
         expect(
-          ZorphySort.fromWire<Listing>({
+          () => ZorphySort.fromWire<Listing>({
             'field': '/note',
             'descending': false,
             'nullsFirst': 'true',
-          }, (pointer) => ListingFields.all.byPointer(pointer)).nullsFirst,
-          isFalse,
+          }, (pointer) => ListingFields.all.byPointer(pointer)),
+          throwsFormatException,
         );
       });
 
@@ -1211,6 +1211,36 @@ void main() {
       const index = ZorphyIndex.path(['current.observedAtMillis']);
       expect(index.nestedPaths, ['current.observedAtMillis']);
       expect(index.componentSymbols, isEmpty);
+    });
+
+    test('reading an annotation-form ZorphyField.get/set throws a descriptive StateError (issue #1462)', () {
+      const annotationForm = ZorphyField<Object?, Object?>(
+        name: 'x',
+        jsonKey: 'x',
+        pointer: '/x',
+      );
+      expect(() => annotationForm.get, throwsA(isA<StateError>()));
+      expect(() => annotationForm.set, throwsA(isA<StateError>()));
+      expect(
+        () => annotationForm.get,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('no runtime getter'),
+          ),
+        ),
+      );
+      expect(
+        () => annotationForm.set,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('no runtime setter'),
+          ),
+        ),
+      );
     });
   });
 }
