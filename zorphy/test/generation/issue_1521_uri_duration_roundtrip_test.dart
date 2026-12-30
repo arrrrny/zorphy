@@ -27,9 +27,12 @@ import 'package:zorphy/src/parser/polymorphic_ir.dart';
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
-/// Every fixture and emitted program is written under here; a single
-/// `tearDownAll` removes it so repeated runs do not accumulate directories.
-final _tmpRoot = Directory('test/.intent_emitter_tmp');
+/// This file's own temporary root — distinct from the shared
+/// `test/.intent_emitter_tmp` root that `polymorphic_intent_digest_test.dart`
+/// uses, so the two files' `tearDownAll` handlers cannot delete each
+/// other's live fixtures when CI runs them concurrently (concurrency two).
+/// `tearDownAll` removes only this root.
+final _tmpRoot = Directory('test/.intent_emitter_tmp_1522');
 
 /// Resolves [sources] into a [PolymorphicIr], exactly the way the generator
 /// sees a library — resolved analyzer elements, no string scanning.
@@ -193,6 +196,17 @@ void main() {
                   back.windows['night'] == null
               ? 'true'
               : 'false'));
+  // The nullable map entry must SURVIVE as a key with a null value: a
+  // fromWire() that dropped 'night' would still pass windowsRoundtrip (the
+  // missing key reads back as null), so assert the complete map instead.
+  stdout.writeln(
+      'windowsCompleteRoundtrip=' +
+          ((back.windows.length == a.windows.length) &&
+                  back.windows.containsKey('night') &&
+                  back.windows['night'] == null &&
+                  back.windows['day'] == a.windows['day']
+              ? 'true'
+              : 'false'));
 
   // Deterministic digest: same intent → same digest; different value → a
   // different one; and the digest must not throw on the collection payload.
@@ -232,6 +246,13 @@ void main() {
       expect(lines['endpointsRoundtrip'], 'true');
       expect(lines['timeoutsRoundtrip'], 'true');
       expect(lines['windowsRoundtrip'], 'true');
+      expect(
+        lines['windowsCompleteRoundtrip'],
+        'true',
+        reason:
+            'the nullable map entry must survive as a key with a null '
+            'value, not be dropped by fromWire()',
+      );
       expect(lines['digestStable'], 'true');
       expect(lines['digestDiffers'], 'true');
       expect(lines['digest'], matches(RegExp(r'^[0-9a-f]{64}$')));
