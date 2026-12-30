@@ -191,7 +191,7 @@ final class JsonPointerEmitter {
     final nested = visible.entries
         .where(
           (entry) =>
-              !entry.value.type.endsWith('?') ||
+              !entry.value.type.endsWith('?') &&
               _fields._nestedTarget(entry.value.type) != null,
         )
         .toList();
