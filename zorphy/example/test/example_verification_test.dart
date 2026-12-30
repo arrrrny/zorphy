@@ -605,8 +605,8 @@ abstract class $Item {
 
         // Prerelease check probe: 3.11.6-dev.1 is NOT newer than 3.11.6.
         // Use a separate checker pinned to 3.11.6 so the synthetic same-base
-        // prerelease boundary is not coupled to cli.packageVersion (3.11.8),
-        // which would compare 3.11.8 vs 3.11.6-dev.1 instead.
+        // prerelease boundary is not coupled to cli.packageVersion (4.0.0),
+        // which would compare 4.0.0 vs 3.11.6-dev.1 instead.
         final preChecker = cli.VersionChecker(
           currentVersion: '3.11.6',
           fetchJson: fakeFetch,
