@@ -605,5 +605,33 @@ void main() {
       expect(source, contains('static URLRequest good()'));
       expect(source, isNot(contains('static URLRequest truncated')));
     });
+
+    // GREEN counterpart (needs the fix): the malformed/empty factories are
+    // skipped AND recorded as structured diagnostics; the valid one renders.
+    test('a skipped static factory records a structured diagnostic', () {
+      final renderer = ZorphyRenderer();
+      final source = renderer.render(
+        exchangeable(
+          name: 'URLRequest',
+          fields: const [
+            FreezedField(name: 'url', type: 'String', isRequired: true),
+          ],
+          staticMethods: const [
+            'static URLRequest_ truncated', // malformed: no body
+            '', // empty declaration
+            '  static URLRequest_ good() {\n    return URLRequest_();\n  }',
+          ],
+        ),
+      );
+
+      // Both the malformed and the empty factory are skipped, each with a
+      // diagnostic naming the class and the snippet.
+      expect(renderer.warnings, hasLength(2));
+      expect(renderer.warnings.first, contains('URLRequest'));
+      expect(renderer.warnings.first, contains('skipped static factory'));
+      // The valid factory still renders; the skipped ones do not appear.
+      expect(source, contains('static URLRequest good()'));
+      expect(source, isNot(contains('truncated')));
+    });
   });
 }
