@@ -70,7 +70,8 @@ final class _UnboundedWireOnly implements ZorphyValueBase, ZorphyWireEncodable {
 
 /// A supported bounded part whose encoder fails internally: the failure is the
 /// encoder's own and must propagate, not be reported as a stale part.
-final class _FailingBounded implements ZorphyStateBase, ZorphyBoundedWireEncodable {
+final class _FailingBounded
+    implements ZorphyStateBase, ZorphyBoundedWireEncodable {
   const _FailingBounded();
 
   @override
@@ -78,9 +79,9 @@ final class _FailingBounded implements ZorphyStateBase, ZorphyBoundedWireEncodab
     int depth = 0,
     int maxDepth = zorphyWireMaxDepth,
   }) => throw NoSuchMethodError.withInvocation(
-      this,
-      Invocation.method(#encodeField, const <Object?>[]),
-    );
+    this,
+    Invocation.method(#encodeField, const <Object?>[]),
+  );
 }
 
 /// The shape a part generated before 3.7.0 has: it implements the family
@@ -118,9 +119,9 @@ final class _FailingDigestibleIntent
 
   @override
   String intentDigest() => throw NoSuchMethodError.withInvocation(
-      this,
-      Invocation.method(#computeDigest, const <Object?>[]),
-    );
+    this,
+    Invocation.method(#computeDigest, const <Object?>[]),
+  );
 }
 
 /// A 3.7.0-generated intent: the instance method, no capability interface.
@@ -137,9 +138,9 @@ final class _FailingIntent implements ZorphyIntentBase {
   const _FailingIntent();
 
   String intentDigest() => throw NoSuchMethodError.withInvocation(
-      this,
-      Invocation.method(#computeDigest, const <Object?>[]),
-    );
+    this,
+    Invocation.method(#computeDigest, const <Object?>[]),
+  );
 }
 
 /// A 3.7.0-shaped intent whose `intentDigest` member exists but is not
@@ -244,12 +245,14 @@ void main() {
       const ZorphyPolymorphicBase modern = _Bounded(4);
       expect(modern.toWire(depth: 2), <String, Object?>{'depth': 6});
       expect(
-        () => modern.toWire(maxDepth: 5),
-        throwsA(isA<StateError>().having(
-          (error) => error.message,
-          'message',
-          contains('max_depth_exceeded'),
-        )),
+        () => modern.toWire(maxDepth: 3),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('max_depth_exceeded'),
+          ),
+        ),
       );
     });
 
@@ -322,25 +325,28 @@ void main() {
       );
     });
 
-    test('a 3.7.0-shaped part with an internally failing encoder is pre-floor', () {
-      // Pre-floor, so the stale-capability verdict is the contract; the
-      // internal failure is not reached (and not misreported as a staleness
-      // reason either — the part is out of contract before the call runs).
-      const ZorphyPolymorphicBase part = _FailingWireFrom370();
-      expect(
-        () => part.toWire(),
-        throwsA(
-          isA<UnsupportedError>().having(
-            (error) => error.message,
-            'message',
-            allOf(
-              contains(_kFloorMessage['floor']),
-              contains(_kFloorMessage['remedy']),
+    test(
+      'a 3.7.0-shaped part with an internally failing encoder is pre-floor',
+      () {
+        // Pre-floor, so the stale-capability verdict is the contract; the
+        // internal failure is not reached (and not misreported as a staleness
+        // reason either — the part is out of contract before the call runs).
+        const ZorphyPolymorphicBase part = _FailingWireFrom370();
+        expect(
+          () => part.toWire(),
+          throwsA(
+            isA<UnsupportedError>().having(
+              (error) => error.message,
+              'message',
+              allOf(
+                contains(_kFloorMessage['floor']),
+                contains(_kFloorMessage['remedy']),
+              ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
     test('a non-callable 3.7.0 wire member names the stale part', () {
       // Pre-floor: the part does not declare the wire capability, so the
