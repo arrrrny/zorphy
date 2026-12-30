@@ -582,5 +582,28 @@ void main() {
       expect(source, contains('static URLRequest get empty =>'));
       expect(source, isNot(contains('URLRequest get empty()')));
     });
+
+    // RED for #1588: a malformed (truncated) static factory makes
+    // _parseStaticFactory take `.first` on an empty method list and throw
+    // StateError:No element, aborting the whole render. After the fix the
+    // malformed one is skipped with a diagnostic and the valid one survives.
+    test('a malformed static factory is skipped without throwing and valid'
+        ' ones survive', () {
+      final source = ZorphyRenderer().render(
+        exchangeable(
+          name: 'URLRequest',
+          fields: const [
+            FreezedField(name: 'url', type: 'String', isRequired: true),
+          ],
+          staticMethods: const [
+            '  static URLRequest_ good() {\n    return URLRequest_();\n  }',
+            'static URLRequest_ truncated', // no body: malformed declaration
+          ],
+        ),
+      );
+
+      expect(source, contains('static URLRequest good()'));
+      expect(source, isNot(contains('static URLRequest truncated')));
+    });
   });
 }
