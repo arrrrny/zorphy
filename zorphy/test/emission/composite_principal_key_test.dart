@@ -118,7 +118,11 @@ void main() {
     );
     expect(
       compositeClass,
-      isNot(contains('ZorphyDescriptorField<CatalogItem, Object?> get principalKeyField')),
+      isNot(
+        contains(
+          'ZorphyDescriptorField<CatalogItem, Object?> get principalKeyField',
+        ),
+      ),
       reason: 'a composite identity has no single key field',
     );
     expect(

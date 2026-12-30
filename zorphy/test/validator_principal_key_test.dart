@@ -21,10 +21,7 @@ void main() {
   const validator = ZorphyArchetypeValidator();
 
   ZorphyDiagnostic? e001(String source) {
-    final diags = validator.validateSource(
-      source,
-      filePath: 'lib/nodes.dart',
-    );
+    final diags = validator.validateSource(source, filePath: 'lib/nodes.dart');
     final hit = diags.where(
       (d) => d.code == ZorphyDiagnosticCode.e001MissingPrincipalKey,
     );
@@ -32,10 +29,7 @@ void main() {
   }
 
   test('a root entity without principalKey reports E001', () {
-    expect(
-      e001(_archetypeSource(annotation: '@ZorphyEntity')),
-      isNotNull,
-    );
+    expect(e001(_archetypeSource(annotation: '@ZorphyEntity')), isNotNull);
   });
 
   test('a valid scalar principalKey is accepted (no E001)', () {

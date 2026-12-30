@@ -16,34 +16,32 @@ void main() {
     if (tmp.existsSync()) await tmp.delete(recursive: true);
   });
 
-  test('a dashed subtype name formats the class and writes the snake_case file',
-      () async {
-    final out = p.join(tmp.path, 'shape');
-    final results = await EntityCreator(baseOutputDir: out)
-        .generateSubtypeFiles(
-          EntityConfig(
-            name: 'Shape',
-            outputDir: out,
-            isSealed: true,
-            explicitSubtypes: const ['My-Kid'],
-          ),
-          const {
-            'My-Kid': [FieldDefinition(name: 'side', type: 'double')],
-          },
-        );
+  test(
+    'a dashed subtype name formats the class and writes the snake_case file',
+    () async {
+      final out = p.join(tmp.path, 'shape');
+      final results = await EntityCreator(baseOutputDir: out)
+          .generateSubtypeFiles(
+            EntityConfig(
+              name: 'Shape',
+              outputDir: out,
+              isSealed: true,
+              explicitSubtypes: const ['My-Kid'],
+            ),
+            const {
+              'My-Kid': [FieldDefinition(name: 'side', type: 'double')],
+            },
+          );
 
-    expect(results.single.className, 'MyKid');
-    expect(File(p.join(out, 'my_kid', 'my_kid.dart')).existsSync(), isTrue);
-  });
+      expect(results.single.className, 'MyKid');
+      expect(File(p.join(out, 'my_kid', 'my_kid.dart')).existsSync(), isTrue);
+    },
+  );
 
   test('a reserved-word principal-key component is rejected '
       '(_isValidDartIdentifier/_dartKeywords)', () async {
     final result = await EntityCreator(baseOutputDir: tmp.path).create(
-      EntityConfig(
-        name: 'Thing',
-        outputDir: tmp.path,
-        principalKey: 'class',
-      ),
+      EntityConfig(name: 'Thing', outputDir: tmp.path, principalKey: 'class'),
     );
 
     expect(result.isSuccess, isFalse);

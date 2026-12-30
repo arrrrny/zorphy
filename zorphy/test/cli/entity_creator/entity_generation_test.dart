@@ -54,25 +54,27 @@ void main() {
     expect(results.single.content, contains("import '../shape/shape.dart';"));
   });
 
-  test('generateInlineSubtypes emits inline sources for a sealed parent',
-      () async {
-    final results = await EntityCreator(baseOutputDir: tmp.path)
-        .generateInlineSubtypes(
-          const EntityConfig(
-            name: 'Shape',
-            isSealed: true,
-            explicitSubtypes: [r'$Circle', 'Square'],
-          ),
-          {
-            r'$Circle': const [
-              FieldDefinition(name: 'radius', type: 'double'),
-            ],
-          },
-        );
+  test(
+    'generateInlineSubtypes emits inline sources for a sealed parent',
+    () async {
+      final results = await EntityCreator(baseOutputDir: tmp.path)
+          .generateInlineSubtypes(
+            const EntityConfig(
+              name: 'Shape',
+              isSealed: true,
+              explicitSubtypes: [r'$Circle', 'Square'],
+            ),
+            {
+              r'$Circle': const [
+                FieldDefinition(name: 'radius', type: 'double'),
+              ],
+            },
+          );
 
-    expect(results.map((r) => r.className), ['Circle', 'Square']);
-    expect(results.first.content, contains(r'class $Circle'));
-    expect(results.first.content, contains('double get radius;'));
-    expect(results.first.filePath, isEmpty);
-  });
+      expect(results.map((r) => r.className), ['Circle', 'Square']);
+      expect(results.first.content, contains(r'class $Circle'));
+      expect(results.first.content, contains('double get radius;'));
+      expect(results.first.filePath, isEmpty);
+    },
+  );
 }

@@ -56,7 +56,8 @@ void main() {
         expect(
           lines,
           lessThan(locCeiling),
-          reason: '$module is $lines LOC; the #1581 ceiling is '
+          reason:
+              '$module is $lines LOC; the #1581 ceiling is '
               '$locCeiling — split it into focused parts under 400 LOC each',
         );
       });
@@ -64,21 +65,20 @@ void main() {
 
     test('builder_core.dart monolith is gone; every replacement part is '
         '< $locCeiling LOC', () {
-      final monolith = File('$repoRoot/'
-          'zorphy/lib/src/shared_part_builder/builder_core.dart');
+      final monolith = File(
+        '$repoRoot/'
+        'zorphy/lib/src/shared_part_builder/builder_core.dart',
+      );
       expect(
         monolith.existsSync(),
         isFalse,
-        reason: 'builder_core.dart must not exist as a monolith after #1581; '
+        reason:
+            'builder_core.dart must not exist as a monolith after #1581; '
             'its responsibility lives in the builder_core_*.dart parts',
       );
       for (final part in builderCoreParts) {
         final lines = _lineCount(part);
-        expect(
-          lines,
-          greaterThanOrEqualTo(0),
-          reason: '$part is missing',
-        );
+        expect(lines, greaterThanOrEqualTo(0), reason: '$part is missing');
         expect(
           lines,
           lessThan(locCeiling),

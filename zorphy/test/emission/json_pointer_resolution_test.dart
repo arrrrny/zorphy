@@ -21,49 +21,46 @@ ZorphyNodeIr _node(
   List<ZorphyNodeIr> directSubTypes = const [],
   List<ZorphyNodeIr> allConcreteLeaves = const [],
   List<ZorphyFieldIr> fields = const [],
-}) =>
-    ZorphyNodeIr(
-      className: className,
-      qualifiedName: '$lib#$className',
-      cleanName: concreteTypeName(className),
-      archetype: ArchetypeKind.entity,
-      isSealedRoot: !concreteLeaf,
-      isAbstractIntermediate: !concreteLeaf,
-      isConcreteLeaf: concreteLeaf,
-      superTypes: const [],
-      directSubTypes: directSubTypes,
-      allConcreteLeaves: allConcreteLeaves,
-      discriminatorKey: 'discriminator',
-      discriminatorValue: concreteTypeName(className).toLowerCase(),
-      principalKeyFields: const ['id'],
-      fields: fields,
-      typeParameters: typeParameters,
-    );
+}) => ZorphyNodeIr(
+  className: className,
+  qualifiedName: '$lib#$className',
+  cleanName: concreteTypeName(className),
+  archetype: ArchetypeKind.entity,
+  isSealedRoot: !concreteLeaf,
+  isAbstractIntermediate: !concreteLeaf,
+  isConcreteLeaf: concreteLeaf,
+  superTypes: const [],
+  directSubTypes: directSubTypes,
+  allConcreteLeaves: allConcreteLeaves,
+  discriminatorKey: 'discriminator',
+  discriminatorValue: concreteTypeName(className).toLowerCase(),
+  principalKeyFields: const ['id'],
+  fields: fields,
+  typeParameters: typeParameters,
+);
 
 PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
-      nodes: {for (final n in nodes) n.qualifiedName: n},
-      roots: nodes,
-      diagnostics: const [],
-    );
+  nodes: {for (final n in nodes) n.qualifiedName: n},
+  roots: nodes,
+  diagnostics: const [],
+);
 
 String _render(PolymorphicIr ir) => ZorphyEmitter().emitSpecs([
-      Class((c) {
-        c.name = '_Probe';
-        c.methods.addAll(JsonPointerEmitter(ir).resolvePathMethods().values);
-      }),
-    ]);
+  Class((c) {
+    c.name = '_Probe';
+    c.methods.addAll(JsonPointerEmitter(ir).resolvePathMethods().values);
+  }),
+]);
 
-String _renderWithLocal(
-  PolymorphicIr ir,
-  Set<String> localQualNames,
-) =>
+String _renderWithLocal(PolymorphicIr ir, Set<String> localQualNames) =>
     ZorphyEmitter().emitSpecs([
       Class((c) {
         c.name = '_Probe';
         c.methods.addAll(
-          JsonPointerEmitter(ir, localQualNames: localQualNames)
-              .resolvePathMethods()
-              .values,
+          JsonPointerEmitter(
+            ir,
+            localQualNames: localQualNames,
+          ).resolvePathMethods().values,
         );
       }),
     ]);
