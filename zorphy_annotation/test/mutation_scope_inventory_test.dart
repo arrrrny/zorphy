@@ -32,10 +32,12 @@ bool isBarrel(String path) {
       .readAsLinesSync()
       .where((String line) => line.trim().isNotEmpty)
       .where((String line) => !line.trimLeft().startsWith('//'))
-      .where((String line) =>
-          !line.trimLeft().startsWith('import ') &&
-          !line.trimLeft().startsWith('export ') &&
-          !line.trimLeft().startsWith('part '))
+      .where(
+        (String line) =>
+            !line.trimLeft().startsWith('import ') &&
+            !line.trimLeft().startsWith('export ') &&
+            !line.trimLeft().startsWith('part '),
+      )
       .toList(growable: false);
   return body.isEmpty;
 }
@@ -55,8 +57,10 @@ List<String> nonBarrelSources() {
       .listSync(recursive: true)
       .whereType<File>()
       .map((File file) => file.path.replaceAll(r'\', '/'))
-      .where((String path) =>
-          path.endsWith('.dart') && !generatedPart.hasMatch(path))
+      .where(
+        (String path) =>
+            path.endsWith('.dart') && !generatedPart.hasMatch(path),
+      )
       .where((String path) => !isBarrel(path))
       .toList(growable: false)
     ..sort();
@@ -64,32 +68,29 @@ List<String> nonBarrelSources() {
 
 void main() {
   group('zorphy_annotation mutation scope inventory', () {
-    test(
-      'every non-barrel lib/src dart file in zorphy_annotation is registered in mutation-scope.xml',
-      () {
-        final manifest = File(manifestPath);
-        if (!manifest.existsSync()) {
-          fail(
-            '$manifestPath is missing, so no lib/src source is registered — '
-            'create it listing every non-barrel lib/src file (RED-first: this '
-            'is the failure before the manifest exists).',
-          );
-        }
-        final scoped = scopedTargets(manifest.readAsStringSync());
-        final missing = nonBarrelSources()
-            .where((String path) => !scoped.contains(path))
-            .toList(growable: false);
-
-        expect(
-          missing,
-          isEmpty,
-          reason:
-              'A hand-written non-barrel lib/src source must be added to '
-              '$manifestPath in the PR that lands it, or it is never graded:\n'
-              '${missing.join('\n')}',
+    test('every non-barrel lib/src dart file in zorphy_annotation is registered in mutation-scope.xml', () {
+      final manifest = File(manifestPath);
+      if (!manifest.existsSync()) {
+        fail(
+          '$manifestPath is missing, so no lib/src source is registered — '
+          'create it listing every non-barrel lib/src file (RED-first: this '
+          'is the failure before the manifest exists).',
         );
-      },
-    );
+      }
+      final scoped = scopedTargets(manifest.readAsStringSync());
+      final missing = nonBarrelSources()
+          .where((String path) => !scoped.contains(path))
+          .toList(growable: false);
+
+      expect(
+        missing,
+        isEmpty,
+        reason:
+            'A hand-written non-barrel lib/src source must be added to '
+            '$manifestPath in the PR that lands it, or it is never graded:\n'
+            '${missing.join('\n')}',
+      );
+    });
 
     test('every file listed in mutation-scope.xml exists on disk', () {
       final manifest = File(manifestPath);
@@ -128,7 +129,8 @@ void main() {
       expect(
         RegExp(r'<command group="test"').hasMatch(xml),
         isTrue,
-        reason: '$manifestPath declares no `<command group="test">`, so the '
+        reason:
+            '$manifestPath declares no `<command group="test">`, so the '
             'gate cannot grade its mutants.',
       );
     });
@@ -157,10 +159,11 @@ void main() {
       if (!manifest.existsSync()) {
         fail('$manifestPath is missing.');
       }
-      final entries = scopedTargets(manifest.readAsStringSync())
-          .where((String path) => !generatedPart.hasMatch(path))
-          .toList(growable: false)
-        ..sort();
+      final entries =
+          scopedTargets(manifest.readAsStringSync())
+              .where((String path) => !generatedPart.hasMatch(path))
+              .toList(growable: false)
+            ..sort();
 
       final offTree = entries
           .where((String path) => !path.startsWith('lib/src/'))
