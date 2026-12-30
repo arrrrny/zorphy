@@ -44,7 +44,9 @@ final class SetReplaceAll<E> extends SetPatchOp<E> {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    if (other is! SetReplaceAll<E>) return false;
+    if (other is! SetReplaceAll<E> || runtimeType != other.runtimeType) {
+      return false;
+    }
     // Order-insensitive element match against a consumed copy, so equality does
     // not route through a symmetric two-argument helper whose swapped-argument
     // form would be an equivalent mutant (#1462). Membership is the element's
