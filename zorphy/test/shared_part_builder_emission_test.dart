@@ -385,7 +385,8 @@ abstract class \$Holder {
       expect(
         formatterConstructionsForTest,
         1,
-        reason: 'the DartFormatter was not reused across build steps with '
+        reason:
+            'the DartFormatter was not reused across build steps with '
             'identical (languageVersion, trailingCommas) (#1592)',
       );
       // A different language version rebuilds.
