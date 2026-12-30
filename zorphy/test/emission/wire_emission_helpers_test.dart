@@ -92,10 +92,12 @@ void main() {
       expect(enumFallbackFor('a.b.E.unknown', 'a.b.E'), 'a.b.E.unknown');
     });
 
-    test('a leading-dot fallback has an empty qualifier and does not match',
-        () {
-      expect(enumFallbackFor('.unknown', 'E'), isNull);
-    });
+    test(
+      'a leading-dot fallback has an empty qualifier and does not match',
+      () {
+        expect(enumFallbackFor('.unknown', 'E'), isNull);
+      },
+    );
 
     // The helper deliberately does NOT strip the v3 `$` generator prefix — that
     // normalization is the boundary codec's (`_strip`) at the call site, and the
