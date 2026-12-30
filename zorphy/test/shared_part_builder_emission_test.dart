@@ -370,6 +370,45 @@ abstract class \$Holder {
     });
   });
 
+  group('_format formatter memoization (#1592)', () {
+    test('reuses one DartFormatter for identical (languageVersion, trailingCommas) and rebuilds on change', () {
+      resetFormatterCachesForTest();
+      const source = 'class a { int get x => 1; }';
+      // Same key twice: the formatter must be reused (one construction).
+      formatSourceForTest(source, languageVersion: LanguageVersion(3, 12));
+      expect(
+        formatterConstructionsForTest,
+        1,
+        reason: 'expected one memoized DartFormatter for the first call',
+      );
+      formatSourceForTest(source, languageVersion: LanguageVersion(3, 12));
+      expect(
+        formatterConstructionsForTest,
+        1,
+        reason: 'the DartFormatter was not reused across build steps with '
+            'identical (languageVersion, trailingCommas) (#1592)',
+      );
+      // A different language version rebuilds.
+      formatSourceForTest(source, languageVersion: LanguageVersion(3, 11));
+      expect(
+        formatterConstructionsForTest,
+        2,
+        reason: 'a different language version must rebuild the formatter',
+      );
+      // A different trailing-commas policy rebuilds.
+      formatSourceForTest(
+        source,
+        languageVersion: LanguageVersion(3, 11),
+        trailingCommas: TrailingCommas.preserve,
+      );
+      expect(
+        formatterConstructionsForTest,
+        3,
+        reason: 'a different trailingCommas policy must rebuild the formatter',
+      );
+    });
+  });
+
   group('_format formatter failure (#1490)', () {
     test('unparseable emitted Dart throws InvalidGenerationSourceError naming the file and cause', () {
       // Before the fix _format returned the raw source; after, it throws with

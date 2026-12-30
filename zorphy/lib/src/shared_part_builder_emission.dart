@@ -1,5 +1,11 @@
 part of 'shared_part_builder.dart';
 
+/// Number of [DartFormatter] constructions, for the memoization regression
+/// test (#1592). Instrumentation only — the memoization cache lands with the
+/// fix; the counter must stay flat across repeated identical
+/// (languageVersion, trailingCommas) keys once memoized.
+int _formatterConstructions = 0;
+
 /// The `// ignore_for_file` header `PartBuilder` used to prepend.
 ///
 /// Without this every consumer would lint generated code it cannot edit, under
@@ -81,10 +87,12 @@ String _format(
 }) {
   final version = canonicalFormatVersion(languageVersion);
   try {
-    return DartFormatter(
+    final formatter = DartFormatter(
       languageVersion: version,
       trailingCommas: trailingCommas,
-    ).format(source, uri: sourcePath);
+    );
+    _formatterConstructions++;
+    return formatter.format(source, uri: sourcePath);
   } on FormatterException catch (error) {
     throw InvalidGenerationSourceError(
       'zorphy emitted Dart that dart_style cannot parse: ${error.message}'
@@ -115,6 +123,12 @@ String formatSourceForTest(
   trailingCommas: trailingCommas,
   sourcePath: sourcePath,
 );
+
+@visibleForTesting
+int get formatterConstructionsForTest => _formatterConstructions;
+
+@visibleForTesting
+void resetFormatterCachesForTest() => _formatterConstructions = 0;
 
 /// The trailing-commas policy the consumer's formatter config asks for.
 ///
