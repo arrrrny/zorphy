@@ -176,6 +176,13 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// path (a cycle) throws [ArgumentError] instead of recursing without bound,
   /// mirroring [ZorphyIntentDigest]'s canonical JSON — a cyclic or over-deep
   /// payload fails deterministically instead of `StackOverflowError` (#1550).
+  ///
+  /// A nested [PatchBase] is encoded through this same traversal (carrying
+  /// [active] and [depth]) rather than through its own no-argument `toWire()`,
+  /// so a cycle that re-enters a patch or a container it holds is detected;
+  /// a [ZorphyBoundedWireEncodable] is handed the current [depth]/[maxDepth]
+  /// so its bound is not restarted at the archetype boundary. The public
+  /// no-argument `toWire()` signatures are unchanged.
   static Object? _encodeWireValue(
     Object? value, {
     int depth = 0,
@@ -204,6 +211,35 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
       case BigInt():
         return value.toString();
       case ZorphyWireEncodable():
+        if (value is PatchBase) {
+          // Carry the live active path and depth through a nested patch
+          // instead of restarting in its no-argument toWire(): a cycle that
+          // re-enters the patch (or a container it holds) is then detected
+          // rather than recursing to StackOverflowError, and the depth bound
+          // still applies to everything below it.
+          _enterWireValueContainer(value, depth, maxDepth, path);
+          try {
+            final nested = <String, Object?>{};
+            value.patchMap.forEach((key, v) {
+              if (v != null) {
+                nested[value.wireNameFor(key)] = _encodeWireValue(
+                  v,
+                  depth: depth + 1,
+                  maxDepth: maxDepth,
+                  active: path,
+                );
+              }
+            });
+            return nested;
+          } finally {
+            path.remove(value);
+          }
+        }
+        if (value is ZorphyBoundedWireEncodable) {
+          // Thread the bound across the archetype boundary; the no-argument
+          // call would restart the traversal at depth 0.
+          return value.toWire(depth: depth, maxDepth: maxDepth);
+        }
         return value.toWire();
       // A Function has no wire form: invoking it during serialization (#1445)
       // would run arbitrary code as a side effect of encoding and is never a

@@ -59,16 +59,33 @@ Scalar arms and the `Function`/non-finite-double refusals are unchanged.
 ## Mutant-survival check (patch_base.dart is in the mutation manifest)
 
 Every branch/operator/reason string added by the fix is asserted by a test, so
-no mutant survives:
+no mutant survives — **predicted**, not run: the line-scoped sweep itself is
+the merge gate's job (`zorphy/mutation-scope.xml:48`), and this record does not
+run it, so the sweep result is expected clean until that gate reports.
+
+Coverage, per mutant:
 - `depth > maxDepth` flipped to `>=` → the accepted-bound test
   (`nested(zorphyWireMaxDepth)` must NOT throw) fails.
 - the cycle check removed → the three cycle tests fail (no `ArgumentError`).
-- the `finally` `path.remove` dropped → the shared-subtree test fails (a shared
-  list under one parent would be falsely reported cyclic).
+- the `finally` `path.remove` dropped in the **Iterable** arm → the shared-list
+  subtree test fails (a shared list under one parent would be falsely cyclic).
+- the `finally` `path.remove` dropped in the **String-keyed map** arm
+  (`patch_base.dart:246`) → `a shared String-keyed map is not a cycle and
+  still encodes` fails. This test was MISSING at the minted head: the old
+  shared-subtree control reused a *list*, so the map cleanups were uncaught —
+  removing either map cleanup still left the group green. The two shared-map
+  tests added by the #1608 fixes round close that gap.
+- the `finally` `path.remove` dropped in the **non-String-keyed map** arm
+  (`patch_base.dart:261`) → `a shared non-String-keyed map is not a cycle and
+  still encodes` fails (same reason, other arm).
 - the error messages → the cycle/depth tests assert the message contains
   `cyclic` / `maxDepth`.
-The line-scoped mutation sweep itself is the merge gate's job
-(`zorphy/mutation-scope.xml:48`); this record covers every changed branch.
+- the nested-patch restart (the #1608 fixes-round change) → `a list holding a
+  patch that holds that list throws ArgumentError` fails against the old
+  no-argument arm (it recursed to `StackOverflowError`).
+- the archetype depth restart → `a bounded archetype nested in a list receives
+  the threaded depth` fails against the old no-argument arm (it reported depth
+  0 instead of the threaded depth).
 
 ## Blast radius (sliced; full suite deferred to the merge gate)
 
