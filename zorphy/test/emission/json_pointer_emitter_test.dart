@@ -118,7 +118,10 @@ String _executableSource(
           kc.requiredParameters.addAll([
             for (final f in fields)
               Parameter((p) {
-                p..name = f.$1..type = refer(f.$2)..toThis = true;
+                p
+                  ..name = f.$1
+                  ..type = refer(f.$2)
+                  ..toThis = true;
               }),
           ]);
         }),
@@ -149,7 +152,9 @@ String _executableSource(
   }
 
   final lib = Library((l) {
-    l.directives.add(Directive.import('package:zorphy/zorphy.dart')); // ZorphyLens
+    l.directives.add(
+      Directive.import('package:zorphy/zorphy.dart'),
+    ); // ZorphyLens
     l.body.add(entity('Address', [('street', 'String')], addressKey));
     l.body.add(entity('Doc', [('id', 'String'), ('addr', 'Address')], docKey));
     l.body.add(
@@ -191,7 +196,9 @@ String _packageRoot() {
     if (dir.parent.path == dir.path) break;
     dir = dir.parent;
   }
-  throw StateError('could not locate the package root from ${Directory.current}');
+  throw StateError(
+    'could not locate the package root from ${Directory.current}',
+  );
 }
 
 void main() {
@@ -356,33 +363,36 @@ void main() {
     expect(code, isNot(contains("pointer.startsWith('/addr/')")));
   });
 
-  test('nested delegation escapes a wireName with / and ~ per RFC 6901 (#1553)', () {
-    final address = _node(r'$Address', fields: [_fld('street', 'String')]);
-    final doc = _node(
-      r'$Doc',
-      fields: [_fldW('addr', 'Address', wireName: 'a/b~c')],
-    );
-    final ir = _ir([doc, address]);
-    final code = _render(ir);
+  test(
+    'nested delegation escapes a wireName with / and ~ per RFC 6901 (#1553)',
+    () {
+      final address = _node(r'$Address', fields: [_fld('street', 'String')]);
+      final doc = _node(
+        r'$Doc',
+        fields: [_fldW('addr', 'Address', wireName: 'a/b~c')],
+      );
+      final ir = _ir([doc, address]);
+      final code = _render(ir);
 
-    // RFC 6901: `~` -> `~0`, `/` -> `~1`, so the delegation matches the
-    // escaped pointer segment instead of the raw wire name.
-    expect(code, contains("pointer.startsWith('/a~1b~0c/')"));
-    expect(code, isNot(contains("pointer.startsWith('/addr/')")));
+      // RFC 6901: `~` -> `~0`, `/` -> `~1`, so the delegation matches the
+      // escaped pointer segment instead of the raw wire name.
+      expect(code, contains("pointer.startsWith('/a~1b~0c/')"));
+      expect(code, isNot(contains("pointer.startsWith('/addr/')")));
 
-    // The pointer constant must be escaped too, so the lens `path:` and the
-    // switch arm agree with the escaped delegation.
-    final consts = JsonPointerEmitter(ir).pointerConstFields();
-    final docConsts = consts[doc.qualifiedName]!;
-    final addrConst = docConsts.firstWhere((f) => f.name == 'addrPointer');
-    final constSource = ZorphyEmitter().emitSpecs([
-      Class((c) {
-        c.name = '_ConstProbe';
-        c.fields.addAll([addrConst]);
-      }),
-    ]);
-    expect(constSource, contains("addrPointer = '/a~1b~0c'"));
-  });
+      // The pointer constant must be escaped too, so the lens `path:` and the
+      // switch arm agree with the escaped delegation.
+      final consts = JsonPointerEmitter(ir).pointerConstFields();
+      final docConsts = consts[doc.qualifiedName]!;
+      final addrConst = docConsts.firstWhere((f) => f.name == 'addrPointer');
+      final constSource = ZorphyEmitter().emitSpecs([
+        Class((c) {
+          c.name = '_ConstProbe';
+          c.fields.addAll([addrConst]);
+        }),
+      ]);
+      expect(constSource, contains("addrPointer = '/a~1b~0c'"));
+    },
+  );
 
   test('executed: resolvePath resolves an aliased nested wireName end to end (#1553)', () {
     final address = _node(r'$Address', fields: [_fld('street', 'String')]);
@@ -395,27 +405,53 @@ void main() {
     );
     final source = _executableSource(_ir([doc, address]), doc, address);
 
-    // The generated file must live INSIDE the package so `package:zorphy`
-    // resolves when it is run.
+    // Compile the generated library once per content hash to a standalone AOT
+    // exe (it imports package:zorphy for ZorphyLens, so the source lives in the
+    // package), then run the exe — fast on repeats, one compile per change.
     final pkgRoot = _packageRoot();
-    final file = File('$pkgRoot/.tmp_1553_behavior_${DateTime.now().microsecondsSinceEpoch}.dart');
-    file.writeAsStringSync(source);
+    final hash = _djb2(source);
+    final src = File('$pkgRoot/.tmp_1553_behavior_$hash.dart');
+    final exe = File('/tmp/zorphy1553_behavior_$hash.exe');
+    src.writeAsStringSync(source);
     try {
-      final result = Process.runSync(
-        Platform.resolvedExecutable,
-        ['run', '--enable-asserts', file.path],
-        includeParentEnvironment: true,
-      );
+      if (!exe.existsSync()) {
+        final built = Process.runSync(Platform.resolvedExecutable, [
+          'compile',
+          'exe',
+          src.path,
+          '-o',
+          exe.path,
+        ]);
+        expect(
+          built.exitCode,
+          0,
+          reason:
+              'generated resolver failed to compile:\n${built.stdout}\n'
+              '${built.stderr}',
+        );
+      }
+      final result = Process.runSync(exe.path, []);
       expect(
         result.exitCode,
         0,
-        reason: 'generated resolver failed to run:\n${result.stdout}\n'
+        reason:
+            'generated resolver failed to run:\n${result.stdout}\n'
             '${result.stderr}',
       );
       expect(result.stdout, contains('BEHAVIOR_OK'));
       expect(result.stdout, isNot(contains('RESULT_NULL')));
     } finally {
-      file.deleteSync();
+      src.deleteSync();
     }
   });
+}
+
+/// djb2 string hash — a stable, dependency-free key for caching the compiled
+/// exe by generated-source content.
+int _djb2(String s) {
+  var h = 5381;
+  for (final c in s.codeUnits) {
+    h = (((h << 5) + h) + c) & 0x7fffffff;
+  }
+  return h;
 }
