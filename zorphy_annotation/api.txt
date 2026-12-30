@@ -769,6 +769,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
+  ZorphyDescriptorField (type alias<TEntity, TValue> for Field<TEntity, TValue>)
 package:zorphy_annotation/zorphy.dart:
   awaitNotRequired (see above)
   doNotStore (see above)
@@ -904,6 +905,7 @@ package:zorphy_annotation/zorphy.dart:
   ZorphyQueryIterableExt (see above)
   ZorphySingleKeyDescriptorDigest (see above)
   ZorphyStringFieldX (see above)
+  ZorphyDescriptorField (see above)
 dart:core:
   Comparable (referenced)
   DateTime (referenced)
