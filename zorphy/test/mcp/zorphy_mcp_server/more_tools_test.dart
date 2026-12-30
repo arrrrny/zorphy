@@ -154,13 +154,17 @@ void main() {
       // nonexistent builder, so `clean` succeeds but `build` fails. The buggy
       // single `clean build` invocation runs clean only and would report
       // success without ever building.
+      // Caret, not an exact pin: an exact pin that is absent from the offline
+      // pub cache makes `pub get --offline` fail and the test fail on
+      // unmodified code, which aborts the mutation sweep with exit 2 and no
+      // report (zorphy#1674). Caret resolves to the repo's own build_runner.
       final pkg = Directory('${workdir.path}/pkg')..createSync();
       File('${pkg.path}/pubspec.yaml').writeAsStringSync('''
 name: fixture_pkg
 environment:
   sdk: ^3.0.0
 dev_dependencies:
-  build_runner: 2.17.1
+  build_runner: ^2.17.2
 ''');
       File('${pkg.path}/build.yaml').writeAsStringSync('''targets:
   \$default:
