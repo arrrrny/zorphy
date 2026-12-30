@@ -1000,6 +1000,7 @@ package:zorphy/zorphy.dart:
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
+  ZorphyDescriptorField (type alias<TEntity, TValue> for Field@1<TEntity, TValue>)
 package:zorphy/builder.dart:
   zorphyBuilder (function: Builder Function(BuilderOptions))
   zorphyBuilderWithPlugins (function: Builder Function(PluginRegistry, BuilderOptions))
@@ -1312,6 +1313,7 @@ package:zorphy_annotation/src/patch_wire.dart (^3.11.8):
   ZorphyPatchWire (see above)
 package:zorphy_annotation/src/query/field.dart (^3.11.8):
   Field@1 (see above)
+  ZorphyDescriptorField (see above)
 package:zorphy_annotation/src/query/filter.dart (^3.11.8):
   AlwaysMatch (see above)
   And (see above)
