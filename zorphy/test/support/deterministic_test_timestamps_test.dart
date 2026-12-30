@@ -33,7 +33,8 @@ void main() {
         expect(
           source,
           isNot(contains('DateTime.now(')),
-          reason: '$rel still calls the wall clock; replace it with a fixed UTC '
+          reason:
+              '$rel still calls the wall clock; replace it with a fixed UTC '
               'instant (DateTime.utc(2026, 1, 15, 12, 0, 0)) or a monotonic '
               'counter for temp naming (issue #1605).',
         );
