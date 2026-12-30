@@ -222,37 +222,37 @@ void main() {
   // round-trip. Both constants and the resolver coupling are asserted here:
   // the same constant name must be declared with the escaped value AND used as
   // the switch arm key and the lens path, so an escaped pointer '/a~1b' matches.
-  test('pointerConstFields RFC-6901-escapes wireNames with / and ~ (#1552)', () {
+  test(
+    'pointerConstFields RFC-6901-escapes wireNames with / and ~ (#1552)',
+    () {
+      final node = _node(
+        r'$Ev',
+        fields: [
+          ZorphyFieldIr(name: 'plain', type: 'String'),
+          ZorphyFieldIr(name: 'slash', type: 'String', wireName: 'a/b'),
+          ZorphyFieldIr(name: 'tilde', type: 'String', wireName: 'c~d'),
+        ],
+      );
+
+      final emitter = JsonPointerEmitter(_ir([node]));
+      final joined = ZorphyEmitter().emitSpecs([
+        Class((c) {
+          c.name = '_Probe';
+          c.fields.addAll(emitter.pointerConstFields().values.expand((l) => l));
+        }),
+      ]);
+
+      expect(joined, contains("'/a~1b'"));
+      expect(joined, contains("'/c~0d'"));
+      // An unescaped field name is emitted unchanged.
+      expect(joined, contains("'/plain'"));
+    },
+  );
+
+  test('resolvePath round-trips escaped pointers via the same constants (#1552)', () {
     final node = _node(
       r'$Ev',
-      fields: [
-        ZorphyFieldIr(name: 'plain', type: 'String'),
-        ZorphyFieldIr(name: 'slash', type: 'String', wireName: 'a/b'),
-        ZorphyFieldIr(name: 'tilde', type: 'String', wireName: 'c~d'),
-      ],
-    );
-
-    final emitter = JsonPointerEmitter(_ir([node]));
-    final joined = ZorphyEmitter().emitSpecs([
-      Class((c) {
-        c.name = '_Probe';
-        c.fields.addAll(emitter.pointerConstFields().values.expand((l) => l));
-      }),
-    ]);
-
-    expect(joined, contains("'/a~1b'"));
-    expect(joined, contains("'c~0d'"));
-    // An unescaped field name is emitted unchanged.
-    expect(joined, contains("'/plain'"));
-  });
-
-  test('resolvePath round-trips escaped pointers via the same constants (#1552)',
-      () {
-    final node = _node(
-      r'$Ev',
-      fields: [
-        ZorphyFieldIr(name: 'slash', type: 'String', wireName: 'a/b'),
-      ],
+      fields: [ZorphyFieldIr(name: 'slash', type: 'String', wireName: 'a/b')],
     );
     final emitter = JsonPointerEmitter(_ir([node]));
 
