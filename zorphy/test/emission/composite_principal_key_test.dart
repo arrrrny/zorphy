@@ -29,6 +29,7 @@ void main() {
     body = provisionExampleFixture();
   });
 
+  // WORKAROUND(pr-1659-composite-principal-key-misfire): https://github.com/arrrrny/zorphy/issues/1682 — .workarounds/pr-1659-composite-principal-key-misfire/workaround.md
   test('the composite descriptor emits the key surface, not the scalar one', () {
     // The composite identity is modelled as a descriptor over the ordered list.
     expect(
@@ -118,7 +119,11 @@ void main() {
     );
     expect(
       compositeClass,
-      isNot(contains('ZorphyDescriptorField<CatalogItem, Object?> get principalKeyField')),
+      isNot(
+        contains(
+          'ZorphyDescriptorField<CatalogItem, Object?> get principalKeyField',
+        ),
+      ),
       reason: 'a composite identity has no single key field',
     );
     expect(
@@ -174,6 +179,7 @@ void main() {
     expect(compositeClass, isNot(contains('identityHashCode')));
   });
 
+  // WORKAROUND(pr-1659-composite-principal-key-misfire): https://github.com/arrrrny/zorphy/issues/1682 — .workarounds/pr-1659-composite-principal-key-misfire/workaround.md
   test('encodeKey/validateKey/keyDigest behave under AOT', () {
     final probeParent = Directory('test/.issue_843_$pid')
       ..createSync(recursive: true);
