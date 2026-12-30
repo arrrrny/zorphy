@@ -64,10 +64,14 @@ final class Grid {
   const Grid(this.cells, this.sets);
 }
 
-final Field<Grid, List<List<String>>> cells =
-    Field<Grid, List<List<String>>>('cells', (g) => g.cells);
-final Field<Grid, List<Set<String>>> setList =
-    Field<Grid, List<Set<String>>>('sets', (g) => g.sets);
+final Field<Grid, List<List<String>>> cells = Field<Grid, List<List<String>>>(
+  'cells',
+  (g) => g.cells,
+);
+final Field<Grid, List<Set<String>>> setList = Field<Grid, List<Set<String>>>(
+  'sets',
+  (g) => g.sets,
+);
 
 /// A descriptor-only field: no getter, so it cannot be evaluated in memory.
 final Field<Item, String> missing = Field<Item, String>('missing');
@@ -504,7 +508,10 @@ void main() {
         {'c'},
       ]);
       expect(Has<Grid, Set<String>>(setList, {'a', 'b'}).matches(grid), isTrue);
-      expect(Has<Grid, Set<String>>(setList, {'a', 'c'}).matches(grid), isFalse);
+      expect(
+        Has<Grid, Set<String>>(setList, {'a', 'c'}).matches(grid),
+        isFalse,
+      );
     });
   });
 }

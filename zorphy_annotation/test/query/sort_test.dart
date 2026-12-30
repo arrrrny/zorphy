@@ -78,7 +78,8 @@ void main() {
             contains('noGetter'),
           ),
         ),
-        reason: 'Sort.compare must use the shared safe field read, which '
+        reason:
+            'Sort.compare must use the shared safe field read, which '
             'throws a StateError naming the field instead of dereferencing '
             'getValue! and throwing a null-check TypeError',
       );
