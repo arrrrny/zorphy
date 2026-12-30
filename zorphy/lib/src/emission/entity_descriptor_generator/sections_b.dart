@@ -64,9 +64,15 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
             ..name = 'indexes'
             ..type = MethodType.getter
             ..returns = referType('List<ZorphyIndex<$name>>')
-            ..body = node.indexes.isEmpty
-                ? Code('return const <ZorphyIndex<$name>>[];')
-                : Code('return ${name}Indexes.all;');
+            ..body =
+                (node.indexes.isEmpty
+                        ? literalConstList(
+                            <Object?>[],
+                            referType('ZorphyIndex<$name>'),
+                          )
+                        : refer('${name}Indexes').property('all'))
+                    .returned
+                    .statement;
         }),
       );
 
@@ -108,7 +114,11 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
                   ..type = referType('ZorphyPatch<$name>'),
               ),
             ])
-            ..body = Code('return patch.apply(entity);');
+            ..body = refer('patch')
+                .property('apply')
+                .call([refer('entity')])
+                .returned
+                .statement;
         }),
       );
     }
@@ -125,7 +135,11 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
                 ..type = referType(name),
             ),
           )
-          ..body = Code('return entity.toWire();');
+          ..body = refer('entity')
+              .property('toWire')
+              .call([])
+              .returned
+              .statement;
       }),
     );
 
@@ -154,7 +168,11 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
           // persistence adapter holding just the descriptor could not reject
           // unknown keys. Forward the caller's policy unchanged; the entity's
           // static fromWire owns the migrateWire-then-validate ordering.
-          ..body = Code('return $name.fromWire(raw, mode: mode);');
+          ..body = refer(name)
+              .property('fromWire')
+              .call([refer('raw')], {'mode': refer('mode')})
+              .returned
+              .statement;
       }),
     );
 
@@ -239,7 +257,10 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
                   ..type = referType(name),
               ),
             )
-            ..body = Code('return entity.${keyFields.single};');
+            ..body = refer('entity')
+                .property(keyFields.single)
+                .returned
+                .statement;
         }),
       );
     }
