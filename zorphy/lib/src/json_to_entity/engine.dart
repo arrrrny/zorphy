@@ -9,6 +9,8 @@
 // `prefixNested`, and a typed error for a non-object root.
 library;
 
+import 'package:meta/meta.dart';
+
 import '../utils/naming_utils.dart';
 
 /// Thrown when the JSON root is not an object. Callers map it to a clean error
@@ -59,9 +61,13 @@ final RegExp _iso8601 = RegExp(
   r'(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$',
 );
 
-/// Dart reserved words — a member named after any of these would not compile.
-/// Mirrors the CLI's keyword set so both paths escape identically.
-const Set<String> _dartKeywords = {
+
+
+/// The Dart reserved words — a member named after any of these would not
+/// compile. Shared by the JSON-to-entity engine and the entity creator so
+/// both escape field names identically (issue #1586).
+@internal
+const Set<String> dartKeywords = {
   'abstract',
   'as',
   'assert',
@@ -130,14 +136,13 @@ const Set<String> _dartKeywords = {
   'with',
   'yield',
 };
-
 /// Converts a JSON key to a valid Dart field identifier: camelCase, keyword
 /// escaped with a trailing `_`, and underscore-prefixed when it would not
 /// otherwise start as an identifier (e.g. a leading digit).
 String dartFieldName(String baseKey) {
   var name = NamingUtils.toCamelCase(baseKey);
   if (name.isEmpty) name = 'field';
-  if (_dartKeywords.contains(name)) name = '${name}_';
+  if (dartKeywords.contains(name)) name = '${name}_';
   if (!RegExp(r'^[a-zA-Z_][a-zA-Z0-9_]*$').hasMatch(name)) name = '_$name';
   return name;
 }
