@@ -321,7 +321,11 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
               ..type = referType('Map<String, dynamic>');
           }),
         )
-        ..body = refer(node.cleanName).property('fromWire').call([refer('json')]).returned.statement;
+        ..body = refer(node.cleanName)
+            .property('fromWire')
+            .call([refer('json')])
+            .returned
+            .statement;
     });
   }
 
