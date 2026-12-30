@@ -47,7 +47,11 @@ void main() {
         () => _emitter.emitStandalone(
           name: 'Doc',
           fields: [
-            field('byKey', 'Map<Status?, String>', enumElementTypes: {'Status'}),
+            field(
+              'byKey',
+              'Map<Status?, String>',
+              enumElementTypes: {'Status'},
+            ),
           ],
         ),
         throwsA(

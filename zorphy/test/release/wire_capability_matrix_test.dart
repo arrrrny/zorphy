@@ -637,6 +637,30 @@ void main() {
       );
     });
 
+    test('rejects a nullable enum map key with a clear diagnostic (#1566)', () {
+      // A nullable enum map key is refused at codec emission (issue #1566), so
+      // the matrix no longer round-trips a null-key-free `tierCountsNullable`
+      // field. This pins the rejection in the matrix itself.
+      expect(
+        () => const BoundaryCodecEmitter().toWire(_valueNode(r'$Scalars'), {
+          r'$Scalars': [
+            BoundaryField(
+              name: 'byKey',
+              type: 'Map<AccountTier?, int>',
+              enumElementTypes: {'AccountTier'},
+            ),
+          ],
+        }),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('nullable enum'),
+          ),
+        ),
+      );
+    });
+
     test('every Enforced cell field is an executable contract value', () {
       // These helpers THROW on an unrecognized value. Mutating any encode /
       // decode string in the matrix therefore fails this test at generation
@@ -1174,11 +1198,7 @@ final _boundaryFields = <String, List<BoundaryField>>{
       type: 'Map<AccountTier, int>',
       enumElementTypes: {'AccountTier'},
     ),
-    BoundaryField(
-      name: 'tierCountsNullable',
-      type: 'Map<AccountTier?, int>',
-      enumElementTypes: {'AccountTier'},
-    ),
+
     BoundaryField(name: 't', type: 'DateTime'),
     BoundaryField(
       name: 'tier',
@@ -1268,7 +1288,7 @@ void main() {
     'link': 'https://example.com/a',
     'counts': <String, Object?>{'1': 10, '2': 20},
     'tierCounts': <String, Object?>{'pro': 1},
-    'tierCountsNullable': <String, Object?>{'pro': 2},
+    
     't': '2026-11-23T00:00:00.000Z',
     'tier': 'pro',
     'tags': <Object?>['a', 'b'],
@@ -1308,10 +1328,7 @@ void main() {
     v.tierCounts[AccountTier.pro] == 1,
     'Map<enum,int> keys parsed back by name',
   );
-  check(
-    v.tierCountsNullable[AccountTier.pro] == 2,
-    'Map<enum?,int> keys parsed back by name',
-  );
+  
   check(v.t.isUtc, 'DateTime decoded from ISO-8601');
   check(v.tier == AccountTier.pro, 'enum decoded by name');
   check(v.tags.length == 2, 'List<String> decoded');
@@ -1403,18 +1420,12 @@ void main() {
     rt.tierCounts[AccountTier.pro] == 1,
     'Map<enum,int> key survives the transport hop',
   );
-  check(
-    rt.tierCountsNullable[AccountTier.pro] == 2,
-    'Map<enum?,int> key survives the transport hop',
-  );
+  
   check(
     (encoded['tierCounts'] as Map)['pro'] == 1,
     'Map<enum,int> key encodes as its name',
   );
-  check(
-    (encoded['tierCountsNullable'] as Map)['pro'] == 2,
-    'Map<enum?,int> key encodes as its name',
-  );
+  
 
   // strict mode rejects a duplicate wire element instead of silently losing
   // cardinality; tolerant mode (the default above) dedups it.
@@ -1608,7 +1619,7 @@ final class Scalars {
   final Uri link;
   final Map<int, int> counts;
   final Map<AccountTier, int> tierCounts;
-  final Map<AccountTier?, int> tierCountsNullable;
+  
   final DateTime t;
   final AccountTier tier;
   final List<String> tags;
@@ -1632,7 +1643,7 @@ final class Scalars {
     required this.link,
     this.counts = const <int, int>{},
     this.tierCounts = const <AccountTier, int>{},
-    this.tierCountsNullable = const <AccountTier?, int>{},
+    
     required this.t,
     this.tier = AccountTier.free,
     this.tags = const <String>[],

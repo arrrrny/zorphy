@@ -136,30 +136,33 @@ void main() {
     expect(tokens, isNot(contains('==null?null:')));
   });
 
-  test('a nullable enum map key is rejected with a clear diagnostic (#1566)', () {
-  // A JSON object cannot carry a null key, so the emitter refuses the field
-  // instead of emitting `key == null ? null : EnumName(key!).name`, which
-  // threw JsonUnsupportedObjectError on encode and dropped the entry on decode.
-  // A non-nullable enum key (separate test) is unaffected.
-  expect(
-    () => _emitFieldPlain(
-      const BoundaryField(
-        name: 'byKey',
-        type: 'Map<Status?, int>',
-        enumElementTypes: {'Status'},
-      ),
-    ),
-    throwsA(
-      isA<StateError>().having(
-        (e) => e.message,
-        'message',
-        contains('nullable enum'),
-      ),
-    ),
+  test(
+    'a nullable enum map key is rejected with a clear diagnostic (#1566)',
+    () {
+      // A JSON object cannot carry a null key, so the emitter refuses the field
+      // instead of emitting `key == null ? null : EnumName(key!).name`, which
+      // threw JsonUnsupportedObjectError on encode and dropped the entry on decode.
+      // A non-nullable enum key (separate test) is unaffected.
+      expect(
+        () => _emitFieldPlain(
+          const BoundaryField(
+            name: 'byKey',
+            type: 'Map<Status?, int>',
+            enumElementTypes: {'Status'},
+          ),
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('nullable enum'),
+          ),
+        ),
+      );
+    },
   );
-});
 
-// ─── compile proof: the generated library compiles under null-safety ──────
+  // ─── compile proof: the generated library compiles under null-safety ──────
 
   test('a generated List<Node?>? / Map<String, Node?>? toWire compiles under null-safety', () async {
     final library = _generatedProbeLibrary();
