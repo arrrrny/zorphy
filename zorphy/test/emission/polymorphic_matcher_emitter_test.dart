@@ -124,8 +124,7 @@ void main() {
       expect(_emitter.emit(root: root, fields: _noFields), isEmpty);
     });
 
-    test('withholds the exhaustive matcher when a variant is foreign (#1447)',
-        () {
+    test('withholds the exhaustive matcher when a variant is foreign (#1447)', () {
       // File-qualified node shape (the withholding logic keys on the qualified
       // name and the synthetic-leaf flags), as the clean-master pair used.
       ZorphyNodeIr leaf(String qn, String clean) => ZorphyNodeIr(

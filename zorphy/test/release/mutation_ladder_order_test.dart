@@ -28,8 +28,10 @@ void main() {
       }
       final parent = dir.parent;
       if (parent.path == dir.path) {
-        fail('could not locate scripts/mutation_test_command.sh above '
-            '${Directory.current.path}');
+        fail(
+          'could not locate scripts/mutation_test_command.sh above '
+          '${Directory.current.path}',
+        );
       }
       dir = parent;
     }
@@ -63,7 +65,11 @@ void main() {
     try {
       result = await Process.run(
         'bash',
-        ['${repoRoot}/scripts/mutation_test_command.sh', scope.path, 'test/runtime'],
+        [
+          '${repoRoot}/scripts/mutation_test_command.sh',
+          scope.path,
+          'test/runtime',
+        ],
         environment: {
           ...Platform.environment,
           'PATH': '${stubBin.path}:${Platform.environment['PATH']}',
@@ -86,36 +92,59 @@ void main() {
 
     // Rung 1: the broad cheap pure-unit pass (analyzer excluded).
     expect(
-      invocations.any((i) =>
-          i.contains('--exclude-tags analyzer') && i.contains('test/runtime')),
+      invocations.any(
+        (i) =>
+            i.contains('--exclude-tags analyzer') && i.contains('test/runtime'),
+      ),
       isTrue,
       reason: 'rung 1 (--exclude-tags analyzer) must run',
     );
 
     // A fast pure-unit rung (CLI/emission/migration unit tests) must run.
-    final fastIdx = invocations.indexWhere((i) =>
-        i.contains('test/cli/commands') ||
-        i.contains('test/migration/v3_codemod_test.dart') ||
-        i.contains('polymorphic_matcher_emitter_test') ||
-        i.contains('entity_fields_generator_test.dart'));
-    expect(fastIdx, greaterThan(-1),
-        reason: 'a fast pure-unit rung must be in the ladder');
+    final fastIdx = invocations.indexWhere(
+      (i) =>
+          i.contains('test/cli/commands') ||
+          i.contains('test/migration/v3_codemod_test.dart') ||
+          i.contains('polymorphic_matcher_emitter_test') ||
+          i.contains('entity_fields_generator_test.dart'),
+    );
+    expect(
+      fastIdx,
+      greaterThan(-1),
+      reason: 'a fast pure-unit rung must be in the ladder',
+    );
 
     // The analyzer pass must come AFTER the fast pure-unit rungs.
-    final analyzerIdx = invocations.indexWhere((i) => i.contains('--tags analyzer'));
-    expect(analyzerIdx, greaterThan(-1),
-        reason: 'an analyzer pass must exist in the ladder');
-    expect(fastIdx, lessThan(analyzerIdx),
-        reason: 'fast pure-unit rungs must run BEFORE the --tags analyzer pass '
-            '(the #1441 fix; the old script ran --tags analyzer as the 2nd '
-            'command with no fast rungs before it)');
+    final analyzerIdx = invocations.indexWhere(
+      (i) => i.contains('--tags analyzer'),
+    );
+    expect(
+      analyzerIdx,
+      greaterThan(-1),
+      reason: 'an analyzer pass must exist in the ladder',
+    );
+    expect(
+      fastIdx,
+      lessThan(analyzerIdx),
+      reason:
+          'fast pure-unit rungs must run BEFORE the --tags analyzer pass '
+          '(the #1441 fix; the old script ran --tags analyzer as the 2nd '
+          'command with no fast rungs before it)',
+    );
 
     // The heavy MCP contract/evaluated test must run strictly last.
     final heavyIdx = invocations.indexWhere(
-        (i) => i.contains('zorphy_mcp_server_contract_test'));
-    expect(heavyIdx, greaterThan(-1),
-        reason: 'the heavy MCP contract rung must be in the ladder');
-    expect(heavyIdx, greaterThan(analyzerIdx),
-        reason: 'the heavy contract/evaluated test must run strictly LAST');
+      (i) => i.contains('zorphy_mcp_server_contract_test'),
+    );
+    expect(
+      heavyIdx,
+      greaterThan(-1),
+      reason: 'the heavy MCP contract rung must be in the ladder',
+    );
+    expect(
+      heavyIdx,
+      greaterThan(analyzerIdx),
+      reason: 'the heavy contract/evaluated test must run strictly LAST',
+    );
   });
 }
