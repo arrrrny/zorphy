@@ -334,6 +334,7 @@ void main() {
       },
     );
 
+    // WORKAROUND(pr-1641-mutation-coverage-misfire): https://github.com/arrrrny/zorphy/issues/1683 — .workarounds/pr-1641-mutation-coverage-misfire/workaround.md
     test('the ungraded queue only shrinks', () {
       // A scope promotion changes the manifest, not a source: a push run
       // cancelled by the next merge leaves a file the manifest claims is
