@@ -622,5 +622,21 @@ void main() {
       expect(ZorphyCollections.equals(b, a), isTrue);
       expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
     });
+
+    test('duplicate deep-equal distinct keys in swapped order compare equal (regression)', () {
+      // Two non-scalar keys that deep-equal but are distinct instances (a
+      // codec rebuild can hold both). The consumed-index scan used to take
+      // the FIRST free candidate, compare its value, and give up on a value
+      // mismatch instead of trying the next free candidate — reporting
+      // unequal for maps that are equal (review finding on #1612).
+      final k1 = <int>[1];
+      final k2 = <int>[1];
+      final a = <Object?, Object?>{k1: 'x', k2: 'y'};
+      final b = <Object?, Object?>{k2: 'y', k1: 'x'};
+      expect(identical(k1, k2), isFalse);
+      expect(ZorphyCollections.equals(a, b), isTrue);
+      expect(ZorphyCollections.equals(b, a), isTrue);
+      expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
+    });
   });
 }

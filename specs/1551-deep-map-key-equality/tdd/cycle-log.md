@@ -60,3 +60,49 @@ it against unmodified `origin/master` (`4bb94211`) before any `lib/` edit.
   set_equality_materialization_test.dart, query/filter_test.dart;
   zorphy/test/runtime/equality_evaluated_test.dart; full suite deferred to the
   merge gate`
+
+## Cycle 3 — RED/GREEN: duplicate deep-equal distinct keys (review finding on #1612)
+
+**Finding (review comment on #1612, zuraffa-review[bot]):** the consumed-index
+scan took the FIRST free candidate that deep-equals the `a` key and returned
+false when that candidate's VALUE differed, instead of trying the next free
+candidate — a map holding two deep-equal-but-distinct non-scalar keys in
+swapped order compared unequal (false negative regression) while the hashes
+agreed.
+
+**Test-first (RED).** Added
+`duplicate deep-equal distinct keys in swapped order compare equal (regression)`
+to the `#1551` group in `zorphy_annotation/test/equality_test.dart` (`k1`/`k2`
+are two distinct `<int>[1]`; `a` = `{k1: 'x', k2: 'y'}`,
+`b` = `{k2: 'y', k1: 'x'}`). Against head `04d09ad` (fix not yet applied):
+`dart test -j 2 test/equality_test.dart` → `+42 -1`, the new test failing with
+`Expected: true / Actual: <false>` — the exact reported defect; all 42
+pre-existing tests green.
+
+**Fix (GREEN).** In `zorphy_annotation/lib/src/equality.dart` moved the value
+compare inside the candidate loop (`continue` on value mismatch, so a mismatch
+tries the next free consumed-index candidate before giving up); the pair is
+consumed once only when key-deep-equal AND value-equal. Soundness: the
+predicate is an equivalence on (deepKeyClass, value), so first-fit succeeds
+iff the per-class value multisets match — no new false positives; the
+consumed-once invariant (no `b` key claimed twice) is unchanged.
+
+**GREEN evidence.**
+
+- `dart test -j 2 test/equality_test.dart` → `+43: All tests passed!` (new
+  regression test + all 42 pre-existing).
+- Expanded slice: `test/equality_test.dart test/set_equality_materialization_test.dart
+  test/query/filter_test.dart` → `+74: All tests passed!`.
+- zorphy package callers: `test/runtime/equality_evaluated_test.dart` → `+28`
+  green; caller-grep batch (`test/generation/nested_collection_equality_test.dart`,
+  three `test/emission/*`, `test/golden/issue_284_generated_defects_test.dart`,
+  `test/release/generated_amplification_guard_test.dart`) → `+67: All tests passed!`.
+- `dart format --output=none --set-exit-if-changed` on both touched files → clean.
+- `dart analyze --fatal-warnings` (zorphy_annotation) → `No issues found!`.
+- zorphy analyze: stash-compare → 100 issues both WITHOUT and WITH this change
+  (the cycle-2 log's 73 was a stale count; the measured baseline is 100,
+  unchanged by this fix) — none introduced.
+- `sliced: ran the #1551 group, set-equality and query-filter mirrors, the
+  zorphy equality_evaluated and six emission/golden/release caller tests,
+  package-wide analyze in both packages (stash-compared); full suite deferred
+  to the merge gate`

@@ -286,11 +286,11 @@ bool _compareCollections(Object a, Object b, _EqMemo memo, int depth) {
       for (var i = 0; i < candidates.length; i++) {
         if (consumed.contains(i)) continue;
         if (!_deepCollections(key, candidates[i], memo, depth + 1)) continue;
+        if (!elementEquals(a[key], b[candidates[i]])) continue; // try next free
         matched = i;
         break;
       }
       if (matched == -1) return false;
-      if (!elementEquals(a[key], b[candidates[matched]])) return false;
       consumed.add(matched);
     }
     return true;
