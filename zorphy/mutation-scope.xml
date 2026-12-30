@@ -38,6 +38,8 @@
     <file>../zorphy_annotation/lib/src/map_patch_op.dart</file>
     <file>../zorphy_annotation/lib/src/list_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/map_patch_delta.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>
@@ -220,6 +222,7 @@
     <file>lib/src/migration/part_directive_cleaner.dart</file>
     <file>lib/src/cli/models/validation_result.dart</file>
     <file>lib/src/cli/models/entity_config.dart</file>
+    <file>lib/src/cli/models/entity_config/field_definition.dart</file>
     <file>lib/src/migration/v3_codemod.dart</file>
     <file>../zorphy_annotation/lib/src/archetypes.dart</file>
     <file>../zorphy_annotation/lib/zorphy.dart</file>
@@ -249,6 +252,8 @@
     <file>lib/src/version.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/json_to_entity.dart</file>
+    <file>lib/src/json_to_entity/engine.dart</file>
+    <file>lib/src/json_to_entity/from_json_pipeline.dart</file>
     <file>lib/src/contract_test/zorphy_contract_test_builder.dart</file>
     <file>lib/src/contract_test/sample_value_ast_builder.dart</file>
     <file>lib/src/contract_test/sample_value_ast_builder_internal.dart</file>

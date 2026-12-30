@@ -58,8 +58,30 @@ final class ZorphyLens<S, V> {
   ///     .then(Draft.lenses.price);                // ZorphyLens<State, double>
   /// ```
   ZorphyLens<S, Sub> then<Sub>(ZorphyLens<V, Sub> child) => ZorphyLens<S, Sub>(
-    path: '$path${child.path}',
+    path: _joinPointerPath(path, child.path),
     get: (root) => child.get(get(root)),
     set: (root, subValue) => set(root, child.set(get(root), subValue)),
   );
+}
+
+/// Joins two JSON-pointer segments into one by segment, so a trailing slash on
+/// [parent] or a missing leading slash on [child] can never produce a doubled
+/// (`/a//b`) or missing (`/ab`) pointer segment, and the root (`/`) composes
+/// to the child rather than to `//child` (#1462).
+String _joinPointerPath(String parent, String child) {
+  final segments = <String>[
+    ..._pointerSegments(parent),
+    ..._pointerSegments(child),
+  ];
+  return '/${segments.join("/")}';
+}
+
+/// The segments of a JSON pointer, without the surrounding slashes.
+/// `/` and `` yield none; trailing slashes are ignored.
+List<String> _pointerSegments(String pointer) {
+  if (pointer.isEmpty || pointer == '/') return const <String>[];
+  var body = pointer.startsWith('/') ? pointer.substring(1) : pointer;
+  if (body.endsWith('/')) body = body.substring(0, body.length - 1);
+  if (body.isEmpty) return const <String>[];
+  return body.split('/');
 }

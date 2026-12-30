@@ -1,3 +1,5 @@
+import 'package:meta/meta.dart';
+
 import 'archetype_bases.dart';
 import 'equality.dart';
 
@@ -6,6 +8,19 @@ part 'list_patch_op.dart';
 part 'map_patch_op.dart';
 part 'list_patch_delta.dart';
 part 'map_patch_delta.dart';
+part 'set_patch_op.dart';
+part 'set_patch_delta.dart';
+
+/// Escapes [key] as one RFC 6901 JSON Pointer token: `~` becomes `~0`, then
+/// `/` becomes `~1`.
+///
+/// The single implementation behind `ZorphyPatchWire.pointerToken`,
+/// [MapPatchDelta.changedPaths] and [SetPatchDelta.changedPaths]; the private
+/// copies these used to carry in `map_patch_delta.dart` and `wire_member.dart`
+/// are gone (#1462) so the three cannot drift.
+@internal
+String zorphyPointerToken(Object? key) =>
+    key.toString().replaceAll('~', '~0').replaceAll('/', '~1');
 
 /// Deep structural equality for lists of patch items, used by
 /// [ListReplaceAll.operator ==].

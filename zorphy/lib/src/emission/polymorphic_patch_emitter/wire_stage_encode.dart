@@ -31,8 +31,8 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
   /// The encode expression for one wire value of [type].
   ///
   /// [enumTypes] names every enum type reachable as this field's own type or
-  /// as a collection element/value: an enum is a first-class recursive kind, so
-  /// a `List<Status>` element encodes as its `.name` exactly like a scalar
+  /// as a collection element/value: an enum is a first-class recursive kind,
+  /// so a `List<Status>` element encodes as its `.name` exactly like a scalar
   /// `Status` field does (issue #1002).
   ///
   /// [wireTypes] names every type reachable as this field's own type or as a
@@ -70,14 +70,47 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
       return '$value$bang.map((element) => $encoded).toList()';
     }
     if (args != null && bare.startsWith('Set<') && args.length == 1) {
+      final element = args.single;
       final encoded = _encodeValue(
-        args.single,
+        element,
         'element',
         enumTypes,
         wireTypes: wireTypes,
       );
-      // JSON has no Set: it travels as a List and the decode rebuilds it.
-      return '$value$bang.map((element) => $encoded).toList()';
+      // JSON has no Set: it travels as a List and the decode rebuilds it. The
+      // list is SORTED (issue #1451 parity with the boundary codec, #1024):
+      // two hosts holding the same set then produce the same canonical wire
+      // form. Primitive/enum elements have a total order on their wire form;
+      // a nested node or a type parameter keeps insertion order (sorting it
+      // could throw or change the value).
+      final mapped = '$value$bang.map((element) => $encoded)';
+      final comparator = _setSortComparator(element, enumTypes);
+      if (nullable) {
+        // The input may be null, so the expression must stay null-safe (it
+        // yields null for a null set, like the List arm). A cascade `..sort()`
+        // is not null-shortened and `List<Object?>.of` takes a non-null
+        // iterable, so a sortable nullable set is built in an immediately
+        // invoked closure that returns null for a null input and a sorted list
+        // otherwise (the local promotes after the null check); a non-sortable
+        // element keeps the List arm's unsorted, null-safe chain.
+        if (comparator == null) {
+          return '$value$bang.map((element) => $encoded).toList()';
+        }
+        final sortCall = comparator.isEmpty ? '.sort()' : '.sort($comparator)';
+        return '(() { final _src = $mapped; '
+            'if (_src == null) return null; '
+            'final _l = List<Object?>.of(_src, growable: false); _l$sortCall; '
+            'return _l; })()';
+      }
+      // Non-nullable: the boundary codec's pattern — a non-growable
+      // `List<Object?>` sorted in place. Parenthesized so the cascade binds
+      // to the list, not to a nullable wrapper.
+      final wire = 'List<Object?>.of($mapped, growable: false)';
+      return comparator == null
+          ? wire
+          : comparator.isEmpty
+          ? '($wire..sort())'
+          : '($wire..sort($comparator))';
     }
     if (args != null && bare.startsWith('Map<') && args.length == 2) {
       final key = _encodeKey(args[0], 'key', enumTypes);
@@ -115,14 +148,51 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     return value;
   }
 
+  /// The sort comparator for a `Set` encode, mirroring the boundary codec's
+  /// `_setSortComparator` (encode.dart:261): enums and the orderable
+  /// primitives default-sort, `bool` needs an explicit comparator (it is not
+  /// `Comparable`), and a nested node / type parameter / nullable element keeps
+  /// insertion order.
+  String? _setSortComparator(String element, Set<String> enumTypes) {
+    // A nullable element is never sorted (parity with the boundary codec,
+    // #1024): sorting it would throw on the null and the wire order would not
+    // be canonical anyway, so it keeps insertion order.
+    if (element.endsWith('?')) return null;
+    final bare = element;
+    if (enumTypes.contains(bare)) return '';
+    if (bare == 'bool') {
+      return '(a, b) => (a == true ? 1 : 0) - (b == true ? 1 : 0)';
+    }
+    return const {
+          'String',
+          'int',
+          'double',
+          'num',
+          'DateTime',
+          'Duration',
+        }.contains(bare)
+        ? ''
+        : null;
+  }
+
   /// The decode expression for one field's wire value.
   ///
   /// Every arm answers a `PatchValue<T>?`: `PatchValue.set(<decoded>)` on a
   /// clean read, `null` when the read recorded a violation.
+  ///
+  /// [mode]/[maxDepth]/[depth] are the generated SOURCE TOKENS for the
+  /// recursion policy the `fromWire` carries (issue #384 / #1451 item 4) —
+  /// they are interpolated into the emitted expression, not Dart values.
+  /// [unknownEnumValue] is this field's `@ZorphyField(unknownEnumValue: …)`
+  /// fallback expression, threaded to every enum element of this field.
   String _wireDecodeExpression(
     NameTypeClassComment field,
     String value, {
     required String nome,
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
   }) {
     final declared = _concreteType(field.type);
     // Strip only the OUTER nullable suffix: `List<int?>` / `Map<String, int?>`
@@ -151,10 +221,45 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     // (whole value) or a bare step list (delta). Both shapes decode through
     // the same codecs the standalone deltas use (#1001).
     if (_carriesListDelta(field)) {
-      return _listDeltaDecode(field, value, path, declared, enumTypes);
+      return _listDeltaDecode(
+        field,
+        value,
+        path,
+        declared,
+        enumTypes,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+        unknownEnumValue: unknownEnumValue,
+      );
     }
     if (_carriesMapDelta(field)) {
-      return _mapDeltaDecode(field, value, path, declared, enumTypes);
+      return _mapDeltaDecode(
+        field,
+        value,
+        path,
+        declared,
+        enumTypes,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+        unknownEnumValue: unknownEnumValue,
+      );
+    }
+    if (_carriesSetDelta(field)) {
+      // A set field: a bare array is a whole-set replacement, the wrapped
+      // `{'ops': [...]}` map an element-level SetPatchDelta (#1462).
+      return _setDeltaDecode(
+        field,
+        value,
+        path,
+        declared,
+        enumTypes,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+        unknownEnumValue: unknownEnumValue,
+      );
     }
     final read = _readValue(
       bare,
@@ -163,6 +268,10 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
       enumTypes,
       wireTypes: field.wireElementTypes,
       wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: depth,
+      unknownEnumValue: unknownEnumValue,
     );
     // A local is what promotes: `switch` over a nullable result does not
     // narrow the binder itself, and `PatchValue.set` needs the non-null value.
@@ -187,6 +296,24 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
   }
 }
 
+/// The `unknownEnumValue` fallback matching [enumType]'s COMPLETE resolved
+/// enum identity, or `null` when the fallback names a different enum (or no
+/// enum at all). An `unknownValue:` argument must be assignable to `E?`, so a
+/// prefixed `p.E.unknown` matches only `p.E` — never a local `E` — and a
+/// field-level fallback (`ValueEnum.unknown`) is only forwarded to readers of
+/// its own enum, never to a `Map<KeyEnum, ValueEnum>` key reader of another
+/// enum type.
+String? _enumFallbackFor(String? unknownEnumValue, String enumType) {
+  if (unknownEnumValue == null) return null;
+  final memberDot = unknownEnumValue.lastIndexOf('.');
+  if (memberDot <= 0) return null;
+  final qualifier = unknownEnumValue.substring(0, memberDot).trim();
+  final bareEnum = enumType.endsWith('?')
+      ? enumType.substring(0, enumType.length - 1).trim()
+      : enumType.trim();
+  return qualifier == bareEnum ? unknownEnumValue : null;
+}
+
 extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
   String _readValue(
     String type,
@@ -195,15 +322,26 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
     Set<String> enumTypes, {
     required Set<String> wireTypes,
     Map<String, String> wireCodecs = const {},
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
   }) {
     if (type.endsWith('?')) {
       final bare = type.substring(0, type.length - 1).trim();
       return '($value == null ? null : '
-          '${_readValue(bare, value, path, enumTypes, wireTypes: wireTypes, wireCodecs: wireCodecs)})';
+          '${_readValue(bare, value, path, enumTypes, wireTypes: wireTypes, wireCodecs: wireCodecs, mode: mode, maxDepth: maxDepth, depth: depth, unknownEnumValue: unknownEnumValue)})';
     }
     if (enumTypes.contains(type)) {
+      // #1451: honor the field's `@ZorphyField(unknownEnumValue: …)` fallback
+      // and the recursion policy, matching the boundary codec (issue #1275 /
+      // #384). The fallback is only valid for its own enum type, so a
+      // `Map<KeyEnum, ValueEnum>` field's fallback does not reach a key reader.
+      final fallback = _enumFallbackFor(unknownEnumValue, type);
       return 'ZorphyPatchWire.enumByName<$type>('
-          '$type.values, $value, $path, violations)';
+          '$type.values, $value, $path, violations, '
+          '${fallback != null ? 'unknownValue: $fallback, ' : ''}'
+          'mode: $mode)';
     }
     final args = _typeArguments(type);
     if (args != null && type.startsWith('List<') && args.length == 1) {
@@ -214,6 +352,10 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
         enumTypes,
         wireTypes: wireTypes,
         wireCodecs: wireCodecs,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+        unknownEnumValue: unknownEnumValue,
       );
       return 'ZorphyPatchWire.listValue<${args.single}>('
           '$value, $path, violations, '
@@ -227,13 +369,29 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
         enumTypes,
         wireTypes: wireTypes,
         wireCodecs: wireCodecs,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+        unknownEnumValue: unknownEnumValue,
       );
-      return 'ZorphyPatchWire.listValue<${args.single}>('
+      // #1451: assemble with `ZorphyPatchWire.setValue` so a STRICT-mode
+      // duplicate is a named `duplicateElement` violation instead of the
+      // silent cardinality loss a bare `toSet()` causes (issue #1024 parity);
+      // tolerant mode dedups. The element decode threads the policy + depth.
+      return 'ZorphyPatchWire.setValue<${args.single}>('
           '$value, $path, violations, '
-          '(element, elementPath, violations) => $element)?.toSet()';
+          'strict: $mode == ZorphyWireMode.strict, '
+          'decodeElement: (element, elementPath, violations) => $element)';
     }
     if (args != null && type.startsWith('Map<') && args.length == 2) {
-      final key = _readKeyValue(args[0], 'key', 'keyPath', enumTypes);
+      final key = _readKeyValue(
+        args[0],
+        'key',
+        'keyPath',
+        enumTypes,
+        mode: mode,
+        unknownEnumValue: unknownEnumValue,
+      );
       final entry = _readValue(
         args[1],
         'entry',
@@ -241,6 +399,10 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
         enumTypes,
         wireTypes: wireTypes,
         wireCodecs: wireCodecs,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+        unknownEnumValue: unknownEnumValue,
       );
       return 'ZorphyPatchWire.mapValue<${args[0]}, ${args[1]}>('
           '$value, $path, violations, '
@@ -248,12 +410,15 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
           'decodeValue: (entry, entryPath, violations) => $entry)';
     }
     // A nested Zorphy node decodes through ITS OWN boundary codec, exactly
-    // like the entity decoder: the wire carries a map, never a live instance,
-    // so `as<T>` would always be a violation (zorphy#1035). A wire type
-    // outside the hierarchy declares the same contract (static `fromWire`
-    // returning a `ZorphyBoundaryResult`, instance `toWire`), so it routes
-    // identically (zorphy#1182). The nested decode's violations are re-pathed
-    // under this field's pointer.
+    // like the entity decoder: the wire carries a map, never a live
+    // instance, so `as<T>` would always be a violation (zorphy#1035). A wire
+    // type outside the hierarchy declares the same contract (static
+    // `fromWire` returning a `ZorphyBoundaryResult`, instance `toWire`), so it
+    // routes identically (zorphy#1182). The nested decode's violations are
+    // re-pathed under this field's pointer, and the recursion policy
+    // (mode/maxDepth/depth) is forwarded so a nested patch honors the same
+    // bound (#1451 item 4 / #384). The field's unknownEnumValue does NOT
+    // cross into a nested node (its own fields carry their own fallback).
     if (nodeTypes.contains(type) || wireTypes.contains(type)) {
       // A field type that delegates its wire contract to a directly
       // implemented interface decodes through THAT codec and casts back to
@@ -263,7 +428,7 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
           'final map = ZorphyPatchWire.asObject($value, $path, violations); '
           'return map == null '
           '? null '
-          ': ${codec ?? type}.fromWire(map).fold<$type?>('
+          ': ${codec ?? type}.fromWire(map, mode: $mode, maxDepth: $maxDepth, depth: ($depth) + 1).fold<$type?>('
           // The interface's `fromWire` is only declared to return the
           // interface, so the cast back to the field type is tolerant: a
           // rogue implementor becomes a violation, never a `TypeError`.

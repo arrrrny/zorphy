@@ -55,9 +55,9 @@ void main() {
       );
     });
 
-    test('rejects definitions with too many parts', () {
+    test('rejects an unknown extra meta token', () {
       expect(
-        () => FieldDefinition.parse('a:String:json=x:extra'),
+        () => FieldDefinition.parse('a:String:json=x;extra'),
         throwsArgumentError,
       );
     });

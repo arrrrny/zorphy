@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
-import '../../utils/naming_utils.dart';
+import '../../json_to_entity/from_json_pipeline.dart';
 import '../entity_creator.dart';
 import '../models/entity_config.dart';
 import '../utils/field_parser.dart';

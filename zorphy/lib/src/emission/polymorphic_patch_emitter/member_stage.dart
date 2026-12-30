@@ -52,8 +52,30 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
     return args != null && args.length == 2;
   }
 
+  /// Whether [field] is a non-nullable `Set<E>` (#1462): a set field that diffs
+  /// element-level through [SetPatchDelta], mirroring the keyed-list and map
+  /// cases. A nullable set keeps whole-value replacement (a delta applied to a
+  /// null target would throw), matching `_carriesListDelta`.
+  bool _carriesSetDelta(NameTypeClassComment field) {
+    final type = _concreteType(field.type).trim();
+    if (type.endsWith('?') || !type.startsWith('Set<')) return false;
+    final args = _typeArguments(type);
+    return args != null && args.length == 1 && !args.single.endsWith('?');
+  }
+
   bool _carriesDelta(NameTypeClassComment field) =>
-      _carriesListDelta(field) || _carriesMapDelta(field);
+      _carriesListDelta(field) ||
+      _carriesMapDelta(field) ||
+      _carriesSetDelta(field);
+
+  /// The non-nullable element type of a non-nullable `Set<E>`, or `null`.
+  String? _setElementType(String type) {
+    final trimmed = type.trim();
+    if (trimmed.endsWith('?') || !trimmed.startsWith('Set<')) return null;
+    final args = _typeArguments(trimmed);
+    if (args == null || args.length != 1) return null;
+    return args.single.endsWith('?') ? null : args.single;
+  }
 
   /// The non-nullable element type of a non-nullable `List<E>`, or `null`.
   String? _listElementType(String type) {
@@ -85,6 +107,10 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
       value =
           'PatchValue<$type>.delta('
           'MapPatchDelta.diff(previous.$member, next.$member))';
+    } else if (_carriesSetDelta(field)) {
+      value =
+          'PatchValue<$type>.delta('
+          'SetPatchDelta.diff(previous.$member, next.$member))';
     } else {
       value = 'PatchValue<$type>.set(next.$member)';
     }
@@ -207,6 +233,22 @@ extension _PolymorphicPatchMemberStage on PolymorphicPatchEmitter {
           'key: (key) => $encodedKey, '
           'value: (value) => $encodedValue)'
           '.toWireSteps();';
+    }
+    if (_carriesSetDelta(field)) {
+      final element = _setElementType(_concreteType(field.type))!;
+      final encoded = _encodeValue(
+        element,
+        'element',
+        field.enumElementTypes,
+        wireTypes: field.wireElementTypes,
+      );
+      // The delta wire form is the wrapped `{'ops': [...]}` object (not a bare
+      // array), so it stays distinct from a whole-set replacement, which is an
+      // array on the wire — the shape contract ZorphyPatchWire.setDelta reads.
+      return '$set '
+          'if (this.$name.isDelta) wire[$literal] = '
+          '(this.$name.deltaOrNull! as SetPatchDelta<$element>)'
+          '.mapElements((element) => $encoded).toWire();';
     }
     return set;
   }

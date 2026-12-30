@@ -78,8 +78,15 @@ const int mutationBacklogBudget = 0;
 /// `exchangeable_detector_internal.dart`, `mapping_internal.dart`) — added to
 /// the manifests by the repair (measured 2026-12-29: 248 scoped, 124 graded,
 /// 124 pending; the merged tree before these 11 was 237 scoped and 113
-/// pending). The ratchet lowers it again once they are swept.
-const int mutationUngradedBudget = 124;
+/// pending). The 124 -> 126 rise is the same base-green repair's next pass:
+/// two more `#1457` sources merged through `#1492` without manifest rows
+/// (`zorphy/lib/src/json_to_entity/engine.dart`,
+/// `zorphy/lib/src/json_to_entity/from_json_pipeline.dart`) and one new part
+/// the repair split out of `entity_config.dart`
+/// (`zorphy/lib/src/cli/models/entity_config/field_definition.dart`) — 250
+/// scoped, 124 graded, 126 pending. The ratchet lowers it again once they are
+/// swept.
+const int mutationUngradedBudget = 126;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

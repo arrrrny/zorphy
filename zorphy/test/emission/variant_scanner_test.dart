@@ -92,7 +92,9 @@ abstract class $U {
 class $V implements $U {
   final List<int> data;
   final Map<String, int> m;
-  final (int, int) n;
+  // The factory still passes a Record expression `(1, 2)`; the field type is
+  // Object? because the boundary codec refuses Record-typed fields (#1440).
+  final Object? n;
   final String s;
   const $V({required this.data, required this.m, required this.n, required this.s});
 }
@@ -342,7 +344,9 @@ abstract class $U {
 @ZorphyValue()
 class $V implements $U {
   final List<int> list;
-  final (int, int) pair;
+  // Record expression `(3, 4)` below; Object? field so #1440's codec guard
+  // does not reject the fixture.
+  final Object? pair;
   final Map<String, int> map;
   final int tail;
   const $V({

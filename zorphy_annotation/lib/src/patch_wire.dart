@@ -244,8 +244,10 @@ abstract final class ZorphyPatchWire {
   /// Escapes [key] as one RFC 6901 JSON Pointer token.
   ///
   /// Without this, a map key `a/b` appended to `/scores` reads as two segments
-  /// and a key `~1` collides with `a/b` (#215).
-  static String pointerToken(Object? key) => _pointerToken(key);
+  /// and a key `~1` collides with `a/b` (#215). The implementation is the
+  /// canonical [zorphyPointerToken] in `patch.dart`; the private copies this
+  /// used to carry in `wire_member.dart` are gone (#1462).
+  static String pointerToken(Object? key) => zorphyPointerToken(key);
 
   /// Declares that [key] must be present in [map], reporting a violation at
   /// `<path>/<key>` when it is absent.
@@ -358,6 +360,44 @@ abstract final class ZorphyPatchWire {
     decodeValue: decodeValue,
   );
 
+  /// A `Set` field's wire value (a JSON array) decoded into a [Set], with
+  /// strict-mode duplicate detection (#1451 / issue #1024 parity): in strict
+  /// mode a repeated element is a named `duplicateElement` violation and the
+  /// read fails, instead of the silent cardinality loss a bare `toSet()`
+  /// causes; tolerant mode dedups.
+  static Set<E>? setValue<E>(
+    Object? raw,
+    String path,
+    List<FieldViolation> violations, {
+    required bool strict,
+    required E? Function(
+      Object? value,
+      String path,
+      List<FieldViolation> violations,
+    )
+    decodeElement,
+  }) {
+    final list = _listValue<E>(raw, path, violations, decodeElement);
+    if (list == null) return null;
+    if (strict) {
+      final seen = <E>{};
+      for (var i = 0; i < list.length; i++) {
+        if (!seen.add(list[i])) {
+          violations.add(
+            FieldViolation(
+              path: '$path/$i',
+              expected: 'unique Set element (strict mode)',
+              actual: _describe(list[i]),
+              code: 'duplicateElement',
+            ),
+          );
+          return null;
+        }
+      }
+    }
+    return list.toSet();
+  }
+
   /// The delta [raw] carries for a map field, or `null` when it could not be
   /// decoded in full.
   ///
@@ -407,6 +447,27 @@ abstract final class ZorphyPatchWire {
     String path,
     List<FieldViolation> violations,
   ) => _stringKey(value, path, violations);
+
+  /// The delta [raw] carries for a set field, or `null` when it could not be
+  /// decoded in full.
+  ///
+  /// A bare JSON array is a whole-value replacement (one [SetReplaceAll]); the
+  /// wrapped `{'ops': [...]}` envelope that [SetPatchDelta.toWire] emits is the
+  /// element-level delta. Because a set replacement is always an array and a
+  /// delta always an object, the two shapes are unambiguous — unlike a map
+  /// replacement, which is also an object and needs the `ops` key to tell them
+  /// apart (#215). All-or-nothing, like [listDelta]/[mapDelta]: a single bad
+  /// step nullifies the whole read instead of shipping a silently short set.
+  ///
+  /// [decodeElement] decodes one element of the set's [E]; the emitted call
+  /// site knows that type statically, and the delta's ops must carry it.
+  static SetPatchDelta<E>? setDelta<E>(
+    Object? raw,
+    String path,
+    List<FieldViolation> violations,
+    E? Function(Object? value, String path, List<FieldViolation> violations)
+    decodeElement,
+  ) => _setDelta<E>(raw, path, violations, decodeElement);
 }
 
 /// The unambiguous spelling of an explicit field set on the wire.

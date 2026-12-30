@@ -91,7 +91,7 @@ final class MapPatchDelta<K, V> implements ZorphyPatch<Map<K, V>> {
         case MapReplaceAll<K, V>():
           return const <String>{''};
         case MapPut<K, V>(:final key) || MapRemove<K, V>(:final key):
-          paths.add('/${_pointerToken(key)}');
+          paths.add('/${zorphyPointerToken(key)}');
       }
     }
     return paths;
@@ -191,15 +191,16 @@ final class MapPatchDelta<K, V> implements ZorphyPatch<Map<K, V>> {
 /// so `/offers/offer-42` survives a preceding removal that would shift position
 /// 42 (#846).
 String _elementPointer(int index, Object? key) =>
-    key == null ? '/$index' : '/${_pointerToken(key)}';
+    key == null ? '/$index' : '/${zorphyPointerToken(key)}';
 
 /// Escapes [key] as one RFC 6901 JSON Pointer token: `~` becomes `~0`, then
 /// `/` becomes `~1`.
 ///
 /// Without it the map key `a/b` renders `/a/b`, which [_conflictPath] reads as
 /// an edit beneath `/a`, and the distinct keys `a/b` and `a~1b` collapse onto
-/// the same pointer. `patch_wire.dart` centralizes the same transform in
-/// `ZorphyPatchWire.pointerToken`, but the dependency runs the other way, so
-/// the two-line escape is restated here (#846).
-String _pointerToken(Object? key) =>
-    key.toString().replaceAll('~', '~0').replaceAll('/', '~1');
+/// the same pointer. The transform is centralized once in [zorphyPointerToken]
+/// (in the enclosing `patch.dart` library); this file is the lower library that
+/// runs through it — the dependency to `patch_wire.dart` runs the other way,
+/// which is why the canonical lives in `patch.dart` and not there (#846, #1462).
+/// The two-line escape is no longer restated: both callers go through
+/// [zorphyPointerToken].

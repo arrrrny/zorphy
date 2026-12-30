@@ -18,6 +18,7 @@
 # records evidence, not ambition.
 zorphy/lib/builder.dart
 zorphy/lib/json_to_entity.dart
+zorphy/lib/src/analysis/cross_entity_import_detector.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
 zorphy/lib/src/canonical_json.dart
@@ -99,6 +100,7 @@ zorphy/lib/src/shared_part_builder.dart
 zorphy/lib/src/shared_part_builder/builder_core.dart
 zorphy/lib/src/shared_part_builder/contract_visibility.dart
 zorphy/lib/src/utils/naming_utils.dart
+zorphy/lib/src/utils/string_utils.dart
 zorphy/lib/src/version.dart
 zorphy/lib/validator.dart
 zorphy/lib/zorphy.dart
@@ -116,14 +118,19 @@ zorphy_annotation/lib/src/patch_wire/op_decode.dart
 zorphy_annotation/lib/src/patch_wire/patch_decode.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/patch_wire/wire_value.dart
+zorphy_annotation/lib/src/query/compare.dart
 zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/filter.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
 zorphy_annotation/lib/src/query/sort.dart
+zorphy_annotation/lib/src/set_patch_delta.dart
+zorphy_annotation/lib/src/set_patch_op.dart
 zorphy_annotation/lib/src/wire_codec_table.dart
 zorphy_annotation/lib/src/zorphy_entity_descriptor.dart
 zorphy_annotation/lib/src/zorphy_field.dart
 zorphy_annotation/lib/src/zorphy_intent_descriptor.dart
+zorphy_annotation/lib/src/zorphy_predicates_combinators.dart
+zorphy_annotation/lib/src/zorphy_predicates_operators.dart
 zorphy_annotation/lib/src/zorphy_query_predicates.dart
 zorphy_annotation/lib/src/zorphy_wire_mode.dart
 zorphy_annotation/lib/zorphy.dart
@@ -136,7 +143,3 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
-zorphy/lib/src/utils/string_utils.dart
-zorphy_annotation/lib/src/zorphy_predicates_operators.dart
-zorphy_annotation/lib/src/zorphy_predicates_combinators.dart
-zorphy_annotation/lib/src/query/compare.dart

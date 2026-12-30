@@ -91,5 +91,48 @@ void main() {
         isTrue,
       );
     });
+
+    test('a non-String key decodes through mapKey, not the value reader', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('byInt', 'Map<int, String>')],
+      );
+      expect(
+        has(src, 'ZorphyPatchWire.mapKey<int>(key, keyPath, violations)'),
+        isTrue,
+      );
+      expect(has(src, 'ZorphyPatchWire.as<int>(key'), isFalse);
+    });
+
+    test('an enum key threads mode and only its own fallback', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [
+          NameTypeClassComment(
+            'statuses',
+            'Map<Status, Tier>',
+            '',
+            enumElementTypes: {'Status', 'Tier'},
+            unknownEnumValue: 'Tier.unknown',
+          ),
+        ],
+      );
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.enumByName<Status>(Status.values, key, keyPath, '
+          'violations, mode: mode)',
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          'ZorphyPatchWire.enumByName<Tier>(Tier.values, entry, entryPath, '
+          'violations, unknownValue: Tier.unknown, mode: mode)',
+        ),
+        isTrue,
+      );
+    });
   });
 }
