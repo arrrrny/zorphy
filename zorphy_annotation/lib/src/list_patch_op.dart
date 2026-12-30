@@ -6,7 +6,7 @@ part of 'patch.dart';
 ///
 /// Collections are deep-hashed so the op hash matches the deep `==` (#1563).
 /// Scalars are passed through unchanged: [Object.hash] re-hashes every `int`
-/// argument, so feeding it `ZorroCollections.hash(value)` — which equals
+/// argument, so feeding it `ZorphyCollections.hash(value)` — which equals
 /// `value.hashCode` for a scalar — would double-hash and move the scalar hash
 /// off the established `Object.hash(index, key, value)` composition.
 Object? _hashableElement(Object? value) =>

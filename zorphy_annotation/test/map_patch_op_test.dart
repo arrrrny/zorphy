@@ -29,6 +29,28 @@ void main() {
       expect(a.hashCode, b.hashCode);
     });
 
+    // Review round (PR #1617): a carried cyclic value whose path-sensitive
+    // deep hash differs from its depth-shifted twin must not compare equal —
+    // `==` and `hashCode` stay consistent on the op that carries it.
+    test('cyclic value: a depth-shifted twin stays unequal', () {
+      final cycle = <Object?>[];
+      cycle.add(cycle);
+      cycle.add(0);
+      final copy = List<Object?>.of(cycle);
+      final a = MapPut<String, List<Object?>>('k', cycle);
+      final b = MapPut<String, List<Object?>>('k', copy);
+      expect(a.hashCode, isNot(b.hashCode));
+      expect(a == b, isFalse); // was: true with differing hashCode
+      expect(b == a, isFalse);
+      // An isomorphic cycle with the same shape still compares equal.
+      final twin = <Object?>[];
+      twin.add(twin);
+      twin.add(0);
+      final c = MapPut<String, List<Object?>>('k', twin);
+      expect(a == c, isTrue);
+      expect(a.hashCode, c.hashCode);
+    });
+
     test('negative control: deeply unequal values or keys are not equal', () {
       expect(
         MapPut<String, List<int>>('k', <int>[1]) ==

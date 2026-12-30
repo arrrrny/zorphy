@@ -112,6 +112,36 @@ void main() {
       expect(a.hashCode, b.hashCode);
     });
 
+    // Review round (PR #1617): a carried cyclic value whose path-sensitive
+    // deep hash differs from its depth-shifted twin must not compare equal —
+    // `==` and `hashCode` stay consistent on the ops that carry it.
+    test('cyclic value: a depth-shifted twin stays unequal', () {
+      final cycle = <Object?>[];
+      cycle.add(cycle);
+      cycle.add(0);
+      final copy = List<Object?>.of(cycle);
+      final addA = SetAdd<List<Object?>>(cycle);
+      final addB = SetAdd<List<Object?>>(copy);
+      expect(addA.hashCode, isNot(addB.hashCode));
+      expect(addA == addB, isFalse); // was: true with differing hashCode
+      expect(addB == addA, isFalse);
+      final removeA = SetRemove<List<Object?>>(cycle);
+      final removeB = SetRemove<List<Object?>>(copy);
+      expect(removeA.hashCode, isNot(removeB.hashCode));
+      expect(removeA == removeB, isFalse); // was: true with differing hashCode
+      expect(removeB == removeA, isFalse);
+      // An isomorphic cycle with the same shape still compares equal.
+      final twin = <Object?>[];
+      twin.add(twin);
+      twin.add(0);
+      final addC = SetAdd<List<Object?>>(twin);
+      expect(addA == addC, isTrue);
+      expect(addA.hashCode, addC.hashCode);
+      final removeC = SetRemove<List<Object?>>(twin);
+      expect(removeA == removeC, isTrue);
+      expect(removeA.hashCode, removeC.hashCode);
+    });
+
     test('negative control: deeply unequal values are not equal', () {
       expect(
         SetAdd<List<int>>(<int>[1]) == SetAdd<List<int>>(<int>[2]),

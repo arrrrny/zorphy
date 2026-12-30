@@ -105,6 +105,52 @@ void main() {
         expect(a.hashCode, b.hashCode);
       });
 
+      // Review round (PR #1617): a carried cyclic value whose path-sensitive
+      // deep hash differs from its depth-shifted twin must not compare equal —
+      // `==` and `hashCode` stay consistent on the ops that carry it.
+      test('cyclic element: a depth-shifted twin stays unequal', () {
+        final cycle = <Object?>[];
+        cycle.add(cycle);
+        cycle.add(0);
+        final copy = List<Object?>.of(cycle);
+        final a = ListAppend<List<Object?>>(cycle);
+        final b = ListAppend<List<Object?>>(copy);
+        expect(a.hashCode, isNot(b.hashCode));
+        expect(a == b, isFalse); // was: true with differing hashCode
+        expect(b == a, isFalse);
+        // An isomorphic cycle with the same shape still compares equal.
+        final twin = <Object?>[];
+        twin.add(twin);
+        twin.add(0);
+        final c = ListAppend<List<Object?>>(twin);
+        expect(a == c, isTrue);
+        expect(a.hashCode, c.hashCode);
+      });
+
+      test('ListUpdateAt: cyclic element stays hash-consistent', () {
+        final cycle = <Object?>[];
+        cycle.add(cycle);
+        cycle.add(0);
+        final copy = List<Object?>.of(cycle);
+        final a = ListUpdateAt<List<Object?>>(0, cycle);
+        final b = ListUpdateAt<List<Object?>>(0, copy);
+        expect(a.hashCode, isNot(b.hashCode));
+        expect(a == b, isFalse); // was: true with differing hashCode
+        expect(b == a, isFalse);
+      });
+
+      test('ListUpsert: cyclic value stays hash-consistent', () {
+        final cycle = <Object?>[];
+        cycle.add(cycle);
+        cycle.add(0);
+        final copy = List<Object?>.of(cycle);
+        final a = ListUpsert<List<Object?>>(0, cycle);
+        final b = ListUpsert<List<Object?>>(0, copy);
+        expect(a.hashCode, isNot(b.hashCode));
+        expect(a == b, isFalse); // was: true with differing hashCode
+        expect(b == a, isFalse);
+      });
+
       test('negative control: deeply unequal elements are not equal', () {
         expect(
           ListAppend<List<int>>(<int>[1]) == ListAppend<List<int>>(<int>[2]),
