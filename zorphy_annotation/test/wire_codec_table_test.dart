@@ -26,6 +26,14 @@ final class _Dog {
   int get hashCode => age.hashCode;
 }
 
+/// A throwable whose own [toString] throws: the diagnostic renderer must
+/// contain that failure instead of letting it escape the catch (PR #1639
+/// review finding on `zorphy_annotation/lib/src/wire_codec_table.dart`).
+final class _ThrowingToString {
+  @override
+  String toString() => throw StateError('toString boom');
+}
+
 ZorphyWireCodecEntry<Object?> _catEntry() => ZorphyWireCodecEntry<Object?>(
   typeName: 'cat',
   matches: (value) => value is _Cat,
@@ -367,6 +375,47 @@ void main() {
         const <String, Object?>{},
       ) as BoundaryErr<Object?>;
       expect(rejected.violations.single.actual, 'rejected');
+    });
+
+    test('a throwable whose toString() throws is contained: BoundaryErr with the fallback, never a throw (AC1 hardening)', () {
+      final table = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => throw _ThrowingToString(),
+        ),
+      ]);
+      // Never throws out of decodeWireResult: the diagnostic render failure
+      // is contained and the bounded fallback is reported. The literal pins
+      // the fallback (mutation scope: the fallback string is a changed
+      // literal that must be test-killed, AGENTS.md rule 4.4).
+      final result = table.decodeWireResult('boom', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      expect(
+        (result as BoundaryErr<Object?>).violations.single.actual,
+        'decoder threw',
+      );
+    });
+
+    test('a throwable whose toString() throws is contained on the decodeResult path too (AC1 hardening)', () {
+      final table = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => null,
+          decodeResult: (wire, {ZorphyWireMode? mode, int? maxDepth}) {
+            throw _ThrowingToString();
+          },
+        ),
+      ]);
+      final result = table.decodeWireResult('boom', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      expect(
+        (result as BoundaryErr<Object?>).violations.single.actual,
+        'decoder threw',
+      );
     });
   });
 }

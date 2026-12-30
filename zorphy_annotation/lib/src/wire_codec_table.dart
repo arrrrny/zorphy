@@ -259,10 +259,19 @@ final class ZorphyWireCodecTable<Base> {
 /// the constant `'decoder threw'`, hiding why a decode failed — including an
 /// [Error] such as a [TypeError] from a malformed wire — so the failure was
 /// silent (#1572). The table stays total and fail-closed (it never throws);
-/// every captured failure is now actionable.
+/// every captured failure is now actionable, and a failure whose own rendering
+/// throws (e.g. a broken `toString`) still returns the bounded fallback rather
+/// than escaping the catch (PR #1639 review hardening).
 String _decoderDiagnostic(Object e) {
-  final text = '${e.runtimeType}: $e';
-  return text.length > 200 ? '${text.substring(0, 200)}…' : text;
+  final text = () {
+    try {
+      final t = '${e.runtimeType}: $e';
+      return t.length > 200 ? '${t.substring(0, 200)}…' : t;
+    } on Object {
+      return 'decoder threw';
+    }
+  }();
+  return text;
 }
 
 /// Builds the name→entry map, refusing a duplicate
