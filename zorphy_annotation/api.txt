@@ -379,7 +379,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     descending (getter: bool)
     field (getter: Field<TEntity, Object?>)
     compare (method: int Function(TEntity, TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   UseResult (class extends Object):
     new (const constructor: UseResult Function([String = '']))
     unless (const constructor: UseResult Function({required String? parameterDefined, String reason = ''}))

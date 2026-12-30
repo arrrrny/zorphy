@@ -150,11 +150,11 @@ String? wireNameFor(String baseKey, String dartName) =>
 /// Infers the entity schema for [json] (a JSON object) named [name]. Throws
 /// [NonObjectJsonException] when the root is not an object.
 JsonEntitySchema parseJsonSchema(
-  dynamic json,
+  Object? json,
   String name, {
   bool prefixNested = true,
 }) {
-  if (json is! Map<String, dynamic>) {
+  if (json is! Map<String, Object?>) {
     throw NonObjectJsonException(
       'Expected a JSON object at the top level, '
       'got ${json == null ? 'null' : json.runtimeType}',
@@ -164,7 +164,7 @@ JsonEntitySchema parseJsonSchema(
 }
 
 JsonEntitySchema _parseObject(
-  Map<String, dynamic> json,
+  Map<String, Object?> json,
   String name,
   bool prefixNested,
   String? parentPrefix,
@@ -186,7 +186,7 @@ JsonEntitySchema _parseObject(
     final value = entry.value;
     final isNullable = nullableMarker || value == null;
 
-    if (value is Map<String, dynamic>) {
+    if (value is Map<String, Object?>) {
       final child = _parseObject(
         value,
         NamingUtils.toPascalCase(baseKey),
@@ -204,10 +204,10 @@ JsonEntitySchema _parseObject(
       nested.add(child);
     } else if (value is List &&
         value.isNotEmpty &&
-        value.first is Map<String, dynamic>) {
+        value.first is Map<String, Object?>) {
       // A list of objects is a list of the singularized nested entity.
       final child = _parseObject(
-        value.first as Map<String, dynamic>,
+        value.first as Map<String, Object?>,
         NamingUtils.toPascalCase(NamingUtils.singularize(baseKey)),
         prefixNested,
         prefixNested ? fullName : null,
@@ -236,7 +236,7 @@ JsonEntitySchema _parseObject(
   return JsonEntitySchema(fullName, fields, nested);
 }
 
-String _inferPrimitiveType(dynamic value) {
+String _inferPrimitiveType(Object? value) {
   if (value == null) return 'Object';
   if (value is String) {
     // The ISO-8601 gate runs before DateTime.tryParse.
