@@ -307,4 +307,30 @@ void main() {
       expect(code, isNot(contains('entity.shape!.copyWith')));
     });
   });
+
+  group('descriptor field name survives a hide-Field barrel (#1667)', () {
+    test('emits ZorphyDescriptorField, never the bare hidden Field', () {
+      final code = _render(
+        _node(
+          r'$Product',
+          fields: [_fld('id', 'String'), _fld('name', 'String')],
+        ),
+      );
+      // The owning library may import only `package:zuraffa_core/zuraffa_core.dart`,
+      // whose barrel re-exports zorphy_annotation with `hide Field` (issue
+      // #2618, avoiding a code_builder.Field collision). A generated part is
+      // directive-free, so it can only name symbols its owner imports — and
+      // `Field` is not among them, which is the issue #1667 compile error. The
+      // emitter must therefore emit the transparent alias instead: the same
+      // type, but a name the `hide` does not touch.
+      expect(code, contains('ZorphyDescriptorField<'));
+      // After removing the qualified names, any remaining bare `Field<` /
+      // `Field(` is the hidden legacy name the emitter must not spell.
+      final stripped = code
+          .replaceAll('ZorphyDescriptorField', '')
+          .replaceAll('ZorphyField', '');
+      expect(stripped, isNot(contains('Field<')));
+      expect(stripped, isNot(contains('Field(')));
+    });
+  });
 }
