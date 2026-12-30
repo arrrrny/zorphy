@@ -9,9 +9,13 @@
   (lib/zorphy.dart, lib/zorphy_annotation.dart — re-export only) are excluded
   by design: mutating them grades the re-export, not behavior.
 
-  Run from the zorphy_annotation package directory (working-directory="."):
-
-    dart run zuraffa_mutation_test -f all -o <out-dir> mutation-scope.xml
+  This manifest is consumed through the zorphy root manifest
+  (zorphy/mutation-scope.xml), which carries the `zuraffa_mutation_test`
+  dependency and the identical `../zorphy_annotation/` entries; the sweep runs
+  from the `zorphy/` package directory. Standalone per-package use needs the
+  runner dependency added to zorphy_annotation's dev_dependencies first — the
+  runner resolves the manifest and working-directory from `Directory.current`
+  and has no manifest-relative chdir.
 
   The single grading command is the package's own suite (`dart test -j 2`, the
   same rung scripts/mutation_annotation_suite.sh uses from the zorphy manifest,
