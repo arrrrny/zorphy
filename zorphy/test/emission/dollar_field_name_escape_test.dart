@@ -26,6 +26,32 @@ import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 
 import '../support/probe_analysis_options.dart';
 
+/// The zorphy package root, located by upward search rather than a relative
+/// `Directory.current.parent` lookup. Under `dart test`, `Platform.script` is
+/// a compiled kernel dill, not the source file, so the process CWD (the runner
+/// sets it to the package root, and no test mutates it any more) is the
+/// primary seed; the script parent is a fallback for direct `dart run`. Both
+/// walk up to `pubspec.yaml` + `lib/zorphy.dart`.
+Directory _packageRoot() {
+  final seeds = <Directory>[
+    Directory.current,
+    File.fromUri(Platform.script).parent,
+  ];
+  for (final seed in seeds) {
+    var dir = seed;
+    while (true) {
+      if (File('${dir.path}/pubspec.yaml').existsSync() &&
+          File('${dir.path}/lib/zorphy.dart').existsSync()) {
+        return dir;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+  }
+  fail('could not locate the zorphy package root');
+}
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
@@ -67,12 +93,12 @@ void _expectAnalyzes(String out) {
     '  sdk: ">=3.11.0 <4.0.0"\n'
     'dependencies:\n'
     '  zorphy_annotation:\n'
-    '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n'
+    '    path: ${_packageRoot().parent.uri.resolve('zorphy_annotation/').toFilePath()}\n'
     '  zorphy:\n'
-    '    path: ${Directory.current.uri.resolve('').toFilePath()}\n'
+    '    path: ${_packageRoot().uri.resolve('').toFilePath()}\n'
     'dependency_overrides:\n'
     '  zorphy_annotation:\n'
-    '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
+    '    path: ${_packageRoot().parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
   );
   writeProbeAnalysisOptions(fixture.path);
   Directory('${fixture.path}/lib').createSync();
