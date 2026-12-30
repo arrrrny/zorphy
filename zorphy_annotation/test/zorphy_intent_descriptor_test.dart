@@ -127,10 +127,16 @@ void main() {
     expect(const ZorphyIntent(replaySafe: true).name, isNull);
   });
 
-  test('the intent descriptor satisfies the common wire-descriptor contract', () {
-    const ZorphyWireDescriptor<_FakeIntent> asWire = _FakeDescriptor();
-    final result = asWire.fromWire(const {'kind': 'fake_intent', 'nonce': 'n'});
-    expect(result.isOk, isTrue);
-    expect(result.valueOrNull?.nonce, 'n');
-  });
+  test(
+    'the intent descriptor satisfies the common wire-descriptor contract',
+    () {
+      const ZorphyWireDescriptor<_FakeIntent> asWire = _FakeDescriptor();
+      final result = asWire.fromWire(const {
+        'kind': 'fake_intent',
+        'nonce': 'n',
+      });
+      expect(result.isOk, isTrue);
+      expect(result.valueOrNull?.nonce, 'n');
+    },
+  );
 }

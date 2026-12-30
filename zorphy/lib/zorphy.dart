@@ -17,6 +17,7 @@ export 'package:zorphy_annotation/zorphy_annotation.dart';
 // CLI module - Entity creation utilities
 export 'src/cli/entity_creator.dart';
 export 'src/cli/models/entity_config.dart';
+export 'src/cli/services/import_resolver.dart' show UmbrellaConfig;
 export 'src/utils/naming_utils.dart';
 
 // v2 -> v3 migration codemod (ISSUE-019)

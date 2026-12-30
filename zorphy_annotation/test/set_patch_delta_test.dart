@@ -190,8 +190,8 @@ void main() {
       expect(violations, isEmpty);
       expect(decoded, isNotNull);
       expect(decoded!.ops, hasLength(1));
-      expect(decoded!.ops.single, isA<SetReplaceAll<String>>());
-      expect((decoded!.ops.single as SetReplaceAll<String>).values, <String>{
+      expect(decoded.ops.single, isA<SetReplaceAll<String>>());
+      expect((decoded.ops.single as SetReplaceAll<String>).values, <String>{
         'x',
         'y',
       });

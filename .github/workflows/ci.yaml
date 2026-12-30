@@ -323,7 +323,7 @@ jobs:
         # The archive must live outside the tree being archived: creating it
         # inside "." changes the root dir's metadata mid-walk, and GNU tar
         # then fails with "tar: .: file changed as we read it".
-        run: tar -czf "$RUNNER_TEMP/prepared-workspace.tar.gz" --exclude=.git .
+        run: tar -czf "$RUNNER_TEMP/prepared-workspace.tar.gz" --exclude=.git --exclude=prepared-workspace.tar.gz .
       - name: Upload prepared workspace
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

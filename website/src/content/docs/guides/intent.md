@@ -1,5 +1,5 @@
 ---
-title: @ZorphyIntent
+title: "@ZorphyIntent"
 ---
 
 An `@ZorphyIntent` is a replay-safe command/intent envelope: a sealed class

@@ -153,18 +153,31 @@ void main() {
   });
 
   group('collection decode arms', () {
-    test('a Set decodes through setValue with strict duplicate detection', () {
+    test('a Set decodes through setValue with strict duplicate detection '
+        'and a set-delta map branch (#1462)', () {
       expect(
         has(
           src,
-          "setNamesValue = (() { final setNamesDecoded = "
-          "ZorphyPatchWire.setValue<String>(rawValue, "
+          'setNamesValue = (() { if (rawValue is List) { '
+          'final decoded = ZorphyPatchWire.setValue<String>(rawValue, '
           "'\$prefix/setNames', violations, "
           'strict: mode == ZorphyWireMode.strict, '
           'decodeElement: (element, elementPath, violations) => '
           'ZorphyPatchWire.as<String>(element, elementPath, violations)); '
-          'return setNamesDecoded == null ? null : '
-          'PatchValue<Set<String>>.set(setNamesDecoded); })();',
+          'return decoded == null ? null : '
+          'PatchValue<Set<String>>.set(decoded); } '
+          'if (rawValue is Map) { '
+          'final decoded = ZorphyPatchWire.setDelta<String>(rawValue, '
+          "'\$prefix/setNames', violations, "
+          '(element, elementPath, violations) => '
+          'ZorphyPatchWire.as<String>(element, elementPath, violations)); '
+          'return decoded == null ? null : '
+          'PatchValue<Set<String>>.delta(decoded); } '
+          'violations.add(FieldViolation(path: '
+          "'\$prefix/setNames', "
+          "expected: 'Set<Object?> or a set delta', "
+          'actual: ZorphyPatchWire.describe(rawValue))); '
+          'return null; })()',
         ),
         isTrue,
       );

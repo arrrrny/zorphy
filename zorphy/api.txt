@@ -68,7 +68,7 @@ package:zorphy/zorphy.dart:
     matches (method: bool Function(TEntity))
     toJson (method: Map<String, Object?> Function())
   EntityConfig (class extends Object):
-    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, String? discriminator, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, List<IndexDefinition> indexes = [], List<String>? intentIdentity, String? intentName, bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, String? migrateWireName, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, int? schemaVersion, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition> variants = []}))
+    new (const constructor: EntityConfig Function({ZorphyArchetype? archetype, String? discriminator, bool dryRun = false, List<String> explicitSubtypes = [], String? extendsInterface, List<FieldDefinition> fields = [], bool generateCompareTo = true, bool generateCopyWithFn = false, bool generateFilter = false, bool generateJson = true, bool generateSubtypes = false, List<IndexDefinition> indexes = [], List<String>? intentIdentity, String? intentName, bool isNonSealed = false, bool isSealed = false, ZorphyKind kind = ZorphyKind.entity, String? migrateWireName, required String name, String? outputDir, String? packageName, bool prefixNested = true, String principalKey = 'id', bool? replaySafe, int? schemaVersion, List<String> staticMembers = [], String? subtypeWireValue, String? typeKey, List<String> typeParams = [], List<UnionVariantDefinition> variants = []}))
     archetype (getter: ZorphyArchetype?)
     className (getter: String)
     defaultOutputDir (getter: String)
@@ -102,8 +102,9 @@ package:zorphy/zorphy.dart:
     staticMembers (getter: List<String>)
     subtypeWireValue (getter: String?)
     typeKey (getter: String?)
+    typeParams (getter: List<String>)
     variants (getter: List<UnionVariantDefinition>)
-    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, String? discriminator, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, List<IndexDefinition>? indexes, List<String>? intentIdentity, String? intentName, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? migrateWireName, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, int? schemaVersion, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<UnionVariantDefinition>? variants}))
+    copyWith (method: EntityConfig Function({ZorphyArchetype? archetype, String? discriminator, bool? dryRun, List<String>? explicitSubtypes, String? extendsInterface, List<FieldDefinition>? fields, bool? generateCompareTo, bool? generateCopyWithFn, bool? generateFilter, bool? generateJson, bool? generateSubtypes, List<IndexDefinition>? indexes, List<String>? intentIdentity, String? intentName, bool? isNonSealed, bool? isSealed, ZorphyKind? kind, String? migrateWireName, String? name, String? outputDir, String? packageName, bool? prefixNested, String? principalKey, bool? replaySafe, int? schemaVersion, List<String>? staticMembers, String? subtypeWireValue, String? typeKey, List<String>? typeParams, List<UnionVariantDefinition>? variants}))
   EntityCreator (class extends Object):
     packageRelativeOutputDir (static method: String Function(String?))
     parseSubtypeSpec (static method: ({String name, String? wireValue}) Function(String))
@@ -494,6 +495,49 @@ package:zorphy/zorphy.dart:
     transformUnionRoot (method: Class Function(Class, PluginContext))
   RecordUse (class extends Object):
     new (const constructor: RecordUse Function())
+  SetAdd (class<E> extends SetPatchOp<E>, final):
+    new (const constructor: SetAdd<E> Function(E))
+    hashCode (getter: int)
+    value (getter: E)
+    == (method: bool Function(Object))
+    apply (method: Set<E> Function(Set<E>))
+    toString (method: String Function())
+  SetPatchDelta (class<E> extends Object implements ZorphyPatch<Set<E>>, final):
+    diff (static method: SetPatchDelta<E> Function<E>(Set<E>, Set<E>))
+    new (const constructor: SetPatchDelta<E> Function(List<SetPatchOp<E>>))
+    empty (constructor: SetPatchDelta<E> Function())
+    changedPaths (getter: Set<String>)
+    hashCode (getter: int)
+    isEmpty (getter: bool)
+    isNotEmpty (getter: bool)
+    ops (getter: List<SetPatchOp<E>>)
+    == (method: bool Function(Object))
+    apply (method: Set<E> Function(Set<E>))
+    compose (method: SetPatchDelta<E> Function(SetPatchDelta<E>))
+    invert (method: SetPatchDelta<E> Function(Set<E>))
+    mapElements (method: SetPatchDelta<F> Function<F>(F Function(E)))
+    toString (method: String Function())
+    toWire (method: Map<String, Object?> Function())
+    toWireSteps (method: List<Object?> Function())
+  SetPatchOp (class<E> extends Object, sealed (immediate subtypes: SetAdd, SetRemove, SetReplaceAll)):
+    add (const constructor: SetPatchOp<E> Function(E))
+    remove (const constructor: SetPatchOp<E> Function(E))
+    replaceAll (const constructor: SetPatchOp<E> Function(Set<E>))
+    apply (method: Set<E> Function(Set<E>))
+  SetRemove (class<E> extends SetPatchOp<E>, final):
+    new (const constructor: SetRemove<E> Function(E))
+    hashCode (getter: int)
+    value (getter: E)
+    == (method: bool Function(Object))
+    apply (method: Set<E> Function(Set<E>))
+    toString (method: String Function())
+  SetReplaceAll (class<E> extends SetPatchOp<E>, final):
+    new (const constructor: SetReplaceAll<E> Function(Set<E>))
+    hashCode (getter: int)
+    values (getter: Set<E>)
+    == (method: bool Function(Object))
+    apply (method: Set<E> Function(Set<E>))
+    toString (method: String Function())
   Sort (class<TEntity> extends Object):
     new (const constructor: Sort<TEntity> Function(Field@1<TEntity, Object?>, {bool descending = false}))
     asc (const constructor: Sort<TEntity> Function(Field@1<TEntity, Object?>))
@@ -518,6 +562,13 @@ package:zorphy/zorphy.dart:
     content (getter: String)
     fields (getter: List<FieldDefinition>)
     filePath (getter: String)
+  UmbrellaConfig (class extends Object):
+    zuraffaCore (static const getter: UmbrellaConfig = UmbrellaConfig())
+    new (const constructor: UmbrellaConfig Function({String? barrelUri, String packageName = 'zuraffa_core', Set<String>? types}))
+    barrelUri (getter: String?)
+    effectiveBarrelUri (getter: String)
+    packageName (getter: String)
+    types (getter: Set<String>?)
   UnionVariantDefinition (class extends Object):
     new (const constructor: UnionVariantDefinition Function({List<FieldDefinition> fields = [], required String name}))
     className (getter: String)
@@ -680,7 +731,7 @@ package:zorphy/zorphy.dart:
     name (getter: String?)
     replaySafe (getter: bool)
   ZorphyIntentBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
-  ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object, abstract, interface):
+  ZorphyIntentDescriptor (class<I extends ZorphyIntentBase> extends Object implements ZorphyWireDescriptor<I>, abstract, interface):
     discriminator (getter: String)
     intentName (getter: String)
     replaySafe (getter: bool)
@@ -805,6 +856,7 @@ package:zorphy/zorphy.dart:
     prefix (static method: List<FieldViolation> Function(List<FieldViolation>, String))
     principalKeyOf (static method: Object? Function(Map<String, Object?>))
     requireMember (static method: bool Function(Map<String, Object?>, String, String, List<FieldViolation>))
+    setDelta (static method: SetPatchDelta<E>? Function<E>(Object?, String, List<FieldViolation>, E? Function(Object?, String, List<FieldViolation>)))
     setValue (static method: Set<E>? Function<E>(Object?, String, List<FieldViolation>, {required E? Function(Object?, String, List<FieldViolation>) decodeElement, required bool strict}))
     stringKey (static method: String? Function(Object?, String, List<FieldViolation>))
   ZorphyPatchWireDecodable (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
@@ -844,7 +896,8 @@ package:zorphy/zorphy.dart:
     discriminator (getter: String)
     explicitSubTypes (getter: List<Type>)
   ZorphyStateBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
-  ZorphyTypeDescriptor (class<T extends ZorphyPolymorphicBase> extends Object, abstract, interface):
+  ZorphyStateDescriptor (class<T extends ZorphyStateBase> extends Object implements ZorphyWireDescriptor<T>, abstract, interface)
+  ZorphyTypeDescriptor (class<T extends ZorphyPolymorphicBase> extends Object implements ZorphyWireDescriptor<T>, abstract, interface):
     fields (getter: List<Field@1<T, Object?>>)
     typeName (getter: String)
     fieldByPath (method: Field@1<T, Object?>? Function(String))
@@ -854,6 +907,7 @@ package:zorphy/zorphy.dart:
     new (const constructor: ZorphyUnion Function({String discriminator = 'kind'}))
     discriminator (getter: String)
   ZorphyUnionBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
+  ZorphyUnionDescriptor (class<T extends ZorphyUnionBase> extends Object implements ZorphyWireDescriptor<T>, abstract, interface)
   ZorphyValue (class extends Object, final):
     new (const constructor: ZorphyValue Function({String discriminator = 'kind', List<Type> explicitSubTypes = []}))
     discriminator (getter: String)
@@ -877,6 +931,8 @@ package:zorphy/zorphy.dart:
     encodeWire (method: Map<String, Object?>? Function(Object?))
     entryFor (method: ZorphyWireCodecEntry<Base>? Function(String))
     typeNameOf (method: String? Function(Object?))
+  ZorphyWireDescriptor (class<T> extends Object, abstract, interface):
+    fromWire (method: ZorphyBoundaryResult<T> Function(Map<String, Object?>))
   ZorphyWireEncodable (class extends Object, abstract, interface):
     toWire (method: Map<String, Object?> Function())
   ZorphyWireMode (enum):
@@ -1057,6 +1113,7 @@ package:zorphy/zorphy_cli.dart:
     sourceDirs (getter: List<String>)
     validate (method: ValidationResult Function())
   SubtypeResult (see above)
+  UmbrellaConfig (see above)
   UnionVariantDefinition (see above)
   UpdateCheckResult (class extends Object):
     new (const constructor: UpdateCheckResult Function({required String currentVersion, String? latestVersion, required String message, String? stackTrace, int? statusCode, required bool updateAvailable}))
@@ -1122,8 +1179,6 @@ package:zorphy/zorphy_cli.dart:
   FindGeneratedFilesFunction (type alias for List<String> Function(String, {List<String> sourceDirs}))
   ReadFileFunction (type alias for String Function(String))
   RunProcessFunction (type alias for Future<ProcessResult> Function(String, List<String>))
-package:zorphy/src/cli/services/import_resolver.dart:
-  UmbrellaConfig (non-public)
 dart:async:
   Future (referenced)
 dart:core:
@@ -1243,6 +1298,11 @@ package:zorphy_annotation/src/patch.dart (^3.11.8):
   PatchSet (see above)
   PatchUnchanged (see above)
   PatchValue (see above)
+  SetAdd (see above)
+  SetPatchDelta (see above)
+  SetPatchOp (see above)
+  SetRemove (see above)
+  SetReplaceAll (see above)
   ZorphyPatch (see above)
   ZorphyPatchAlgebra (see above)
 package:zorphy_annotation/src/patch_base.dart (^3.11.8):
@@ -1290,8 +1350,11 @@ package:zorphy_annotation/src/zorphy_entity_descriptor.dart (^3.11.8):
   ZorphyPatchWireDecodable (see above)
   ZorphySingleKeyDescriptor (see above)
   ZorphySingleKeyDigestible (see above)
+  ZorphyStateDescriptor (see above)
   ZorphyTypeDescriptor (see above)
+  ZorphyUnionDescriptor (see above)
   ZorphyValueDescriptor (see above)
+  ZorphyWireDescriptor (see above)
   ZorphyCompositeKeyDescriptorDigest (see above)
   ZorphyDescriptorPatchWire (see above)
   ZorphySingleKeyDescriptorDigest (see above)
