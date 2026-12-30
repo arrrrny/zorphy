@@ -22,14 +22,10 @@ its mechanism: a `Map<String, Status?>` and a `List<Status?>` field on a
   (run with the pre-fix `zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart`,
   i.e. the parent of fix commit `747fb51c`)
   → exit 1
-  ```
-  .dart_tool/zorphy_1555_nullable_enumNOXYWZ/program.dart:57:46: Error: Type argument 'Status?' doesn't conform to the bound 'Enum' of the type variable 'E' on 'ZorphyPatchWire.enumByName'.
-     final element_labels = ZorphyPatchWire.enumByName<Status?>(Status?.values, map_labels[entry.key], path_labels, violations, mode: mode);
-  00:01 +0 -1: Some tests failed.
-
-  Failing tests:
-    test/release/wire_capability_matrix_test.dart: #1555 nullable enum elements in collections List<Status?> / Map<String, Status?> compile and decode null + names
-  ```
+  → `00:01 +0 -1: Some tests failed.`
+  → `.dart_tool/zorphy_1555_nullable_enumNOXYWZ/program.dart:57:46: Error: Type argument 'Status?' doesn't conform to the bound 'Enum' of the type variable 'E' on 'ZorphyPatchWire.enumByName'.`
+  - `final element_labels = ZorphyPatchWire.enumByName<Status?>(Status?.values, map_labels[entry.key], path_labels, violations, mode: mode);`
+  - `Failing tests: test/release/wire_capability_matrix_test.dart: #1555 nullable enum elements in collections List<Status?> / Map<String, Status?> compile and decode null + names`
 
   The generated code passed the raw nullable element type as the generic
   argument and as the `.values` receiver; a nullable type is not a valid
