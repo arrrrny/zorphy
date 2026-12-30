@@ -858,3 +858,95 @@ $ dart test -j 2 test/api/public_surface_test.dart test/api/api_summary_golden_t
 - `zorphy/lib/zorphy.dart`, `zorphy/lib/zorphy_cli.dart` — export `UmbrellaConfig` (`show UmbrellaConfig`) from both public barrels; `zorphy/api.txt` regenerated (`UmbrellaConfig` moves from `non-public` to the public surface).
 - `zorphy/lib/src/emission/polymorphic_patch_emitter/method_helpers.dart` — the `_setDeltaDecode` whole-value Set branch reads through `ZorphyPatchWire.setValue<E>(..., strict: mode == ZorphyWireMode.strict, decodeElement: ...)`, keeping the strict duplicate violation alongside the #1462 set-delta map branch; `zorphy/test/runtime/fixtures/patch_contract.dart` regenerated via `dart run tool/regen_patch_contract_fixture.dart`.
 - Tests pin the new shape: `method_helpers_test.dart` (paired, new set-delta arm tests), `wire_stage_encode_test.dart`, `polymorphic_patch_emitter_evaluated_test.dart`, `public_surface_test.dart`.
+
+---
+
+## 16. PRISTINE BASE GREEN repair (task 5c93a64c): reconcile the #1546 dependency-pin records, format the #1509 test, and repair the #1450 nested-descriptor emitter
+
+`master` was red on `6754f42a` (and `10ef47d8` before it) in four places:
+
+1. PR #1546 bumped the dev-dependency constraints without updating the recorded
+   pins — `test/release/dependency_constraints_unchanged_test.dart` still
+   expected `zuraffa_mutation_test ^2.0.7`, `zuraffa_mutation_gate ^0.20.1`
+   and `zuraffa_ci ^1.5.7`, and
+   `test/release/zuraffa_ci_standardization_test.dart` still expected the root
+   `pubspec.yaml` to declare `zuraffa_ci: ^1.5.7`.
+2. #1509 left `test/runtime/entity_descriptor_generator_test.dart` unformatted
+   (two stray blank lines; the `format` gate failed).
+3. #1450's new nested `fieldByPath` closures in
+   `lib/src/emission/entity_descriptor_generator.dart` built cumulative paths
+   and joined them with `.` (`entity.b!.entity.b.a!.id`), and their guards
+   read a nullable public field without a null-assertion
+   (`entity.b != null && entity.b.a != null`), so the composed program for the
+   cyclic `$`-contract fixture did not compile.
+4. `_collectEntries` in the same file recursed into a sealed union root
+   (`$$ShadNode`, an `ArchetypeKind.value` node that is not a concrete leaf)
+   and emitted `entity.header!.copyWith(id: …)` — a union root has no
+   `copyWith`.
+
+**RED evidence** (the nested-chain failure on `6754f42a`, before the fix):
+
+```
+$ dart test -j 2 test/emission/issue_821_nested_contract_seed_fallback_test.dart
+00:09 +4 -1: test/emission/issue_821_nested_contract_seed_fallback_test.dart: a mutually recursive `$` contract pair seeds a bounded chain [E]
+  Expected: <0>
+    Actual: <254>
+  the composed program failed:
+
+  .dart_tool/issue_821_cyclic_program_PVCsmC/program.dart:662:55: Error: Property 'a' cannot be accessed on 'B?' because it is potentially null.
+        (entity, value) => entity.b != null && entity.b.a != null
+                                                        ^
+  .dart_tool/issue_821_cyclic_program_PVCsmC/program.dart:19:12: Context: 'b' refers to a public property so it couldn't be promoted.
+    final B? b;
+             ^
+  .dart_tool/issue_821_cyclic_program_PVCsmC/program.dart:665:29: Error: Property 'a' cannot be accessed on 'B?' because it is potentially null.
+                  a: entity.b.a!.copyWith(id: value as String),
+                              ^
+```
+
+**RED evidence** (the union-root nested leaf on `6754f42a`, before the fix):
+
+```
+$ dart test -j 2 test/generation/issue_231_v3_matchers_morphing_test.dart
+00:11 +44 -1: test/generation/issue_231_v3_matchers_morphing_test.dart: issue #231 — v3 union matchers, morphing and generic hierarchies every composed fixture analyzes clean [E]
+  Expected: empty
+    Actual: [
+              'nodes.zorphy.dart:45556: undefined_instance_member_read — The member \'copyWith\' isn\'t defined for the type \'ShadNode\'.'
+            ]
+```
+
+**GREEN evidence**
+
+```
+$ dart test -j 2 test/emission/entity_descriptor_generator_test.dart test/emission/issue_821_nested_contract_seed_fallback_test.dart test/generation/issue_231_v3_matchers_morphing_test.dart test/emission/entity_descriptor_generator/sections_a_test.dart test/emission/entity_descriptor_generator/indexes_class_test.dart
+00:11 +44: All tests passed!
+
+$ dart test -j 2 test/release/dependency_constraints_unchanged_test.dart test/release/zuraffa_ci_standardization_test.dart
+00:00 +4: All tests passed!
+
+$ dart format --output=none --set-exit-if-changed lib/src/emission/entity_descriptor_generator.dart test/emission/entity_descriptor_generator_test.dart test/release/dependency_constraints_unchanged_test.dart test/release/zuraffa_ci_standardization_test.dart test/runtime/entity_descriptor_generator_test.dart
+Formatted 5 files (0 changed) in 0.02 seconds.
+
+$ dart analyze --fatal-warnings
+4 issues found.  # info-only (unnecessary_string_interpolations, 2x unnecessary_const, no_leading_underscores_for_local_identifiers)
+```
+
+**What changed:**
+
+- `zorphy/lib/src/emission/entity_descriptor_generator.dart` —
+  `_nestedChainGet`/`_nestedChainSet` now build one incremental path and
+  null-assert each nullable hop once (`entity.mid!.leaf!.id`;
+  `entity.mid != null && entity.mid!.leaf != null ? … : null`), so a
+  multi-level nested leaf compiles; `_collectEntries` only descends into a
+  nested node that `isConcreteLeaf`, so a sealed union root (no `copyWith`) is
+  not expanded into a broken nested leaf.
+- `zorphy/test/emission/entity_descriptor_generator_test.dart` — paired tests
+  pin the multi-level nullable chain getter/setter text and the sealed
+  union-root no-expansion rule.
+- `zorphy/test/release/dependency_constraints_unchanged_test.dart` — recorded
+  pins refreshed to `zuraffa_mutation_test ^2.0.11`,
+  `zuraffa_mutation_gate ^0.20.2`, `zuraffa_ci ^1.5.13` (PR #1546).
+- `zorphy/test/release/zuraffa_ci_standardization_test.dart` — root pubspec
+  expectation now `zuraffa_ci: ^1.5.13` (PR #1546).
+- `zorphy/test/runtime/entity_descriptor_generator_test.dart` — `dart format`
+  applied (PR #1509 left two stray blank lines).

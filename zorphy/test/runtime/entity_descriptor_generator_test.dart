@@ -16,7 +16,6 @@
 //   registry field AND no orphan descriptor class (the dead `_CDescriptor` is no
 //   longer emitted, so the analyzer stays clean).
 
-
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
@@ -715,5 +714,4 @@ void main() {
       });
     });
   });
-
 }

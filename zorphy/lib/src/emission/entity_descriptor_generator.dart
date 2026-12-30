@@ -394,6 +394,10 @@ void _collectEntries(
         nested != null &&
         (nested.archetype == ArchetypeKind.entity ||
             nested.archetype == ArchetypeKind.value) &&
+        // A sealed/abstract nested root (a union root, say) has no `copyWith`
+        // on its declared type, so a nested leaf under it cannot rebuild; only
+        // a concrete leaf's `copyWith` accepts the write.
+        nested.isConcreteLeaf &&
         nested.fields.isNotEmpty &&
         visited.add(nested.cleanName);
     if (isContainer) {
@@ -461,20 +465,18 @@ void _collectEntries(
 String _nestedChainGet(List<ZorphyIndexPathSegment> segs) {
   final leaf = segs.last.name;
   final intermediates = segs.sublist(0, segs.length - 1);
-  final containers = <String>[];
   final guards = <String>[];
   var path = 'entity';
   for (final s in intermediates) {
-    final expression = '$path.${s.name}';
+    final next = '$path.${s.name}';
     if (s.isNullable) {
-      containers.add('$expression!');
-      guards.add('$expression != null');
+      guards.add('$next != null');
+      path = '$next!';
     } else {
-      containers.add(expression);
+      path = next;
     }
-    path = expression;
   }
-  final chain = '${containers.join('.')}.$leaf';
+  final chain = '$path.$leaf';
   if (guards.isEmpty) return chain;
   return '${guards.join(' && ')} ? $chain : null';
 }
@@ -509,12 +511,12 @@ String _nestedChainSet(
   for (var i = 0; i < segments.length - 1; i++) {
     final expression = '$path.${segments[i].name}';
     if (segments[i].isNullable) {
-      containers.add('$expression!');
       guards.add('$expression != null');
+      path = '$expression!';
     } else {
-      containers.add(expression);
+      path = expression;
     }
-    path = expression;
+    containers.add(path);
   }
   var inner = 'value as $leafType';
   for (var i = segments.length - 2; i >= 0; i--) {
