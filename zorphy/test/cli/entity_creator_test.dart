@@ -161,7 +161,7 @@ void main() {
       final r = await creator().create(
         const EntityConfig(
           name: 'Parent',
-          explicitSubtypes: const ['../../../../escape_sub'],
+          explicitSubtypes: ['../../../../escape_sub'],
           generateSubtypes: true,
           fields: [FieldDefinition(name: 'id', type: 'String')],
         ),
@@ -170,16 +170,19 @@ void main() {
       expect(r.error, contains('Invalid subtype name'));
     });
 
-    test('a dashed name still formats and creates (no over-rejection)', () async {
-      final r = await creator().create(
-        const EntityConfig(
-          name: 'my-class',
-          fields: [FieldDefinition(name: 'id', type: 'String')],
-        ),
-      );
-      expect(r.isSuccess, isTrue, reason: r.error);
-      expect(r.filePath, endsWith('my_class.dart'));
-    });
+    test(
+      'a dashed name still formats and creates (no over-rejection)',
+      () async {
+        final r = await creator().create(
+          const EntityConfig(
+            name: 'my-class',
+            fields: [FieldDefinition(name: 'id', type: 'String')],
+          ),
+        );
+        expect(r.isSuccess, isTrue, reason: r.error);
+        expect(r.filePath, endsWith('my_class.dart'));
+      },
+    );
   });
 
   group('remove-field (issue #1456)', () {

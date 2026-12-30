@@ -42,7 +42,9 @@ Future<Map<String, Object?>> _callTool(
     final decoded = jsonDecode(line) as Map<String, Object?>;
     if (decoded['id'] == 2) return decoded;
   }
-  fail('no tools/call response for $tool; stdout: ${out.text} stderr: ${err.text}');
+  fail(
+    'no tools/call response for $tool; stdout: ${out.text} stderr: ${err.text}',
+  );
 }
 
 bool _isError(Map<String, Object?> response) {
@@ -83,13 +85,12 @@ class _ScriptedStdin extends Stream<List<int>> implements Stdin {
     Function? onError,
     void Function()? onDone,
     bool? cancelOnError,
-  }) =>
-      _source.listen(
-        onData,
-        onError: onError,
-        onDone: onDone,
-        cancelOnError: cancelOnError,
-      );
+  }) => _source.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
 
   @override
   int readByteSync() => throw UnsupportedError('readByteSync');
