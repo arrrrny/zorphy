@@ -98,7 +98,7 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     ];
     final key = node.discriminatorKey;
     final body = <Code>[
-      if (leaves.isNotEmpty) const Code('final value = this;'),
+      if (leaves.isNotEmpty) declareFinal('value').assign(refer('this')).statement,
     ];
     // `is` promotion, not an `as` cast: the dispatch is total and the
     // promotion is what hands the leaf's own `toWire` the call.
@@ -182,7 +182,9 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       (BoundaryField field) => field.wireKey == 'schemaVersion',
     );
     final body = <Code>[
-      const Code('final violations = <FieldViolation>[];'),
+      declareFinal('violations')
+          .assign(literalList(<Object?>[], referType('FieldViolation')))
+          .statement,
       if (!declaresSchemaVersionField)
         Code(
           'var rawMap = raw;\n'

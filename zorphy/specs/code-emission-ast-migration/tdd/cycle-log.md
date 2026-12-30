@@ -43,6 +43,32 @@ in the same change.
   test/emission/entity_descriptor_test.dart test/emission/entity_descriptor_generator/`
   → `All tests passed!` (71 tests), and `dart analyze` on the two files clean.
 
+## GREEN → 3: boundary_codec_emitter towire_body/fromwire_body (priority files)
+
+Converted the cleanly-convertible single-returns/declarations in the brief's
+priority directory to typed nodes, leaving the if/assign/interpolate/typed-decl
+residuals named:
+
+- `towire_body.dart` 9 → 5: the two `final map = <String, Object?>{…}` map
+  declarations via `declareFinal(...).assign(literalMap(...)).statement`,
+  `final <local> = this.<field>` via `declareFinal(...).assign(refer('this')
+  .property(...))`, and `return map;` via `refer('map').returned.statement`.
+  Residual: the recursion-guard `if`/`throw`, the `map[k] = v` assignments
+  (no Assign node), and the interpolated `$runtimeType` value (no Interpolate
+  node).
+- `fromwire_body.dart` 28 → 26: `final violations = <FieldViolation>[];` via
+  `declareFinal(...).assign(literalList(...)).statement` and
+  `final value = this;` via `declareFinal(...).assign(refer('this')).statement`.
+  Residual: the schemaVersion/depth/intent-tag `if` blocks, the `rawMap = …`
+  assignments (no Assign node), the `var rawMap` declaration (declareFinal is
+  final-only), and the dispatch `return …fold(closures)` chains.
+
+Zero-drift proof (both files): `dart test test/golden/boundary_codec_golden_test.dart
+test/emission/boundary_codec_emitter/` → `All tests passed!` (83 tests), and
+`dart analyze` clean on both. Cumulative tree count 291 → 270
+(ratchet baseline 276 → 270 in this change; RED 291 > 276 captured before the
+sections conversion, GREEN 276 ≤ 276 after).
+
 ## Named residuals (code_builder 4.13 API gaps — reported, not hidden)
 
 The remaining raw `Code(` in these files are constructs for which code_builder

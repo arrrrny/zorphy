@@ -28,7 +28,7 @@ import 'package:test/test.dart';
 /// The committed ratchet ceiling for total raw `Code(` in the emission tree.
 /// Lower it only in the same change that reduces the count (never to silence a
 /// failure without doing the migration).
-const int _baselineTotalCode = 276;
+const int _baselineTotalCode = 270;
 
 /// Walks up from [Directory.current] to the zorphy package root.
 Directory _packageRoot() {
