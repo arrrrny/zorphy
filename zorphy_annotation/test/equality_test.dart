@@ -544,7 +544,7 @@ void main() {
     });
   });
 
-group('pair map (key, value) hashes (issue #1573)', () {
+  group('pair map (key, value) hashes (issue #1573)', () {
     test('reordered map entries produce distinct deep hashes', () {
       // Folding the flat [k1, v1, k2, v2] parts into one hashAllUnordered
       // collides maps that differ only by entry pairing (#1573).
