@@ -288,7 +288,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
       m
         ..name = 'toJson'
         ..returns = referType('Map<String, dynamic>')
-        ..body = const Code('return toWire();');
+        ..body = refer('toWire').call([]).returned.statement;
     });
   }
 
@@ -321,7 +321,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
               ..type = referType('Map<String, dynamic>');
           }),
         )
-        ..body = Code('return ${node.cleanName}.fromWire(json);');
+        ..body = refer(node.cleanName).property('fromWire').call([refer('json')]).returned.statement;
     });
   }
 
