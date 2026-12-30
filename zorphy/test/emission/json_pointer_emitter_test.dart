@@ -21,6 +21,8 @@ ZorphyNodeIr _node(
   String className, {
   String lib = 'test.dart',
   bool concreteLeaf = true,
+  ArchetypeKind? archetypeKind,
+  bool? sealedRoot,
   List<String> typeParameters = const [],
   List<ZorphyNodeIr> directSubTypes = const [],
   List<ZorphyNodeIr> allConcreteLeaves = const [],
@@ -29,8 +31,8 @@ ZorphyNodeIr _node(
   className: className,
   qualifiedName: '$lib#$className',
   cleanName: concreteTypeName(className),
-  archetype: ArchetypeKind.entity,
-  isSealedRoot: !concreteLeaf,
+  archetype: archetypeKind ?? ArchetypeKind.entity,
+  isSealedRoot: sealedRoot ?? !concreteLeaf,
   isAbstractIntermediate: !concreteLeaf,
   isConcreteLeaf: concreteLeaf,
   superTypes: const [],
@@ -216,6 +218,352 @@ void main() {
     expect(code, isNot(contains('value as Animal?')));
   });
 
+  group('#1599 — JSON pointer boundary: RFC 6901 escaping, empty segments, array indices', () {
+    test('a field wireName with ~ and / is emitted RFC 6901-escaped in its pointer', () {
+      // RFC 6901: ~ -> ~0 and / -> ~1, with ~ escaped FIRST so the ~ in the
+      // inserted ~1 is never re-escaped into ~01.
+      final root = _node(
+        r'$R',
+        fields: [
+          ZorphyFieldIr(name: 'alpha', type: 'String', wireName: 'a~b/c'),
+          ZorphyFieldIr(name: 'plain', type: 'String'),
+        ],
+      );
+      final ir = _ir([root]);
+      final ep = JsonPointerEmitter(ir);
+      // Render the resolvePath methods AND the pointer constants: the escaping
+      // lives in the constant value, which a methods-only render omits.
+      final constFields = <Field>[
+        for (final cols in ep.pointerConstFields().values) ...cols,
+      ];
+      final code = ZorphyEmitter().emitSpecs([
+        Class((c) {
+          c.name = '_Probe';
+          c.methods.addAll(ep.resolvePathMethods().values);
+          c.fields.addAll(constFields);
+        }),
+      ]);
+      expect(
+        code,
+        contains('/a~0b~1c'),
+        reason:
+            'wireName "a~b/c" must emit the RFC 6901 escaped pointer /a~0b~1c',
+      );
+      expect(code, contains('/plain'));
+    });
+
+    test(
+      'a pointer with an empty segment falls through to the null default',
+      () {
+        final click = _node(r'$Click', fields: [_fld('id', 'String')]);
+        final hover = _node(r'$Hover', fields: [_fld('id', 'String')]);
+        final root = _node(
+          r'$UiEvent',
+          concreteLeaf: false,
+          directSubTypes: [click, hover],
+          allConcreteLeaves: [click, hover],
+          fields: [_fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        // The default arm makes unknown / empty-segment pointers answer null
+        // rather than a wrong lens, and there is no arm keyed to an empty segment.
+        expect(code, contains('_ => null'));
+        expect(code, isNot(contains('"" =>')));
+      },
+    );
+
+    test(
+      'a collection field is a whole-field pointer; index paths are not arms',
+      () {
+        final root = _node(
+          r'$Bag',
+          fields: [_fld('items', 'List<String>'), _fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        // The list resolves as a whole (/items), not by index: there is no
+        // /items/0 or /items/- arm, so an index path falls to the null default.
+        expect(code, contains('root.items')); // the list is a whole-field leaf
+        expect(
+          code,
+          isNot(contains("indexOf('/', 1)")),
+          reason:
+              'a collection is not descended/indexed: /items/0 and /items/- '
+              'are not arms and fall through to the null default',
+        );
+        expect(code, contains('_ => null'));
+      },
+    );
+
+    test(
+      'a negative array index is not an arm; it falls to the null default',
+      () {
+        final root = _node(
+          r'$Bag',
+          fields: [_fld('items', 'List<String>'), _fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        // /items/- (and any /items/<index>) must not be an arm: the list is a
+        // whole-field pointer, so a negative or numeric index path is not
+        // dispatched and falls through to the null default.
+        expect(code, isNot(contains('/items/-')));
+        expect(code, isNot(contains("'/items/0'")));
+        expect(code, contains('root.items')); // the whole-field leaf get
+        expect(code, contains('_ => null'));
+      },
+    );
+
+    // #1599 mutation-survivor killers. Each test pins an emitted shape that a
+    // specific undetected mutant would change, so a re-sweep with the cheap
+    // paired rung goes green instead of reporting Quality C.
+
+    test('a subtype-only field gets a pointer constant declared for its owner', () {
+      // allocatePointerConstNames(memberNames, fieldNames, className): swapping
+      // the two key sets (mutant at the pointerConstFields call site) drops the
+      // subtype-only key `extra` from the owner's constant map.
+      final s = _node(r'$S', fields: [_fld('extra', 'String')]);
+      final r = _node(
+        r'$R',
+        concreteLeaf: false,
+        directSubTypes: [s],
+        allConcreteLeaves: [s],
+        fields: [_fld('id', 'String')],
+      );
+      final ep = JsonPointerEmitter(_ir([r]));
+      final ownerConsts = ep.pointerConstNames()['test.dart#' r'$R']!;
+      expect(ownerConsts['extra'], 'extraPointer');
+      expect(ownerConsts['id'], 'idPointer');
+    });
+
+    test('a subtype-only field is referenced by its constant in the resolver', () {
+      // The _constNames call site swaps the key sets (mutant), so the resolver
+      // emits a null arm key for the subtype-only field instead of extraPointer.
+      final s = _node(r'$S', fields: [_fld('extra', 'String')]);
+      final r = _node(
+        r'$R',
+        concreteLeaf: false,
+        directSubTypes: [s],
+        allConcreteLeaves: [s],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([r]));
+      expect(code, contains('extraPointer => ZorphyLens<R, Object?>'));
+    });
+
+    test('a nested field emits an RFC 6901 /field/ descent head', () {
+      // The nested delegation head is the string '/<field>/'; the arithmetic
+      // mutants rewrite it to '*<field>/' or '/<field>*'.
+      final inner = _node(r'$Inner', fields: [_fld('v', 'String')]);
+      final outer = _node(
+        r'$Outer',
+        fields: [_fld('inner', 'Inner')],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+      );
+      final code = _render(_ir([outer, inner]));
+      expect(code, contains('/inner/'));
+    });
+
+    test('a non-intent intermediate does not unseal the dispatch (no read fallback)', () {
+      // _hasUnsealedDispatch must stay false for a non-intent, non-leaf,
+      // non-sealed-root node; the ==/!=/&& mutants and the negation mutants
+      // flip it true and inject a read fallback.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        concreteLeaf: false,
+        sealedRoot: false,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      // mid's own read (node-side mutants) and root's read through the child
+      // loop (child-side mutants) must stay exhaustive for the covered field:
+      // no read closure may carry a `_ => null` fallback after its last arm.
+      expect(code, contains('L1 _node => _node.tag'));
+      expect(
+        code,
+        isNot(contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null'))),
+        reason: 'a non-intent intermediate must not unseal the dispatch',
+      );
+    });
+
+    test('an intent non-leaf non-sealed-root intermediate unseals the dispatch', () {
+      // The intent case must keep the read fallback; the ==/!=/&& negation
+      // mutants drop it.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        concreteLeaf: false,
+        sealedRoot: false,
+        archetypeKind: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(
+        code,
+        contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null')),
+        reason:
+            'an intent non-leaf non-sealed-root node must unseal the dispatch',
+      );
+    });
+
+    test('an intent non-leaf non-sealed-root root unseals its own dispatch (node loop)', () {
+      // The intent node as the IR root: its own read is driven by the node
+      // loop, and its entity-leaf children mean the child loop adds nothing,
+      // so dropping the node-loop condition drops the fallback.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        sealedRoot: false,
+        archetypeKind: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(
+        code,
+        contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null')),
+        reason: 'an intent non-leaf non-sealed-root root must unseal its own dispatch',
+      );
+    });
+
+    test('an intent non-leaf non-sealed-root child unseals the parent (child loop)', () {
+      // The child carries the same fields as its leaves (no subtype-only field
+      // of its own), so its own read has no fallback to mask the child loop;
+      // the parent's covered read is driven solely by the child loop.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        concreteLeaf: false,
+        sealedRoot: false,
+        archetypeKind: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(
+        code,
+        contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null')),
+        reason:
+            'an intent non-leaf non-sealed-root child must unseal the parent',
+      );
+    });
+
+    test('an intent sealed root is not an unsealed dispatch (no read fallback)', () {
+      // A sealed root that is intent is not an unsealed dispatch; the inverted
+      // inner-condition mutants wrongly add a fallback.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        sealedRoot: true,
+        archetypeKind: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('L1 _node => _node.tag'));
+      expect(
+        code,
+        isNot(contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null'))),
+        reason: 'an intent sealed root is not an unsealed dispatch',
+      );
+    });
+
+    test(
+      'a clean covered hierarchy has no read fallback (wildcard predicate)',
+      () {
+        // _needsWildcard must be false when no dispatch is unsealed, no generic
+        // leaf is omitted and no parent is open; the ||-negation mutants at the
+        // _needsWildcard return flip it true and inject a read fallback.
+        final l1 = _node(
+          r'$L1',
+          fields: [_fld('id', 'String'), _fld('tag', 'String')],
+        );
+        final l2 = _node(
+          r'$L2',
+          fields: [_fld('id', 'String'), _fld('tag', 'String')],
+        );
+        final root = _node(
+          r'$Root',
+          concreteLeaf: false,
+          directSubTypes: [l1, l2],
+          allConcreteLeaves: [l1, l2],
+          fields: [_fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        expect(code, contains('L1 _node => _node.tag'));
+        expect(
+          code,
+          isNot(contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null'))),
+          reason: 'a clean covered hierarchy must not inject a read fallback',
+        );
+      },
+    );
+  });
   // Regression for arrrrny/zorphy#1552: pointerConstFields emitted the
   // wireName verbatim, so a field wireName containing '/' or '~' produced a
   // pointer constant that collided with nested pointers and broke the RFC 6901
