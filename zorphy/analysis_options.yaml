@@ -50,6 +50,17 @@ analyzer:
     # launcher (`deterministic_structural_guards_test.dart`, which runs
     # generation first and stays analyzed), not by static analysis.
     - "test/audit/_structural_probe.dart"
+    # #1678: the nested example/ package and the golden-matrix audit
+    # fixtures/probe carry gitignored generated .zorphy.dart parts that do not
+    # exist on a fresh checkout. Including them in the default analyze makes a
+    # bare `dart analyze` cascade ~100 missing-URI diagnostics. They are
+    # analyzed in their own packages after their build_runner build (example
+    # has a dedicated CI step; the audit fixtures are compiled/run by the golden
+    # matrix test), so the default analyze scopes to the zophy package's own
+    # tree.
+    - "example/**"
+    - "test/audit/_golden_matrix_fixtures.dart"
+    - "test/audit/_golden_matrix_probe.dart"
 
 linter:
   rules:
