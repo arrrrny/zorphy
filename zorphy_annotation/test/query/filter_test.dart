@@ -510,24 +510,30 @@ void main() {
     // Deep nesting past zorphyWireMaxDepth (64) is decided by the depth guard
     // as false instead of recursing to the stack limit (#1548). Two identical
     // 100-deep lists must NOT overflow and must be false beyond the wire limit.
-    test('deep nesting past zorphyWireMaxDepth is false and does not overflow', () {
-      List<Object?> deep(int depth) {
-        final root = <Object?>[];
-        List<Object?> node = root;
-        for (var i = 0; i < depth; i++) {
-          final next = <Object?>[];
-          node.add(next);
-          node = next;
+    test(
+      'deep nesting past zorphyWireMaxDepth is false and does not overflow',
+      () {
+        List<Object?> deep(int depth) {
+          final root = <Object?>[];
+          List<Object?> node = root;
+          for (var i = 0; i < depth; i++) {
+            final next = <Object?>[];
+            node.add(next);
+            node = next;
+          }
+          return root;
         }
-        return root;
-      }
 
-      expect(
-        Eq<Item, Object?>(payload, deep(100)).matches(Item(payload: deep(100))),
-        isFalse,
-        reason: 'beyond zorphyWireMaxDepth the depth guard answers false, no StackOverflow',
-      );
-    });
+        expect(
+          Eq<Item, Object?>(
+            payload,
+            deep(100),
+          ).matches(Item(payload: deep(100))),
+          isFalse,
+          reason: 'beyond zorphyWireMaxDepth the depth guard answers false, no StackOverflow',
+        );
+      },
+    );
 
     // Deep nesting within the wire limit still compares equal (the guard is a
     // bound, not a blanket false): 64 is the documented wire depth.
