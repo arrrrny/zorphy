@@ -19,6 +19,8 @@ with `List<num>`, `Map<String,num>`, `List<int>`, `Map<String,int>`,
 `List<double>` fields; it asserts the num elements are `double` on encode and
 after a JSON transport hop, with int/double collections as negative controls.
 
+**RED evidence (command run, output excerpted):**
+
 Run against the unfixed `encode.dart`:
 
 - `dart test -j 2 test/release/wire_capability_matrix_test.dart --name "num collection widening"` →
