@@ -16,7 +16,6 @@ zorphy_annotation/lib/src/zorphy_wire_mode.dart
 zorphy_migrator/lib/src/exchangeable_detector_internal.dart
 zorphy/lib/builder.dart
 zorphy/lib/src/archetype.dart
-zorphy/lib/src/canonical_json.dart
 zorphy/lib/src/cli/entity_creator/enum_helpers.dart
 zorphy/lib/src/cli/models/doctor_result.dart
 zorphy/lib/src/cli/models/update_result.dart
