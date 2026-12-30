@@ -51,10 +51,10 @@ Directory _repoRoot() {
 String _pairPath(String source) {
   final pkg = source.substring(0, source.indexOf('/'));
   final rel = source.substring(source.indexOf('/lib/') + 5);
-  final stripped =
-      rel.startsWith('src/') ? rel.substring(4) : rel;
+  final stripped = rel.startsWith('src/') ? rel.substring(4) : rel;
   final withoutExt = stripped.substring(0, stripped.length - '.dart'.length);
-  return '$pkg/test/$withoutExt' '_test.dart';
+  return '$pkg/test/$withoutExt'
+      '_test.dart';
 }
 
 bool _isGenerated(String p) =>
@@ -63,7 +63,8 @@ bool _isGenerated(String p) =>
     p.endsWith('.freezed.dart') ||
     p.endsWith('.zorphy2.dart');
 
-bool _isFixture(String p) => p.contains('/fixtures/') || p.startsWith('fixtures/');
+bool _isFixture(String p) =>
+    p.contains('/fixtures/') || p.startsWith('fixtures/');
 
 /// True when the mirrored test exists and declares a test plus an expectation
 /// (the gate's `asserts`).
@@ -114,7 +115,8 @@ void main() {
       expect(
         stale,
         isEmpty,
-        reason: 'stale baseline entries (paired / deleted / generated / fixture) '
+        reason:
+            'stale baseline entries (paired / deleted / generated / fixture) '
             'must be removed: $stale',
       );
     });
@@ -141,7 +143,8 @@ void main() {
       expect(
         entries.length,
         lessThanOrEqualTo(55),
-        reason: 'baseline has ${entries.length} grandfathered entries; the '
+        reason:
+            'baseline has ${entries.length} grandfathered entries; the '
             'ratchet ceiling is 55 — close the mirrored gaps and lower it',
       );
     });
