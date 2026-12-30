@@ -60,6 +60,7 @@ Output (excerpt — real, from the run):
                                            ^^^^^^^^^^^^^^^^^^^
   ... (one such Error per test, 6 total)
 00:00 +0 -1: Some tests failed.
+→ 00:00 +0 -1: Some tests failed. — red: findPackageConfigRoot did not exist.
 ```
 
 This is the exact target defect: the deduplicated walk-up helper did not exist,
