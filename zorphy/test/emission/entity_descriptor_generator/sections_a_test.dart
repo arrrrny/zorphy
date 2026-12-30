@@ -177,7 +177,9 @@ void main() {
       expect(code, contains("_keySegment('sku', entity.sku);"));
       expect(
         code,
-        contains('ZorphyDescriptorField<Listing, Object?>? fieldByPath(String jsonPointer)'),
+        contains(
+          'ZorphyDescriptorField<Listing, Object?>? fieldByPath(String jsonPointer)',
+        ),
       );
       expect(code, contains('return _descriptorByPointer(jsonPointer);'));
       expect(code, contains('return a.conflictingPaths(b);'));
