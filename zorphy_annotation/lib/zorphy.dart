@@ -17,7 +17,7 @@ export 'package:meta/meta.dart'
 export 'src/archetypes.dart';
 export 'src/archetype_bases.dart';
 export 'src/equality.dart';
-export 'src/patch.dart';
+export 'src/patch.dart' hide zorphyPointerToken;
 export 'src/boundary.dart';
 export 'src/patch_wire.dart';
 export 'src/lens.dart';
@@ -25,6 +25,8 @@ export 'src/lens.dart';
 export 'src/patch_base.dart';
 export 'src/zorphy_entity_descriptor.dart';
 export 'src/zorphy_intent_descriptor.dart';
+export 'src/zorphy_field.dart';
+export 'src/zorphy_wire_mode.dart';
 export 'src/query/field.dart';
 export 'src/query/filter.dart';
 export 'src/query/sort.dart';

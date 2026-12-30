@@ -2488,6 +2488,21 @@ String _checkPatchMatrix() {
   final decodedDelta = PatchProbePatch.fromWire(deltaWire).getOrThrow();
   expect(decodedDelta.apply(previousProbe), nextProbe);
 
+  // A Set<T> field diffs element-level through SetPatchDelta (#1462): the wire
+  // form is the wrapped `{'ops': [...]}` object (not a bare array, which is the
+  // whole-set replacement), and it decodes and applies back to the next entity.
+  final setPrevious = _emptyProbe();
+  final setNext = setPrevious.copyWith(
+    statusSet: <PatchProbeStatus>{
+      PatchProbeStatus.active,
+      PatchProbeStatus.paused,
+    },
+  );
+  final setDeltaWire = PatchProbePatch.diff(setPrevious, setNext).toWire();
+  expect(setDeltaWire['statusSet'], isA<Map<String, Object?>>());
+  final decodedSetDelta = PatchProbePatch.fromWire(setDeltaWire).getOrThrow();
+  expect(decodedSetDelta.apply(setPrevious), setNext);
+
   // Collection enums recurse into the enum kind on the patch path (#1002):
   // a raw enum inside a List/Set/Map would break the JSON transport hop, and
   // an unknown name must answer a violation instead of a cast error.

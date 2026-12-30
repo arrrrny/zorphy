@@ -246,6 +246,21 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
         unknownEnumValue: unknownEnumValue,
       );
     }
+    if (_carriesSetDelta(field)) {
+      // A set field: a bare array is a whole-set replacement, the wrapped
+      // `{'ops': [...]}` map an element-level SetPatchDelta (#1462).
+      return _setDeltaDecode(
+        field,
+        value,
+        path,
+        declared,
+        enumTypes,
+        mode: mode,
+        maxDepth: maxDepth,
+        depth: depth,
+        unknownEnumValue: unknownEnumValue,
+      );
+    }
     final read = _readValue(
       bare,
       value,

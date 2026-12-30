@@ -109,6 +109,26 @@ void main() {
       expect(empty.encodeWire(const _Cat('Tom')), isNull);
       expect(empty.decodeWire('cat', const <String, Object?>{}), isNull);
     });
+
+    test('a duplicate typeName is rejected instead of silently last-wins (issue #1462)', () {
+      expect(
+        () => ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'dup',
+            matches: (_) => true,
+            encode: (Object? v) => <String, Object?>{},
+            decode: (Map<String, Object?> w) => null,
+          ),
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'dup',
+            matches: (_) => true,
+            encode: (Object? v) => <String, Object?>{},
+            decode: (Map<String, Object?> w) => null,
+          ),
+        ]),
+        throwsA(isA<StateError>()),
+      );
+    });
   });
 
   group('#1451 item 6 — violation-preserving decode + mode/maxDepth', () {

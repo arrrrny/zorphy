@@ -260,4 +260,57 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
         'actual: ZorphyPatchWire.describe($value))); '
         'return null; })()';
   }
+
+  /// The shape-discriminated decode for a delta-capable `Set` field (#1462):
+  /// a bare array is a whole set (one [SetReplaceAll]), the wrapped
+  /// `{'ops': [...]}` map a [SetPatchDelta] of element-level steps. Mirrors
+  /// [_listDeltaDecode]; the whole-value branch reuses the list decoder and
+  /// folds to a `Set` (a set replacement is an array on the wire), and the
+  /// delta branch reads through `ZorphyPatchWire.setDelta`.
+  String _setDeltaDecode(
+    NameTypeClassComment field,
+    String value,
+    String path,
+    String declared,
+    Set<String> enumTypes, {
+    required String mode,
+    required String maxDepth,
+    required String depth,
+    String? unknownEnumValue,
+  }) {
+    final element = _setElementType(declared)!;
+    final read = _readValue(
+      element,
+      'element',
+      'elementPath',
+      enumTypes,
+      wireTypes: field.wireElementTypes,
+      wireCodecs: field.wireInterfaceCodecs,
+      mode: mode,
+      maxDepth: maxDepth,
+      depth: depth,
+      unknownEnumValue: unknownEnumValue,
+    );
+    return '(() { '
+        'if ($value is List) { '
+        'final decoded = ZorphyPatchWire.listValue<$element>('
+        '$value, $path, violations, '
+        '(element, elementPath, violations) => $read)?.toSet(); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.set(decoded); '
+        '} '
+        'if ($value is Map) { '
+        'final decoded = ZorphyPatchWire.setDelta<$element>('
+        '$value, $path, violations, '
+        '(element, elementPath, violations) => $read); '
+        'return decoded == null '
+        '? null '
+        ': PatchValue<$declared>.delta(decoded); '
+        '} '
+        'violations.add(FieldViolation(path: $path, '
+        "expected: 'Set<Object?> or a set delta', "
+        'actual: ZorphyPatchWire.describe($value))); '
+        'return null; })()';
+  }
 }

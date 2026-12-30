@@ -120,16 +120,12 @@ final class ZorphyWireCodecTable<Base> {
 
   /// Builds the table from [entries], keyed by [ZorphyWireCodecEntry.typeName].
   ///
-  /// A duplicated type name keeps the last entry, exactly like the map literal
-  /// it is built from; the generated tables never produce one.
+  /// A type name must be unique across the table: a duplicate is a programming
+  /// error ([StateError]) because the silent last-entry-wins the map literal
+  /// used to perform would corrupt which codec a wire name resolves to, and the
+  /// generated tables never emit a duplicate (#1462).
   ZorphyWireCodecTable(Iterable<ZorphyWireCodecEntry<Base>> entries)
-    : _entries = Map<String, ZorphyWireCodecEntry<Base>>.unmodifiable(
-        <String, ZorphyWireCodecEntry<Base>>{
-          for (final entry in entries) entry.typeName: entry,
-        },
-      );
-
-  /// Every registered type name, in declaration order.
+    : _entries = _buildCodecTable(entries);
   Iterable<String> get typeNames => _entries.keys;
 
   /// The entry registered under [typeName], or `null` when none is.
@@ -255,4 +251,25 @@ final class ZorphyWireCodecTable<Base> {
       );
     }
   }
+}
+
+/// Builds the name→entry map, refusing a duplicate
+/// [ZorphyWireCodecEntry.typeName] with a [StateError] instead of the silent
+/// last-entry-wins a map literal would perform (#1462). A top-level generic
+/// helper (not a static method) so it can carry the type parameter.
+Map<String, ZorphyWireCodecEntry<T>> _buildCodecTable<T>(
+  Iterable<ZorphyWireCodecEntry<T>> entries,
+) {
+  final byName = <String, ZorphyWireCodecEntry<T>>{};
+  for (final entry in entries) {
+    if (byName.containsKey(entry.typeName)) {
+      throw StateError(
+        'ZorphyWireCodecTable: duplicate typeName "${entry.typeName}" — a '
+        'wire type name must be unique across the table; the generated tables '
+        'never emit one and a silent last-wins would corrupt codec resolution.',
+      );
+    }
+    byName[entry.typeName] = entry;
+  }
+  return Map<String, ZorphyWireCodecEntry<T>>.unmodifiable(byName);
 }
