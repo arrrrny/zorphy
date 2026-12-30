@@ -141,11 +141,11 @@ final class ZorphySort<T> {
   /// The comparison is the shared `_compareSortValues` helper (issue #1586),
   /// the one implementation [ZorphyKeySort] also uses.
   int compare(T a, T b) => _compareSortValues(
-        field.get(a),
-        field.get(b),
-        nullsFirst: nullsFirst,
-        descending: descending,
-      );
+    field.get(a),
+    field.get(b),
+    nullsFirst: nullsFirst,
+    descending: descending,
+  );
 
   /// A new list of [items] ordered by this sort.
   List<T> sort(Iterable<T> items) => items.toList()..sort(compare);

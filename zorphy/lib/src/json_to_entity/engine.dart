@@ -61,8 +61,6 @@ final RegExp _iso8601 = RegExp(
   r'(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$',
 );
 
-
-
 /// The Dart reserved words — a member named after any of these would not
 /// compile. Shared by the JSON-to-entity engine and the entity creator so
 /// both escape field names identically (issue #1586).
@@ -136,6 +134,7 @@ const Set<String> dartKeywords = {
   'with',
   'yield',
 };
+
 /// Converts a JSON key to a valid Dart field identifier: camelCase, keyword
 /// escaped with a trailing `_`, and underscore-prefixed when it would not
 /// otherwise start as an identifier (e.g. a leading digit).

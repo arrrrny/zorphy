@@ -106,8 +106,6 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// hand-written patches working when a key is not escaped.
   String wireNameFor(TEnum key) => key.name;
 
-  
-
   /// Applies [next] over this patch — the three-way-merge name for [compose].
   ///
   /// This is an ALIAS of [compose] with identical left-to-right semantics

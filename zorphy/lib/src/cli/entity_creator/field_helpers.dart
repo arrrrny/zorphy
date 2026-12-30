@@ -342,7 +342,9 @@ bool _isPrunableManagedImport(String? uri, String source) {
   if (uri == null) return false;
   if (uri == 'package:zuraffa_core/zuraffa_core.dart') return false;
   if (uri.contains('/enums/index.dart')) return false;
-  final pascal = NamingUtils.toPascalCase(uri.split('/').last.replaceAll('.dart', ''));
+  final pascal = NamingUtils.toPascalCase(
+    uri.split('/').last.replaceAll('.dart', ''),
+  );
   return !RegExp('\\b${RegExp.escape(pascal)}\\b').hasMatch(source);
 }
 
@@ -395,10 +397,6 @@ String _removeVariableFromFieldDeclaration(
   return _removeRange(source, removeStart, removeEnd);
 }
 
-
-
-
-
 /// True when [name] can be used as a Dart identifier (valid characters and
 /// not a reserved word).
 bool _isValidDartIdentifier(String name) {
@@ -406,8 +404,6 @@ bool _isValidDartIdentifier(String name) {
   if (dartKeywords.contains(name)) return false;
   return RegExp(r'^[a-zA-Z_][a-zA-Z0-9_]*$').hasMatch(name);
 }
-
-
 
 /// Whether [s] is wrapped in matching single or double quotes.
 bool _isQuoted(String s) =>

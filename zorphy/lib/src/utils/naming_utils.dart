@@ -1,6 +1,5 @@
 import 'string_utils.dart';
 
-
 /// Utility class for naming conventions
 class NamingUtils {
   const NamingUtils._();
