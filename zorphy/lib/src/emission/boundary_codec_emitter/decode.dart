@@ -190,6 +190,8 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         enumTypes: field.enumElementTypes,
         wireCodecs: field.wireInterfaceCodecs,
         unknownEnumValue: field.unknownEnumValue,
+        known: known,
+        wireTypes: field.wireElementTypes,
       ),
     );
     body
@@ -237,6 +239,8 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         enumTypes: field.enumElementTypes,
         wireCodecs: field.wireInterfaceCodecs,
         unknownEnumValue: field.unknownEnumValue,
+        known: known,
+        wireTypes: field.wireElementTypes,
       ),
     );
     body
@@ -318,6 +322,8 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         enumTypes: field.enumElementTypes,
         wireCodecs: field.wireInterfaceCodecs,
         unknownEnumValue: field.unknownEnumValue,
+        known: known,
+        wireTypes: field.wireElementTypes,
       ),
     );
     body.addAll([

@@ -36,6 +36,12 @@ import 'emission_name_helpers.dart';
 
 part 'json_pointer_emitter_internal.dart';
 
+/// Escapes one JSON-Pointer token per RFC 6901 — `~` → `~0` first, then `/`
+/// → `~1` — so a wireName containing either cannot emit a pointer constant
+/// that collides with a nested-pointer segment (arrrrny/zorphy#1552).
+String _escapePointerToken(String token) =>
+    token.replaceAll('~', '~0').replaceAll('/', '~1');
+
 /// Emits the v3 `resolvePath` static method for every non-generic node.
 final class JsonPointerEmitter {
   /// Creates a pointer emitter over [ir], the whole library graph — a node's
@@ -121,7 +127,7 @@ final class JsonPointerEmitter {
               ..type = refer('String')
               ..assignment = Code(
                 dartStringLiteral(
-                  '/${fields[entry.key]?.wireName ?? entry.key}',
+                  '/${_escapePointerToken(fields[entry.key]?.wireName ?? entry.key)}',
                 ),
               );
           }),

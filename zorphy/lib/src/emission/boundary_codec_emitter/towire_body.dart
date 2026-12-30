@@ -67,6 +67,9 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           source: local,
           encoders: encoders,
           encoderNames: encoderNames,
+          known: known,
+          wireTypes: field.wireElementTypes,
+          typeParams: paramSet,
         );
         // Read through `this`: a field named `map` would otherwise bind the
         // output `map` local declared above, feeding the map into itself and
@@ -101,6 +104,9 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           type,
           encoders: encoders,
           encoderNames: encoderNames,
+          known: known,
+          wireTypes: field.wireElementTypes,
+          typeParams: paramSet,
         );
         body.add(Code('map[${dartStringLiteral(field.wireKey)}] = $value;'));
       }
@@ -135,6 +141,9 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
         recursion: recursion,
         encoders: encoders,
         encoderNames: encoderNames,
+        known: known,
+        wireTypes: field.wireElementTypes,
+        typeParams: typeParams,
       );
     }
     // A nullable field cannot have a member called on it without a guard, and
@@ -151,6 +160,9 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
       recursion: recursion,
       encoders: encoders,
       encoderNames: encoderNames,
+      known: known,
+      wireTypes: field.wireElementTypes,
+      typeParams: typeParams,
     );
     return '(() { final $local = this.${field.name}; '
         'return $local == null ? null : $expression; })()';

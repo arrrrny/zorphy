@@ -1236,12 +1236,42 @@ final _boundaryFields = <String, List<BoundaryField>>{
       type: 'Set<String?>',
       defaultValue: 'const <String?>{}',
     ),
+    // #1554: a Set nested in a List/Map whose element is a NON-primitive shape
+    // (Duration/Uri/Uint8List/node/type param). The boundary encoder used to
+    // emit these as raw Dart objects (JsonUnsupportedObjectError on jsonEncode).
+    BoundaryField(
+      name: 'durSets',
+      type: 'List<Set<Duration>>',
+      defaultValue: 'const <Set<Duration>>[]',
+    ),
+    BoundaryField(
+      name: 'uriSets',
+      type: 'List<Set<Uri>>',
+      defaultValue: 'const <Set<Uri>>[]',
+    ),
+    BoundaryField(
+      name: 'bytesSets',
+      type: 'List<Set<Uint8List>>',
+      defaultValue: 'const <Set<Uint8List>>[]',
+    ),
+    BoundaryField(
+      name: 'childSets',
+      type: 'List<Set<Child>>',
+      defaultValue: 'const <Set<Child>>[]',
+    ),
+    BoundaryField(
+      name: 'durMap',
+      type: 'Map<String, Set<Duration>>',
+      defaultValue: 'const <String, Set<Duration>>{}',
+    ),
   ],
   r'$Box': [
     BoundaryField(name: 'item', type: 'T'),
     // A type parameter ELEMENT of a Set: the boundary encoder must route it
     // through the caller's `encodeT` exactly as it does for `List<T>` (#1085).
     BoundaryField(name: 'sets', type: 'Set<T>'),
+    // #1554: a Set nested in a List, ELEMENT being the type parameter itself.
+    BoundaryField(name: 'setLists', type: 'List<Set<T>>'),
   ],
 };
 
@@ -1281,6 +1311,30 @@ void main() {
     'child': <String, Object?>{'sku': 'sku-1', 'price': 9.5},
     'status': 'active',
     'nullableSet': <Object?>['x', null, 'y'],
+    // #1554: nested Set payloads — the wire forms the fixed encoder must produce.
+    'durSets': <Object?>[
+      <Object?>[500000, 2000000],
+      <Object?>[],
+    ],
+    'uriSets': <Object?>[
+      <Object?>['https://b.example', 'https://a.example'],
+      <Object?>[],
+    ],
+    'bytesSets': <Object?>[
+      <Object?>['aGVsbG8='],
+      <Object?>[],
+    ],
+    'childSets': <Object?>[
+      <Object?>[
+        <String, Object?>{'sku': 'c-2', 'price': 2.0},
+        <String, Object?>{'sku': 'c-1', 'price': 1.0},
+      ],
+      <Object?>[],
+    ],
+    'durMap': <String, Object?>{
+      'k-1': <Object?>[3000000],
+      'k-2': <Object?>[],
+    },
   };
 
   final ok = Scalars.fromWire(wire);
@@ -1326,6 +1380,40 @@ void main() {
   check(
     v.nullableSet.length == 3 && v.nullableSet.contains(null),
     'Set<String?> decoded with a null element',
+  );
+  // #1554: nested Sets of non-primitive shapes decode element-wise.
+  final vDur0 = v.durSets[0].map((d) => d.inMicroseconds).toList()..sort();
+  check(
+    v.durSets.length == 2 &&
+        vDur0.join(',') == '500000,2000000' &&
+        v.durSets[1].isEmpty,
+    'List<Set<Duration>> decoded with microseconds',
+  );
+  final vUri0 = v.uriSets[0].map((u) => u.toString()).toList()..sort();
+  check(
+    v.uriSets.length == 2 &&
+        vUri0.join(',') == 'https://a.example,https://b.example' &&
+        v.uriSets[1].isEmpty,
+    'List<Set<Uri>> decoded',
+  );
+  check(
+    v.bytesSets.length == 2 &&
+        utf8.decode(v.bytesSets[0].single) == 'hello' &&
+        v.bytesSets[1].isEmpty,
+    'List<Set<Uint8List>> decoded from base64',
+  );
+  final vChild0 = v.childSets[0].map((c) => c.sku).toList()..sort();
+  check(
+    v.childSets.length == 2 &&
+        vChild0.join(',') == 'c-1,c-2' &&
+        v.childSets[1].isEmpty,
+    'List<Set<Child>> decoded element-wise',
+  );
+  check(
+    v.durMap.length == 2 &&
+        v.durMap['k-1']!.single.inMicroseconds == 3000000 &&
+        v.durMap['k-2']!.isEmpty,
+    'Map<String, Set<Duration>> decoded',
   );
   coverage('String');
   coverage('int');
@@ -1389,6 +1477,55 @@ void main() {
   final json = jsonEncode(encoded);
   check(json.contains('2026-11-23'), 'jsonEncode(toWire()) survives');
 
+  // #1554: nested Sets of every non-primitive shape encode as pure JSON wire
+  // values — sorted non-growable lists of microseconds / strings / base64 /
+  // maps, and a Map of such lists. Before the fix the nested Set elements were
+  // left as raw Dart objects and jsonEncode(encoded) above threw
+  // JsonUnsupportedObjectError.
+  final durSetsWire = encoded['durSets'] as List;
+  final durSet0Micros = (durSetsWire[0] as List).map((e) => e as int).toList()..sort();
+  check(
+    durSetsWire.length == 2 &&
+        durSet0Micros.join(',') == '500000,2000000' &&
+        (durSetsWire[1] as List).isEmpty,
+    'List<Set<Duration>> encodes as a sorted List<int> of microseconds',
+  );
+  final uriSetsWire = encoded['uriSets'] as List;
+  check(
+    uriSetsWire.length == 2 &&
+        (uriSetsWire[0] as List).every((e) => e is String) &&
+        (uriSetsWire[1] as List).isEmpty,
+    'List<Set<Uri>> encodes as a List<String>',
+  );
+  final bytesSetsWire = encoded['bytesSets'] as List;
+  check(
+    bytesSetsWire.length == 2 &&
+        (bytesSetsWire[0] as List).single == 'aGVsbG8=' &&
+        (bytesSetsWire[1] as List).isEmpty,
+    'List<Set<Uint8List>> encodes as base64 Strings',
+  );
+  final childSetsWire = encoded['childSets'] as List;
+  check(
+    childSetsWire.length == 2 &&
+        (childSetsWire[0] as List).every((e) => e is Map) &&
+        (childSetsWire[1] as List).isEmpty,
+    'List<Set<Child>> encodes as a List<Map>',
+  );
+  final durMapWire = encoded['durMap'] as Map;
+  check(
+    durMapWire['k-1'] is List &&
+        (durMapWire['k-1'] as List).single == 3000000 &&
+        (durMapWire['k-2'] as List).isEmpty,
+    'Map<String, Set<Duration>> encodes entry-wise',
+  );
+  var nestedGrowable = true;
+  try {
+    (durSetsWire[0] as List).add(1);
+  } on UnsupportedError {
+    nestedGrowable = false;
+  }
+  check(!nestedGrowable, 'a nested Set wire list is non-growable');
+
   // A real transport hop (encode -> JSON -> decode) round-trips every kind:
   // this is what a non-String map key, a Duration and a Uri must survive.
   final transported = jsonDecode(json) as Map<String, Object?>;
@@ -1414,6 +1551,39 @@ void main() {
   check(
     (encoded['tierCountsNullable'] as Map)['pro'] == 2,
     'Map<enum?,int> key encodes as its name',
+  );
+  // #1554: nested Sets survive the JSON transport hop element-wise.
+  final rtDur0 = rt.durSets[0].map((d) => d.inMicroseconds).toList()..sort();
+  check(
+    rt.durSets.length == 2 &&
+        rtDur0.join(',') == '500000,2000000' &&
+        rt.durSets[1].isEmpty,
+    'nested Duration Sets survive the transport hop',
+  );
+  final rtUri0 = rt.uriSets[0].map((u) => u.toString()).toList()..sort();
+  check(
+    rt.uriSets.length == 2 &&
+        rtUri0.join(',') == 'https://a.example,https://b.example' &&
+        rt.uriSets[1].isEmpty,
+    'nested Uri Sets survive the transport hop',
+  );
+  check(
+    rt.bytesSets.length == 2 &&
+        utf8.decode(rt.bytesSets[0].single) == 'hello' &&
+        rt.bytesSets[1].isEmpty,
+    'nested Uint8List Sets survive the transport hop',
+  );
+  final rtChild0 = rt.childSets[0].map((c) => c.sku).toList()..sort();
+  check(
+    rt.childSets.length == 2 &&
+        rtChild0.join(',') == 'c-1,c-2' &&
+        rt.childSets[1].isEmpty,
+    'nested Child Sets survive the transport hop',
+  );
+  check(
+    rt.durMap['k-1']!.single.inMicroseconds == 3000000 &&
+        rt.durMap['k-2']!.isEmpty,
+    'nested Set<Duration> map values survive the transport hop',
   );
 
   // strict mode rejects a duplicate wire element instead of silently losing
@@ -1493,6 +1663,13 @@ void main() {
         <String, Object?>{'n': 1},
         <String, Object?>{'n': 2},
       ],
+      'setLists': <Object?>[
+        <Object?>[
+          <String, Object?>{'n': 10},
+          <String, Object?>{'n': 20},
+        ],
+        <Object?>[],
+      ],
     },
     // The defaults are what makes the closure satisfy the codec-parameter
     // type: an optional named parameter with no default is implicitly
@@ -1519,6 +1696,40 @@ void main() {
   check(
     encodedSets.toSet().containsAll(<int>{1, 2}),
     'Set<T> elements encoded via encodeT',
+  );
+  // #1554: a Set nested in a List, ELEMENT being the type parameter, routes
+  // through encodeT/decodeT exactly like the flat Set<T> (#1085) and the fix
+  // keeps it JSON-encodable.
+  final boxSetListsEncoded = boxOk
+      .getOrThrow()
+      .toWire(
+        encodeT: (i, {depth = 0, maxDepth = 64}) =>
+            <String, Object?>{'n': i},
+      );
+  final setListsWire = boxSetListsEncoded['setLists'] as List;
+  check(
+    setListsWire.length == 2 &&
+        (setListsWire[0] as List).length == 2 &&
+        (setListsWire[0] as List).every((e) => (e as Map)['n'] is int) &&
+        (setListsWire[1] as List).isEmpty,
+    'List<Set<T>> encodes element-wise through encodeT',
+  );
+  final boxSetListsRt = Box.fromWire<int>(
+    <String, Object?>{
+      'item': <String, Object?>{'n': 41},
+      'sets': <Object?>[],
+      'setLists': setListsWire,
+    },
+    (raw, {mode = ZorphyWireMode.tolerant, depth = 0, maxDepth = 64}) =>
+        _decodeInt(raw),
+  );
+  check(boxSetListsRt.isOk, 'List<Set<T>> decodes through decodeT');
+  final boxRt0 = boxSetListsRt.getOrThrow().setLists[0].toList()..sort();
+  check(
+    boxSetListsRt.getOrThrow().setLists.length == 2 &&
+        boxRt0.join(',') == '10,20' &&
+        boxSetListsRt.getOrThrow().setLists[1].isEmpty,
+    'List<Set<T>> round-trips through encodeT/decodeT',
   );
   final boxBad = Box.fromWire<int>(
     <String, Object?>{'item': <String, Object?>{'n': 'x'}, 'sets': <Object?>[]},
@@ -1621,6 +1832,11 @@ final class Scalars {
   final EnhancedStatus status;
   final Set<String?> nullableSet;
   final Child child;
+  final List<Set<Duration>> durSets;
+  final List<Set<Uri>> uriSets;
+  final List<Set<Uint8List>> bytesSets;
+  final List<Set<Child>> childSets;
+  final Map<String, Set<Duration>> durMap;
   const Scalars.fromTrusted({
     this.s = 'def-s',
     this.i = 11,
@@ -1645,6 +1861,11 @@ final class Scalars {
     this.status = EnhancedStatus.active,
     this.nullableSet = const <String?>{},
     this.child = const Child.fromTrusted(sku: 'def', price: 0),
+    this.durSets = const <Set<Duration>>[],
+    this.uriSets = const <Set<Uri>>[],
+    this.bytesSets = const <Set<Uint8List>>[],
+    this.childSets = const <Set<Child>>[],
+    this.durMap = const <String, Set<Duration>>{},
   });
 
 ${_indent(_codecFor(scalars, _boundaryFields, additionalNodes: {'Child'}))}
@@ -1653,7 +1874,12 @@ ${_indent(_codecFor(scalars, _boundaryFields, additionalNodes: {'Child'}))}
 final class Box<T> {
   final T item;
   final Set<T> sets;
-  const Box.fromTrusted({required this.item, required this.sets});
+  final List<Set<T>> setLists;
+  const Box.fromTrusted({
+    required this.item,
+    required this.sets,
+    required this.setLists,
+  });
 
 ${_indent(_codecFor(box, _boundaryFields))}
 }
