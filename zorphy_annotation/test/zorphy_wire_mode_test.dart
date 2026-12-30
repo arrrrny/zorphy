@@ -35,11 +35,32 @@ void main() {
     });
 
     test('a codec not told a mode defaults to tolerant', () {
-      // Mirrors the generated `fromWire({ZorphyWireMode mode = tolerant})`.
-      ZorphyWireMode resolve({ZorphyWireMode mode = ZorphyWireMode.tolerant}) =>
-          mode;
-      expect(resolve(), ZorphyWireMode.tolerant);
-      expect(resolve(mode: ZorphyWireMode.strict), ZorphyWireMode.strict);
+      // A real default-taking call through the library, not a local lambda:
+      // an unrecognized wire name resolves to `unknownValue` with no
+      // violation when the mode is left out (tolerant), and is refused under
+      // strict. Pins the actual `ZorphyPatchWire.enumByName` default.
+      final tolerantViolations = <FieldViolation>[];
+      final tolerant = ZorphyPatchWire.enumByName<ZorphyWireMode>(
+        ZorphyWireMode.values,
+        'not-a-member',
+        '/mode',
+        tolerantViolations,
+        unknownValue: ZorphyWireMode.tolerant,
+      );
+      expect(tolerant, ZorphyWireMode.tolerant);
+      expect(tolerantViolations, isEmpty);
+
+      final strictViolations = <FieldViolation>[];
+      final strict = ZorphyPatchWire.enumByName<ZorphyWireMode>(
+        ZorphyWireMode.values,
+        'not-a-member',
+        '/mode',
+        strictViolations,
+        unknownValue: ZorphyWireMode.tolerant,
+        mode: ZorphyWireMode.strict,
+      );
+      expect(strict, isNull);
+      expect(strictViolations, hasLength(1));
     });
   });
 }
