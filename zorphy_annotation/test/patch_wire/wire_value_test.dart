@@ -288,7 +288,7 @@ void main() {
         expect(violations, hasLength(1), reason: '$bad');
         expect(violations.single.path, '/b');
         expect(violations.single.expected, 'Uint8List (List<int> bytes 0-255)');
-        expect(violations.single.actual, 'List<int> (${bad})');
+        expect(violations.single.actual, 'List<int> ("${bad}")');
       }
     });
 
