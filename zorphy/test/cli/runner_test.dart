@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zorphy/src/cli/commands/entity_commands.dart';
 import 'package:zorphy/src/cli/commands/update_commands.dart';
 import 'package:zorphy/src/cli/runner.dart';
 
@@ -187,6 +188,26 @@ void main() {
       final command = runner.commands['self-update'];
       expect(command, isA<SelfUpdateCommand>());
       expect((command! as SelfUpdateCommand).out, same(out));
+    });
+
+    // Review of #1497, #18: the paired runner test did not assert the three
+    // mutation registrations, so removing any would have gone unnoticed.
+    test('remove-field / add-variant / add-index are registered with the injected sinks', () {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final runner = buildZorphyRunner(output: out, errorOutput: err);
+      final remove = runner.commands['remove-field']! as RemoveFieldCommand;
+      final addVariant = runner.commands['add-variant']! as AddVariantCommand;
+      final addIndex = runner.commands['add-index']! as AddIndexCommand;
+      expect(remove, isA<RemoveFieldCommand>());
+      expect(addVariant, isA<AddVariantCommand>());
+      expect(addIndex, isA<AddIndexCommand>());
+      expect(remove.out, same(out));
+      expect(remove.err, same(err));
+      expect(addVariant.out, same(out));
+      expect(addVariant.err, same(err));
+      expect(addIndex.out, same(out));
+      expect(addIndex.err, same(err));
     });
   });
 

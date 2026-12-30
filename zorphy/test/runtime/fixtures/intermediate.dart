@@ -6,7 +6,7 @@
 // that emitter when the emission changes on purpose. The root patch is
 // reduced to the surface the intermediate extends.
 
-import 'package:zorphy_annotation/zorphy.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 abstract class Event {
   const Event({required this.id});
@@ -246,8 +246,11 @@ class SystemEventPatch extends EventPatch {
   }
 
   static ZorphyBoundaryResult<SystemEventPatch> fromWire(
-    Map<String, Object?> raw,
-  ) {
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
     final violations = <FieldViolation>[];
     final ops = ZorphyPatchWire.opsOf(raw, '', violations);
     final prefix = ZorphyPatchWire.opsPathOf(raw);

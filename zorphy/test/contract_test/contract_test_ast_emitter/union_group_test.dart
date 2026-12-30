@@ -67,6 +67,10 @@ void main() {
     expect(emitted, contains(r'$Shape.fromWire(missingDiscWire)'));
     expect(emitted, contains('final emptyWire = <String, Object?>{};'));
     expect(emitted, isNot(contains('unknownDisc')));
+    // The empty branch's missing-disc row pins the discriminator path. Without
+    // this the line-19 expectedPath mutant (`/` -> `*`) ships a generated test
+    // expecting `*type` and no assertion catches it (#1373).
+    expect(emitted, contains(r"v.path == '/\$type'"));
   });
 
   test('separates every pair of buildable variants by its salt', () {
@@ -96,5 +100,33 @@ void main() {
         reason: 'variant${pair[0]} vs variant${pair[1]}',
       );
     }
+  });
+
+  test('pins the per-variant salt baseline', () {
+    // The salt is `i * 10` and the sample builder emits it as the variant
+    // value (100 + salt). Pinning the emitted values kills the line-57
+    // negation mutant (`i * -10` -> 100/90/80) and the division mutant
+    // (`i / 10` -> 100/100/100), which the pairwise separation alone does
+    // not catch because negative or zero salts still separate (#1373).
+    final emitted = ContractTestAstEmitter().emit(
+      _union(<ZorphyContractVariantSpec>[
+        _variant('Circle'),
+        _variant('Square'),
+        _variant('Triangle'),
+      ]),
+    );
+
+    expect(
+      emitted,
+      contains('final variant0 = Circle.fromTrusted(value: 100)'),
+    );
+    expect(
+      emitted,
+      contains('final variant1 = Square.fromTrusted(value: 110)'),
+    );
+    expect(
+      emitted,
+      contains('final variant2 = Triangle.fromTrusted(value: 120)'),
+    );
   });
 }

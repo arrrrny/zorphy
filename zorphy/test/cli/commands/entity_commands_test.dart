@@ -34,6 +34,19 @@ void main() {
       }
     });
 
+    test('the create help keeps its hyphenated flags and phrases', () {
+      final usage = CreateCommand().argParser.usage;
+      expect(usage, contains('Principal-key'));
+      expect(usage, contains('comma-separated'));
+      expect(usage, contains('Replay-safety'));
+      expect(usage, contains('--no-replay-safe'));
+      expect(usage, contains('Preview without writing'));
+    });
+
+    test('new describes its quick-create shortcut', () {
+      expect(NewCommand().description, 'Quick-create a simple entity');
+    });
+
     test('a record-typed field reaches the entity as one field', () async {
       final code = await _run(CreateCommand(), [
         'create',
@@ -78,7 +91,37 @@ void main() {
           tmp.path,
           '--dry-run',
         ]),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('Invalid variant format'),
+          ),
+        ),
+      );
+    });
+
+    test('a variant with an empty name is an invalid argument', () async {
+      await expectLater(
+        _run(CreateCommand(), [
+          'create',
+          '--name',
+          'U',
+          '--archetype',
+          'union',
+          '--variant',
+          ':radius:double',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('Invalid variant format'),
+          ),
+        ),
       );
     });
 
@@ -477,6 +520,13 @@ void main() {
         isTrue,
         reason: 'order_item/order_item.dart must be generated',
       );
+      final nestedAddress = await File(
+        '${tmp.path}/order_address/order_address.dart',
+      ).readAsString();
+      expect(nestedAddress, contains('String get city;'));
+      final nestedItem = await File('${tmp.path}/order_item/order_item.dart')
+          .readAsString();
+      expect(nestedItem, contains('String get sku;'));
 
       final root = await File('${tmp.path}/order/order.dart').readAsString();
       // A null JSON value is an allowed `Object?` inference, never `dynamic?`.
@@ -516,6 +566,40 @@ void main() {
           File('${tmp.path}/order/order.dart').existsSync(),
           isFalse,
           reason: 'the root must not be emitted when a nested entity failed',
+        );
+      },
+    );
+
+    test(
+      'a nested grandchild scaffold failure aborts the root (exit 1)',
+      () async {
+        final file = File('${tmp.path}/deep.json');
+        await file.writeAsString(
+          jsonEncode({
+            'id': 1,
+            'address': {
+              'city': {'name': 'Izmir'},
+            },
+          }),
+        );
+        File('${tmp.path}/order_address_city').writeAsStringSync('');
+        final err = StringBuffer();
+        final runner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(FromJsonCommand(errorOutput: err));
+        final code = await runner.run([
+          'from-json',
+          file.path,
+          '--name',
+          'Order',
+          '--output',
+          tmp.path,
+        ]);
+        expect(code, 1);
+        expect(err.toString(), isNotEmpty);
+        expect(
+          File('${tmp.path}/order/order.dart').existsSync(),
+          isFalse,
+          reason: 'a failed grandchild must abort the root',
         );
       },
     );
@@ -617,9 +701,139 @@ void main() {
         '--dry-run',
       ]);
       expect(code, 0);
-      expect(out.toString(), contains('Created entity'));
+      final lines = out.toString().split('\n');
+      expect(lines[0], startsWith('Created entity: '));
+      expect(lines[1], isEmpty);
+      expect(lines[2], 'Next steps:');
+      expect(lines[3], '  1. Run: dart run build_runner build');
+      expect(lines[4], startsWith('  2. Import and use your '));
       expect(err.toString(), isEmpty);
     });
+
+    test(
+      'new writes its created-entity line to the injected output sink',
+      () async {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final runner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(NewCommand(output: out, errorOutput: err));
+        final code = await runner.run([
+          'new',
+          '--name',
+          'Person',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]);
+        expect(code, 0);
+        expect(out.toString(), contains('Created entity: '));
+        expect(err.toString(), isEmpty);
+      },
+    );
+
+    test(
+      'enum writes its created-enum line to the injected output sink',
+      () async {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final runner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(EnumCommand(output: out, errorOutput: err));
+        final code = await runner.run([
+          'enum',
+          '--name',
+          'Color',
+          '--value',
+          'red',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]);
+        expect(code, 0);
+        expect(out.toString(), contains('Created enum: '));
+        expect(err.toString(), isEmpty);
+      },
+    );
+
+    test(
+      'add-field reports the field count on success and the error on failure',
+      () async {
+        final created = await _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Grow',
+          '--output',
+          tmp.path,
+        ]);
+        expect(created, 0);
+
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final okRunner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(AddFieldCommand(output: out, errorOutput: err));
+        final ok = await okRunner.run([
+          'add-field',
+          '--name',
+          'Grow',
+          '--field',
+          'extra:int',
+          '--output',
+          tmp.path,
+        ]);
+        expect(ok, 0);
+        expect(out.toString(), contains('Added 1 field(s) to Grow'));
+        expect(err.toString(), isEmpty);
+
+        final failOut = StringBuffer();
+        final failErr = StringBuffer();
+        final failRunner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(AddFieldCommand(output: failOut, errorOutput: failErr));
+        final failed = await failRunner.run([
+          'add-field',
+          '--name',
+          'Missing',
+          '--field',
+          'x:int',
+          '--output',
+          tmp.path,
+        ]);
+        expect(failed, 1);
+        expect(failErr.toString(), isNotEmpty);
+        expect(failOut.toString(), isEmpty);
+      },
+    );
+
+    test(
+      'from-json reports a missing path and a created entity on the sinks',
+      () async {
+        final pathOut = StringBuffer();
+        final pathErr = StringBuffer();
+        final pathRunner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(FromJsonCommand(output: pathOut, errorOutput: pathErr));
+        final usage = await pathRunner.run(['from-json']);
+        expect(usage, 2);
+        expect(pathErr.toString(), contains('Error: JSON file path required'));
+        expect(pathOut.toString(), isEmpty);
+
+        final file = File('${tmp.path}/sink.json');
+        await file.writeAsString(jsonEncode({'id': 1}));
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final okRunner = CommandRunner<int>('zorphy_cli', '')
+          ..addCommand(FromJsonCommand(output: out, errorOutput: err));
+        final code = await okRunner.run([
+          'from-json',
+          file.path,
+          '--name',
+          'Payload',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]);
+        expect(code, 0);
+        expect(out.toString(), contains('Created entity: '));
+        expect(err.toString(), isEmpty);
+      },
+    );
 
     test('a command error lands on the injected error sink', () async {
       final out = StringBuffer();
@@ -630,6 +844,135 @@ void main() {
       expect(code, 1);
       expect(out.toString(), isEmpty);
       expect(err.toString(), contains('File not found'));
+    });
+  });
+
+  group('v3 scaffolding flags (issue #1456)', () {
+    test('create emits field annotations from the meta grammar', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Payment2',
+        '--field',
+        'id:String',
+        '--field',
+        'ssn:String:json=ssn;redacted',
+        '--field',
+        'active:bool:domainBool',
+        '--field',
+        'score:int:includeInDigest=false',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final file = File('${tmp.path}/payment2/payment2.dart');
+      final content = file.readAsStringSync();
+      expect(content, contains("@ZorphyField(wireName: 'ssn')"));
+      expect(content, contains('@ZorphyRedacted()'));
+      expect(content, contains('@ZorphyDomainBool()'));
+      expect(content, contains('@ZorphyField(includeInDigest: false)'));
+    });
+
+    test(
+      'create emits entity schemaVersion/migrateWireName/discriminator',
+      () async {
+        final code = await _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Order',
+          '--field',
+          'id:String',
+          '--schema-version',
+          '2',
+          '--migrate-wire-name',
+          'migrateEntity',
+          '--discriminator',
+          'kind',
+          '--output',
+          tmp.path,
+          '--dry-run',
+        ]);
+        expect(code, 0);
+        // Re-run without dry-run to inspect the written file.
+        final code2 = await _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Order2',
+          '--field',
+          'id:String',
+          '--schema-version',
+          '2',
+          '--migrate-wire-name',
+          'migrateEntity',
+          '--output',
+          tmp.path,
+        ]);
+        expect(code2, 0);
+        final content = File('${tmp.path}/order2/order2.dart')
+            .readAsStringSync();
+        expect(content, contains('schemaVersion: 2'));
+        expect(content, contains('migrateWireName: #migrateEntity'));
+      },
+    );
+
+    test('create emits intent name and identity symbols', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Pay',
+        '--archetype',
+        'intent',
+        '--replay-safe',
+        '--intent-name',
+        'PayIntent',
+        '--intent-identity',
+        'target,refreshKey',
+        '--field',
+        'target:String',
+        '--field',
+        'refreshKey:String',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final content = File('${tmp.path}/pay/pay.dart').readAsStringSync();
+      expect(content, contains("name: 'PayIntent'"));
+      expect(content, contains('identity: [#target, #refreshKey]'));
+    });
+
+    test('create emits a path index with @ZorphyIndex.path', () async {
+      final code = await _run(CreateCommand(), [
+        'create',
+        '--name',
+        'Order3',
+        '--field',
+        'id:String',
+        '--index-path',
+        'current.observedAtMillis',
+        '--output',
+        tmp.path,
+      ]);
+      expect(code, 0);
+      final content = File('${tmp.path}/order3/order3.dart').readAsStringSync();
+      expect(
+        content,
+        contains("@ZorphyIndex.path(['current.observedAtMillis'])"),
+      );
+    });
+
+    test('an invalid --schema-version is a clean argument error', () async {
+      await expectLater(
+        _run(CreateCommand(), [
+          'create',
+          '--name',
+          'Bad',
+          '--schema-version',
+          'two',
+          '--output',
+          tmp.path,
+        ]),
+        throwsA(isA<ArgumentError>()),
+      );
     });
   });
 }

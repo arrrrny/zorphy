@@ -252,7 +252,7 @@ void main() {
       final diagnostics = validator.validateSource(
         _archetypeSource(
           annotation: '@ZorphyIntent(replaySafe: true)',
-          members: '  Duration when = Duration.zero;',
+          members: '  Payload when;',
         ),
         filePath: 'lib/nodes.dart',
       );
@@ -260,7 +260,7 @@ void main() {
       final d = diagnostics.single;
       expect(d.codeName, 'ZORPHY_E004');
       expect(d.message, contains('"when"'));
-      expect(d.message, contains('"Duration"'));
+      expect(d.message, contains('"Payload"'));
       expect(d.fixHint, contains('canonical JSON type'));
     });
 
@@ -277,7 +277,9 @@ void main() {
               '  List<String> f = [];\n'
               '  DateTime g = DateTime.utc(2020);\n'
               '  Map<Object, Object?> h = {};\n'
-              '  List<Object?> i = [];',
+              '  List<Object?> i = [];\n'
+              '  Duration j = Duration.zero;\n'
+              '  Uri k = Uri();',
         ),
         filePath: 'lib/nodes.dart',
       );
@@ -288,7 +290,7 @@ void main() {
       final diagnostics = validator.validateSource(
         _archetypeSource(
           annotation: '@ZorphyIntent(replaySafe: true)',
-          members: '  Duration a, b;',
+          members: '  Payload a, b;',
         ),
         filePath: 'lib/nodes.dart',
       );
@@ -313,7 +315,7 @@ void main() {
       final diagnostics = validator.validateSource(
         _archetypeSource(
           annotation: '@ZorphyIntent(replaySafe: true)',
-          members: '  Duration get when;',
+          members: '  Payload get when;',
         ),
         filePath: 'lib/nodes.dart',
       );
@@ -358,7 +360,7 @@ void main() {
         'import \'package:zorphy_annotation/zorphy_annotation.dart\';\n'
         '@ZorphyIntent()\n'
         'abstract class Nodes {\n'
-        '  Duration when = Duration.zero;\n'
+        '  Payload when;\n'
         '}\n',
         filePath: 'lib/nodes.dart',
       );
@@ -450,7 +452,7 @@ void main() {
         "part 'nodes.zorphy.dart';\n"
         '@z.ZorphyIntent(replaySafe: true)\n'
         'abstract class \$Nodes {\n'
-        '  Duration get bad;\n'
+        '  Payload get bad;\n'
         '}\n',
         filePath: 'lib/nodes.dart',
       );

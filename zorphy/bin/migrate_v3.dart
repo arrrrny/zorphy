@@ -11,8 +11,9 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:zorphy/src/migration/migrate_v3_runner.dart';
+import 'package:zorphy/src/version.dart';
 
-const _version = '3.0.0';
+const _version = packageVersion;
 
 Future<void> main(List<String> args) async {
   final parser = ArgParser()

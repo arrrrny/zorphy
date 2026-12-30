@@ -20,10 +20,28 @@
 library;
 
 import 'archetype_bases.dart';
+import 'equality.dart';
+import 'query/compare.dart';
 import 'zorphy_field.dart';
 
 part 'zorphy_predicates_operators.dart';
 part 'zorphy_predicates_combinators.dart';
+
+/// Reads a boolean wire flag, rejecting a non-null non-bool value with a
+/// [FormatException] instead of coercing it (issue #1444). A missing/null
+/// flag takes [defaultValue].
+bool _wireBoolFlag(
+  Object? value,
+  Map<String, Object?> wire,
+  String key, {
+  bool defaultValue = false,
+}) {
+  if (value == null) return defaultValue;
+  if (value is bool) return value;
+  throw FormatException(
+    'Invalid ZorphyFilter wire ($key must be a bool, got ${value.runtimeType}): $wire',
+  );
+}
 
 /// A typed predicate over an entity [T], built from its [ZorphyField]s.
 sealed class ZorphyFilter<T> {
@@ -151,7 +169,12 @@ sealed class ZorphyFilter<T> {
         value is String
             ? value
             : throw _badWire(wire, 'value must be a string'),
-        caseSensitive: caseSensitive is! bool || caseSensitive,
+        caseSensitive: _wireBoolFlag(
+          caseSensitive,
+          wire,
+          'caseSensitive',
+          defaultValue: true,
+        ),
       ),
       'startsWith' => ZorphyStartsWith<T>(
         field,
@@ -185,7 +208,13 @@ sealed class ZorphyFilter<T> {
   /// Rejects a nested wire that is deeper than [maxDepth] or cyclic before
   /// [resolveNested] recurses into it. The nested decode restarts at depth 0,
   /// so this walk is what carries the remaining budget across the boundary.
+  ///
+  /// Every `Map` child is normalized to a string-keyed view and the same
+  /// original always yields the same view, so cycle detection by identity also
+  /// catches an untyped `Map<dynamic, dynamic>` child that references itself
+  /// (issue #1444 — the old `is Map<String, Object?>` check skipped it).
   static void _checkNestedWire(Map<String, Object?> wire, int maxDepth) {
+    final views = <Object, Map<String, Object?>>{};
     final pending = <(Map<String, Object?>, int, bool)>[(wire, 0, false)];
     final onPath = <Map<String, Object?>>{};
     while (pending.isNotEmpty) {
@@ -204,26 +233,44 @@ sealed class ZorphyFilter<T> {
         throw _badWire(node, 'the filter wire is cyclic');
       }
       pending.add((node, depth, true));
-      for (final child in _wireChildren(node)) {
+      for (final child in _wireChildren(node, views)) {
         pending.add((child, depth + 1, false));
       }
     }
   }
 
   /// The child wires a filter wire nests: `filter` for `not` / `nested`, and
-  /// each element of `filters` for `and` / `or`.
+  /// each element of `filters` for `and` / `or`. An untyped `Map` child is
+  /// normalized to a string-keyed view, cached per original in [views] so
+  /// cycle detection by identity still sees it (issue #1444).
   static Iterable<Map<String, Object?>> _wireChildren(
     Map<String, Object?> wire,
+    Map<Object, Map<String, Object?>> views,
   ) sync* {
+    Map<String, Object?>? asWire(Object? child) {
+      if (child is Map<String, Object?>) return child; // typed: identity
+      if (child is! Map) return null;
+      return views.putIfAbsent(child, () {
+        final result = <String, Object?>{};
+        for (final entry in child.entries) {
+          final key = entry.key;
+          if (key is! String) return <String, Object?>{'__invalid__': child};
+          result[key] = entry.value;
+        }
+        return result;
+      });
+    }
+
     switch (wire['op']) {
       case 'not' || 'nested':
-        final child = wire['filter'];
-        if (child is Map<String, Object?>) yield child;
+        final child = asWire(wire['filter']);
+        if (child != null) yield child;
       case 'and' || 'or':
         final children = wire['filters'];
         if (children is List) {
           for (final child in children) {
-            if (child is Map<String, Object?>) yield child;
+            final wired = asWire(child);
+            if (wired != null) yield wired;
           }
         }
     }

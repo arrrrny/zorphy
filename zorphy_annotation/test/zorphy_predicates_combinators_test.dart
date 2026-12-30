@@ -190,4 +190,117 @@ void main() {
       );
     },
   );
+
+  test(
+    'combinators part: ZorphySort does not throw on mismatched Comparable',
+    () {
+      // int vs String are both Comparable but of incompatible runtime types:
+      // the old inline compareTo threw a raw TypeError; now a tie (no crash).
+      final mixedSort = ZorphySort<Item>(field: ItemFields.mixed);
+      expect(
+        mixedSort.compare(
+          const Item('t1', 1, null, 5),
+          const Item('s1', 2, null, 'str'),
+        ),
+        0,
+      );
+      expect(
+        mixedSort.compare(
+          const Item('s1', 2, null, 'str'),
+          const Item('t1', 1, null, 5),
+        ),
+        0,
+      );
+    },
+  );
+
+  test(
+    'combinators part: ZorphyKeySort does not throw on mismatched Comparable',
+    () {
+      final keySort = ZorphyKeySort<Item>(components: [ItemFields.mixed]);
+      expect(
+        keySort.compare(
+          const Item('t1', 1, null, 5),
+          const Item('s1', 2, null, 'str'),
+        ),
+        0,
+      );
+    },
+  );
+
+  test('combinators part: ZorphySort.fromWire rejects a non-bool descending/nullsFirst', () {
+    expect(
+      () => ZorphySort.fromWire<Item>({
+        'field': '/qty',
+        'descending': 'true',
+      }, (pointer) => ItemFields.all.byPointer(pointer)),
+      throwsFormatException,
+    );
+    expect(
+      () => ZorphySort.fromWire<Item>({
+        'field': '/qty',
+        'nullsFirst': 1,
+      }, (pointer) => ItemFields.all.byPointer(pointer)),
+      throwsFormatException,
+    );
+    // absent/null still defaults (false) rather than throwing
+    final defaulted = ZorphySort.fromWire<Item>({
+      'field': '/qty',
+    }, (pointer) => ItemFields.all.byPointer(pointer));
+    expect(defaulted.descending, isFalse);
+    expect(defaulted.nullsFirst, isFalse);
+  });
+
+  test('combinators part: ZorphyAnd/ZorphyOr snapshot their filters list', () {
+    final andFilters = <ZorphyFilter<Item>>[ZorphyEquals(ItemFields.id, 'a1')];
+    final and = ZorphyAnd(andFilters);
+    andFilters.add(ZorphyEquals(ItemFields.id, 'nonexistent'));
+    expect(
+      and.matches(a),
+      isTrue,
+      reason: 'snapshot: the added filter is not in the and',
+    );
+
+    final orFilters = <ZorphyFilter<Item>>[
+      ZorphyEquals(ItemFields.id, 'nonexistent'),
+    ];
+    final or = ZorphyOr(orFilters);
+    orFilters.add(ZorphyEquals(ItemFields.id, 'a1'));
+    expect(
+      or.matches(a),
+      isFalse,
+      reason: 'snapshot: the added filter is not in the or',
+    );
+  });
+
+  test('combinators part: ordering operators do not throw on mismatched Comparable', () {
+    // _cmp: int vs String are Comparable but incomparable → no match, no TypeError.
+    for (final f in <ZorphyFilter<Item>>[
+      ZorphyLessThan(ItemFields.mixed, 'str'),
+      ZorphyLessThanOrEqual(ItemFields.mixed, 'str'),
+      ZorphyGreaterThan(ItemFields.mixed, 'str'),
+      ZorphyGreaterThanOrEqual(ItemFields.mixed, 'str'),
+    ]) {
+      expect(
+        f.matches(const Item('t1', 1, null, 5)),
+        isFalse,
+        reason: '${f.runtimeType} int vs String',
+      );
+    }
+    // same-typed operands still order (no regression)
+    expect(
+      ZorphyLessThan(
+        ItemFields.mixed,
+        'str',
+      ).matches(const Item('s1', 2, null, 'abc')),
+      isTrue,
+    );
+    expect(
+      ZorphyGreaterThan(
+        ItemFields.mixed,
+        'str',
+      ).matches(const Item('s1', 2, null, 'zZ')),
+      isTrue,
+    );
+  });
 }

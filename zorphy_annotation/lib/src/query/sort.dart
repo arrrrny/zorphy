@@ -1,3 +1,4 @@
+import 'compare.dart';
 import 'field.dart';
 
 /// Represents a sort operation on a field
@@ -30,11 +31,7 @@ class Sort<TEntity> {
     if (valA == null) return descending ? 1 : -1;
     if (valB == null) return descending ? -1 : 1;
 
-    int result = 0;
-    if (valA is Comparable && valB is Comparable) {
-      result = valA.compareTo(valB);
-    }
-
+    final result = compareComparable(valA, valB) ?? 0;
     return descending ? -result : result;
   }
 }

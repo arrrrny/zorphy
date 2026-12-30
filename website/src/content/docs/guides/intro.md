@@ -55,5 +55,5 @@ You get:
 ## What to explore next
 
 - Feature tour: see what the generator can produce.
-- [Migrating v2 → v3](https://github.com/arrrrny/zorphy#v3-migration): the codemod and the side-by-side table.
+- [Migrating v2 → v3](https://github.com/arrrrny/zorphy#migrating-v2--v3): the codemod and the side-by-side table.
 - Examples: each page mirrors a repo example with short, practical notes.

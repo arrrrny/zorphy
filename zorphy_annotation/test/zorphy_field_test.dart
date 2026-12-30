@@ -835,14 +835,14 @@ void main() {
         );
       });
 
-      test('a non-bool nullsFirst on the wire decodes as the default', () {
+      test('a non-bool nullsFirst on the wire throws FormatException (issue #1444)', () {
         expect(
-          ZorphySort.fromWire<Listing>({
+          () => ZorphySort.fromWire<Listing>({
             'field': '/note',
             'descending': false,
             'nullsFirst': 'true',
-          }, (pointer) => ListingFields.all.byPointer(pointer)).nullsFirst,
-          isFalse,
+          }, (pointer) => ListingFields.all.byPointer(pointer)),
+          throwsFormatException,
         );
       });
 

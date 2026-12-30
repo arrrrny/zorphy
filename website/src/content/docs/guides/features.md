@@ -29,8 +29,10 @@ Zorphy keeps the source declarations tiny and pushes the heavy lifting into gene
 
 ## Query helpers
 
-- A reflection-free `Entity.descriptor` exposing `Field<E, T>` selectors.
-- Built-in filter operators: `eq`, `gt`, `lt`, `contains`, `and`, `or`.
+- A reflection-free `Entity.descriptor` exposing `ZorphyField<E, T>` selectors.
+- Built-in filter operators: `equals`, `notEquals`, `lessThan`, `greaterThan`,
+  `contains`, `oneOf`, combined with `ZorphyAnd` / `ZorphyOr` (or the chained
+  `and` / `or`).
 - In-memory query helpers for quick iteration.
 
 ## Patches and three-way sync

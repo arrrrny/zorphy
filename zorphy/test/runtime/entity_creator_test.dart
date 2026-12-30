@@ -220,18 +220,22 @@ void main() {
       expect(r.content, isNot(contains('JsonValue')));
     });
 
-    test('member:wire emits a JsonValue annotation', () async {
-      final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
-        EnumConfig(
-          name: 'Status',
-          values: const ['Active:active'],
-          dryRun: true,
-        ),
-      );
-      expect(r.isSuccess, isTrue);
-      expect(r.content, contains('JsonValue'));
-      expect(r.content, contains('json_annotation'));
-    });
+    test(
+      'member:wire emits the member without a JsonValue annotation',
+      () async {
+        final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
+          EnumConfig(
+            name: 'Status',
+            values: const ['Active:active'],
+            dryRun: true,
+          ),
+        );
+        expect(r.isSuccess, isTrue);
+        expect(r.content, contains('Active'));
+        expect(r.content, isNot(contains('JsonValue')));
+        expect(r.content, isNot(contains('json_annotation')));
+      },
+    );
 
     test('all-pairs equal emits no JsonValue import or annotation', () async {
       final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
@@ -248,7 +252,7 @@ void main() {
     });
 
     test(
-      'any unequal pair emits JsonValue exactly once (L212 pairs check)',
+      'any unequal pair emits no JsonValue and no json_annotation import',
       () async {
         final r = await EntityCreator(baseOutputDir: sandboxPath).createEnum(
           EnumConfig(
@@ -258,16 +262,17 @@ void main() {
           ),
         );
         expect(r.isSuccess, isTrue);
-        // Count, don't just `contains` — a mutant emitting the import twice
-        // must be killed, which is what "exactly once" in the name promises.
+        // Count, don't just `contains` — a mutant emitting the import or
+        // annotation must be killed.
         expect(
           RegExp(r'package:json_annotation/json_annotation\.dart')
               .allMatches(r.content)
               .length,
-          1,
+          0,
         );
-        expect(r.content, contains("@JsonValue('active')"));
-        expect(r.content, contains("@JsonValue('pending')"));
+        expect(RegExp(r'JsonValue').allMatches(r.content).length, 0);
+        expect(r.content, contains('Active'));
+        expect(r.content, contains('Pending'));
       },
     );
 
@@ -894,8 +899,11 @@ void main() {
           dryRun: true,
         );
         expect(r.isSuccess, isTrue);
-        // The field anchors at the CLASS body's `{`, so it precedes the
-        // static field's map literal instead of landing inside it.
+        // Append behavior (criterion 1): the new field is the LAST member,
+        // after the static field and its map literal — not inserted inside
+        // the nested brace and not before the existing member. The old
+        // regex prepended here; the cli field_helpers_test pins this
+        // corrected append (and the test name says "inserts after it").
         final classBrace = r.content.indexOf('{');
         final mapBrace = r.content.indexOf(
           '{',
@@ -903,8 +911,12 @@ void main() {
         );
         final zz = r.content.indexOf('zz');
         expect(mapBrace, isNonNegative);
-        expect(zz, greaterThan(classBrace));
-        expect(zz, lessThan(mapBrace));
+        expect(zz, greaterThan(classBrace)); // inside the class, after `{`
+        expect(zz, greaterThan(mapBrace)); // append: after the static field
+        // The existing static field is intact (not clobbered or split by
+        // the insertion).
+        expect(r.content, contains('static const m = <String, int>{};'));
+        expect(r.content.trim().endsWith('int get zz;\n}'), isTrue);
       },
     );
 

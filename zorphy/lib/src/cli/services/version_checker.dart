@@ -170,7 +170,7 @@ class VersionChecker {
           success: true,
           message:
               'Successfully updated $packageName. '
-              'Run `zorphy_cli --version` to verify.',
+              'Run `zorphy --version` to verify.',
         );
       } else {
         return UpdateResult(
@@ -202,9 +202,9 @@ class VersionChecker {
     final updateResult = await performUpdate();
     if (!updateResult.success) return updateResult;
 
-    // Verify by running zorphy_cli --version
+    // Verify by running zorphy --version
     try {
-      final verifyResult = await _runProcess('zorphy_cli', ['--version']);
+      final verifyResult = await _runProcess('zorphy', ['--version']);
       if (verifyResult.exitCode == 0) {
         final newVersion = verifyResult.stdout.toString().trim();
         return UpdateResult(
@@ -217,7 +217,7 @@ class VersionChecker {
           success: true,
           message:
               'Update applied but version verification failed. '
-              'Run `zorphy_cli --version` to check manually.',
+              'Run `zorphy --version` to check manually.',
         );
       }
     } on Object catch (e, st) {
@@ -227,13 +227,26 @@ class VersionChecker {
         success: true,
         message:
             'Update applied but could not verify. '
-            'Run `zorphy_cli --version` to check.',
+            'Run `zorphy --version` to check.',
         stackTrace: st.toString(),
       );
     }
   }
 
-  /// Extract the latest stable version from the pub.dev API response JSON.
+  /// Parses [version] into a semver [Version], tolerating the CLI's shorthand:
+  /// a leading `v` is stripped and missing numeric parts are padded with zero
+  /// (`3.8` → `3.8.0`, `3.8-dev.1` → `3.8.0-dev.1`). Returns null when the text
+  /// is not a version at all.
+  static Version? tryParseVersion(String version) =>
+      _VersionCheckerInternal.tryParseVersion(version);
+
+  /// The most response bytes this checker buffers.
+  ///
+  /// The real `/api/packages/zorphy` document is ~120 KB at 109 versions, so
+  /// 1 MiB leaves ~8x headroom while bounding what a malformed or hostile
+  /// response can make the CLI hold in memory.
+  static const int maxResponseBytes = _VersionCheckerInternal.maxResponseBytes;
+
   /// Fetch JSON from a URL.
   Future<String> _doFetchJson(String url) async {
     if (fetchJson != null) {

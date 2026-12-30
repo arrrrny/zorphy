@@ -360,6 +360,44 @@ abstract final class ZorphyPatchWire {
     decodeValue: decodeValue,
   );
 
+  /// A `Set` field's wire value (a JSON array) decoded into a [Set], with
+  /// strict-mode duplicate detection (#1451 / issue #1024 parity): in strict
+  /// mode a repeated element is a named `duplicateElement` violation and the
+  /// read fails, instead of the silent cardinality loss a bare `toSet()`
+  /// causes; tolerant mode dedups.
+  static Set<E>? setValue<E>(
+    Object? raw,
+    String path,
+    List<FieldViolation> violations, {
+    required bool strict,
+    required E? Function(
+      Object? value,
+      String path,
+      List<FieldViolation> violations,
+    )
+    decodeElement,
+  }) {
+    final list = _listValue<E>(raw, path, violations, decodeElement);
+    if (list == null) return null;
+    if (strict) {
+      final seen = <E>{};
+      for (var i = 0; i < list.length; i++) {
+        if (!seen.add(list[i])) {
+          violations.add(
+            FieldViolation(
+              path: '$path/$i',
+              expected: 'unique Set element (strict mode)',
+              actual: _describe(list[i]),
+              code: 'duplicateElement',
+            ),
+          );
+          return null;
+        }
+      }
+    }
+    return list.toSet();
+  }
+
   /// The delta [raw] carries for a map field, or `null` when it could not be
   /// decoded in full.
   ///

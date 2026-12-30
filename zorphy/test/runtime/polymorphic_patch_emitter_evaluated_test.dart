@@ -325,11 +325,12 @@ void main() {
       expect(has(src, "wire['n'] = this.n.valueOrNull;"), isTrue);
       expect(has(src, "wire['opt'] = this.opt.valueOrNull;"), isTrue);
       // A Set is not JSON-encodable as an instance: it goes element-wise to a
-      // List, so the transport hop survives (#1002).
+      // sorted List, so the transport hop survives (#1002; ordering parity
+      // with the boundary codec, #1451).
       expect(
         has(
           src,
-          "wire['set'] = this.set.valueOrNull?.map((element) => element).toList();",
+          "wire['set'] = (() { final _src = this.set.valueOrNull?.map((element) => element); if (_src == null) return null; final _l = List<Object?>.of(_src, growable: false); _l.sort(); return _l; })();",
         ),
         isTrue,
       );
@@ -362,7 +363,7 @@ void main() {
       expect(
         has(
           src,
-          "wire['statusSet'] = this.statusSet.valueOrNull ?.map((element) => EnumName(element).name) .toList();",
+          "wire['statusSet'] = (() { final _src = this.statusSet.valueOrNull?.map( (element) => EnumName(element).name, ); if (_src == null) return null; final _l = List<Object?>.of(_src, growable: false); _l.sort(); return _l; })();",
         ),
         isTrue,
       );
@@ -871,7 +872,10 @@ void main() {
         isTrue,
       );
       expect(
-        has(src, 'final decoded = NoteSharedPatch.fromWire(ops);'),
+        has(
+          src,
+          'final decoded = NoteSharedPatch.fromWire( ops, mode: mode, maxDepth: maxDepth, depth: depth, );',
+        ),
         isTrue,
       );
       expect(has(src, "final sharedKeys = const <String>['id'];"), isTrue);
@@ -2445,14 +2449,14 @@ void main() {
       );
     });
 
-    test('a Set decodes through listValue and rebuilds the set '
+    test('a Set decodes through setValue and rebuilds the set '
         '(line 1738 == guard)', () {
       final src = _emitter.emitStandalone(
         name: 'Doc',
         fields: [field('set', 'Set<String>')],
       );
-      expect(has(src, 'ZorphyPatchWire.listValue<String>('), isTrue);
-      expect(has(src, ')?.toSet();'), isTrue);
+      expect(has(src, 'ZorphyPatchWire.setValue<String>('), isTrue);
+      expect(has(src, 'strict: mode == ZorphyWireMode.strict,'), isTrue);
     });
   });
 }

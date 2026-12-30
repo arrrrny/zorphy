@@ -89,5 +89,36 @@ void main() {
       expect(body, isNot(contains('validMap(')));
       expect(body, isNot(contains('base1')));
     });
+
+    test('an ignored field is never corrupted', () {
+      final emitted = MockFixtureEmitter().emitForNode(
+        _intent(
+          className: r'$IgnoredIntent',
+          fields: const [
+            ZorphyFieldIr(name: 'name', type: 'String'),
+            ZorphyFieldIr(name: 'scratch', type: 'String?', isIgnored: true),
+          ],
+        ),
+      );
+
+      final body = _corruptMapsBody(emitted);
+      expect(body, contains("..remove('name')"));
+      expect(body, isNot(contains('scratch')));
+    });
+
+    test('a non-nullable field with a constructor default is not removed', () {
+      final emitted = MockFixtureEmitter().emitForNode(
+        _intent(
+          className: r'$DefaultedIntent',
+          fields: const [
+            ZorphyFieldIr(name: 'count', type: 'int', constructorDefault: '7'),
+          ],
+        ),
+      );
+
+      final body = _corruptMapsBody(emitted);
+      expect(body, isNot(contains("..remove('count')")));
+      expect(body, contains("['count'] = 'not-an-int'"));
+    });
   });
 }

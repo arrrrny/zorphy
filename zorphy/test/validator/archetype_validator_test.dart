@@ -177,9 +177,11 @@ class $Invoice {
                 r'''
 part 'nodes.zorphy.dart';
 
+class Payload;
+
 @ZorphyIntent(replaySafe: true)
 class $Charge {
-  Duration get chargedAt;
+  Payload get chargedAt;
 }
 ''',
             filePath: 'nodes.dart',
@@ -236,9 +238,11 @@ class $Charge {
               r'''
 part 'nodes.zorphy.dart';
 
+class Payload;
+
 @ZorphyIntent(replaySafe: true)
 class $Charge {
-  Duration first, second;
+  Payload first, second;
 }
 ''',
           filePath: 'nodes.dart',
@@ -397,16 +401,17 @@ class $Invoice {
         _annotationImport +
             r'''
 part 'go.zorphy.dart';
+class Payload;
 @ZorphyIntent(replaySafe: true)
 class $Go {
-  Duration get when;
+  Payload get when;
 }
 ''',
         filePath: 'go.dart',
       );
       final e004 = diagnostics.firstWhere((d) => d.codeName == 'ZORPHY_E004');
       expect(e004.message, contains('"when"'));
-      expect(e004.message, contains('Duration'));
+      expect(e004.message, contains('Payload'));
     });
 
     test('a field declaration with no type is skipped', () {
@@ -447,5 +452,78 @@ class $Go {
       );
       expect(withoutPath.render(), 'ZORPHY_E002 [warning] 1:1 — m (fix: f)');
     });
+  });
+
+  group('ZorphyArchetypeValidator — #1435 Uri/Duration admitted', () {
+    test(
+      'accepts @ZorphyIntent fields typed Uri, Uri?, Duration, Duration?, '
+      'List<Uri> and Map<String, Duration> with zero ZORPHY_E004 (#1435)',
+      () {
+        const validator = ZorphyArchetypeValidator();
+        final diagnostics = validator.validateSource(
+          _annotationImport +
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+class $Charge {
+  Uri get homepage;
+  Uri? maybeUri;
+  Duration get timeout;
+  Duration? maybeDuration;
+  List<Uri> endpoints;
+  Map<String, Duration> limits;
+}
+''',
+          filePath: 'nodes.dart',
+        );
+
+        expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isFalse);
+      },
+    );
+
+    test('negative control: a dynamic-typed field still emits ZORPHY_E004', () {
+      const validator = ZorphyArchetypeValidator();
+      final diagnostics = validator.validateSource(
+        _annotationImport +
+            r'''
+part 'nodes.zorphy.dart';
+
+@ZorphyIntent(replaySafe: true)
+class $Charge {
+  dynamic get payload;
+}
+''',
+        filePath: 'nodes.dart',
+      );
+
+      expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
+    });
+
+    test(
+      'negative control: a raw @ZorroEntity field still emits ZORPHY_E004',
+      () {
+        const validator = ZorphyArchetypeValidator();
+        final diagnostics = validator.validateSource(
+          _annotationImport +
+              r'''
+part 'nodes.zorphy.dart';
+
+@ZorroEntity(principalKey: #id)
+class $LineItem {
+  String get id;
+}
+
+@ZorphyIntent(replaySafe: true)
+class $Order {
+  $LineItem get lineItem;
+}
+''',
+          filePath: 'nodes.dart',
+        );
+
+        expect(diagnostics.any((d) => d.codeName == 'ZORPHY_E004'), isTrue);
+      },
+    );
   });
 }

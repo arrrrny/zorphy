@@ -21,14 +21,24 @@ extension _IntentPayloadHelpers on IntentEmitter {
     List<ZorphyFieldIr> payload,
     List<String> typeParams,
     Map<String, String> encoderNames,
-  ) => payload
-      .where((field) => !field.isIgnored)
-      .map(
-        (field) =>
-            ", ${dartStringLiteral(field.wireName ?? field.name)}: "
-            '${_codec.wireExpression(_boundaryField(field), known: _knownNodes, typeParams: typeParams.toSet(), encoders: typeParams, encoderNames: encoderNames)}',
-      )
-      .join();
+  ) => payload.where((field) => !field.isIgnored).map((field) {
+    final wireExpr = _codec.wireExpression(
+      _boundaryField(field),
+      known: _knownNodes,
+      typeParams: typeParams.toSet(),
+      encoders: typeParams,
+      encoderNames: encoderNames,
+    );
+    final key = dartStringLiteral(field.wireName ?? field.name);
+    // #1451: honor `@ZorphyField(includeIfNull: false)` — omit the key
+    // when a nullable field is null instead of emitting `null` as the
+    // value (issue #1451: the emitter ignored the flag and leaked a null
+    // key into the wire map).
+    if (field.includeIfNull == false && field.isNullable) {
+      return ', if (this.${field.name} != null) $key: $wireExpr';
+    }
+    return ', $key: $wireExpr';
+  }).join();
 
   /// The `intentDigest` field map body (`{...}`) — the [toWireMethod] payload
   /// minus the discriminator, restricted to the fields that make up the

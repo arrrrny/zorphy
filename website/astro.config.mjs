@@ -66,7 +66,7 @@ export default defineConfig({
           ],
         },
         {
-          label: "Guides — v3.2 to v3.9",
+          label: "Guides — v3.2 to v3.11",
           items: [
             { label: "Composite Principal Keys", link: "/guides/composite-keys/" },
             { label: "Declaring Indexes", link: "/guides/entity-indexes/" },
@@ -76,6 +76,13 @@ export default defineConfig({
             { label: "The Entity Descriptor", link: "/guides/entity-descriptor/" },
             { label: "Generated Contract Tests", link: "/guides/contract-tests/" },
             { label: "The MCP Server", link: "/guides/mcp-server/" },
+            { label: "The CLI", link: "/guides/cli/" },
+            { label: "Collection Deltas", link: "/guides/collection-deltas/" },
+            { label: "Cross-Library Inheritance", link: "/guides/cross-library-inheritance/" },
+            { label: "@ZorphyDomainBool", link: "/guides/domain-bool/" },
+            { label: "@ZorphyIntent", link: "/guides/intent/" },
+            { label: "Plugins", link: "/guides/plugins/" },
+            { label: "@ZorphyState", link: "/guides/state/" },
           ],
         },
         {

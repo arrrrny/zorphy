@@ -67,4 +67,17 @@ void main() {
     expect(emitted, contains("resolvePath('/line-items/2')"));
     expect(emitted, isNot(contains('lens_line')));
   });
+
+  test('an inner uppercase segment stays in the lens local', () {
+    // The splitter char class is `[^A-Za-z0-9+]`. A mutant that breaks the
+    // A-Z range (`A-Z` -> `A+Z`) turns an inner uppercase letter into a
+    // separator and renames the emitted local; the lower-case pointer above
+    // never reaches the A-Z range, so the exact local is pinned here (#1373).
+    final emitted = ContractTestAstEmitter().emit(
+      _spec(wireKey: 'lineItemCount', pointerPath: '/lineItemCount/0'),
+    );
+
+    expect(emitted, contains('final lensLineItemCount0 ='));
+    expect(emitted, contains("resolvePath('/lineItemCount/0')"));
+  });
 }

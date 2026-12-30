@@ -324,6 +324,16 @@ class X extends A {}
     test('an unparseable file contributes no warnings', () {
       expect(V3Codemod.subtypeWarningsIn('class {', {'Response'}), isEmpty);
     });
+
+    test('a subtype diagnostic carries the 1-based line and column of the '
+        'declaration', () {
+      const source = '// header\n\nclass Leaf extends Response {}\n';
+      final diagnostics = V3Codemod.subtypeDiagnosticsIn(source, {'Response'});
+      expect(diagnostics, hasLength(1));
+      expect(diagnostics.single.typeName, 'Leaf');
+      expect(diagnostics.single.line, 3);
+      expect(diagnostics.single.column, 1);
+    });
   });
 
   group('V3Codemod.archetypeFactsIn', () {

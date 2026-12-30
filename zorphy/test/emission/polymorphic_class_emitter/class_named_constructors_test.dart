@@ -333,4 +333,102 @@ void main() {
 
     expect(code, contains('Config.alias('));
   });
+
+  // Review findings on #1524: top types, Null, generic parsing and generic
+  // argument comparison.
+
+  test('Object accepts a non-nullable source', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _redirect('alias', [_param('value', 'String')], r'$Config.fromTrusted'),
+      ]),
+      const [PolymorphicField(name: 'value', type: 'Object')],
+    );
+
+    expect(code, contains('Config.alias('));
+  });
+
+  test('a nullable source is not assignable to non-nullable Object', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _redirect('alias', [
+          _param('value', 'String?'),
+        ], r'$Config.fromTrusted'),
+      ]),
+      const [PolymorphicField(name: 'value', type: 'Object')],
+    );
+
+    expect(code, isNot(contains('Config.alias(')));
+  });
+
+  test('Null is not an unconditional top target', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _redirect('alias', [_param('value', 'int')], r'$Config.fromTrusted'),
+      ]),
+      const [PolymorphicField(name: 'value', type: 'Null')],
+    );
+
+    expect(code, isNot(contains('Config.alias(')));
+  });
+
+  test('Object? and dynamic still accept any source', () {
+    for (final target in ['Object?', 'dynamic']) {
+      final code = _emit(
+        _value(r'$Config', [
+          _redirect('alias', [
+            _param('value', 'String?'),
+          ], r'$Config.fromTrusted'),
+        ]),
+        [PolymorphicField(name: 'value', type: target)],
+      );
+
+      expect(code, contains('Config.alias('), reason: 'target $target');
+    }
+  });
+
+  test(
+    'covariant generic types recurse: List<int> -> List<num> is accepted',
+    () {
+      final code = _emit(
+        _value(r'$Config', [
+          _redirect('alias', [
+            _param('items', 'List<int>'),
+          ], r'$Config.fromTrusted'),
+        ]),
+        const [PolymorphicField(name: 'items', type: 'List<num>')],
+      );
+
+      expect(code, contains('Config.alias('));
+    },
+  );
+
+  test(
+    'incompatible generic arguments are rejected: List<String> -> List<int>',
+    () {
+      final code = _emit(
+        _value(r'$Config', [
+          _redirect('alias', [
+            _param('items', 'List<String>'),
+          ], r'$Config.fromTrusted'),
+        ]),
+        const [PolymorphicField(name: 'items', type: 'List<int>')],
+      );
+
+      expect(code, isNot(contains('Config.alias(')));
+    },
+  );
+
+  test('a trailing function suffix after the generic is rejected', () {
+    final code = _emit(
+      _value(r'$Config', [
+        _redirect('alias', [
+          _param('fn', 'List<int> Function(String)?'),
+        ], r'$Config.fromTrusted'),
+      ]),
+      const [PolymorphicField(name: 'fn', type: 'List<num> Function(int)?')],
+    );
+
+    expect(code, isNot(contains('Config.alias(')));
+  });
 }

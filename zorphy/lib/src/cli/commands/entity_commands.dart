@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
-import '../../utils/naming_utils.dart';
+import '../../json_to_entity/from_json_pipeline.dart';
 import '../entity_creator.dart';
 import '../models/entity_config.dart';
 import '../utils/field_parser.dart';
@@ -37,7 +37,6 @@ class CreateCommand extends Command<int> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addOption('package', abbr: 'p', help: 'Package name');
     argParser.addOption(
       'archetype',
       defaultsTo: 'entity',
@@ -57,7 +56,6 @@ class CreateCommand extends Command<int> {
       defaultsTo: false,
       help: 'Replay-safety decision for an intent (use --no-replay-safe for false)',
     );
-    argParser.addFlag('filter', help: 'Enable type-safe filters');
     argParser.addMultiOption(
       'field',
       splitCommas: false,
@@ -70,6 +68,41 @@ class CreateCommand extends Command<int> {
           'Declare @ZorphyIndex on an entity: "field[,field...]" with an '
           'optional ":unique" suffix (e.g. --index sellerId,channel or '
           '--index sellerId,sku:unique); repeatable',
+    );
+    argParser.addMultiOption(
+      'index-path',
+      splitCommas: false,
+      help:
+          'Declare a nested-path @ZorphyIndex.path over dotted getter chains '
+          '(e.g. --index-path current.observedAtMillis or '
+          '--index-path a.b,c.d:unique); repeatable',
+    );
+    argParser.addOption(
+      'discriminator',
+      help:
+          'The polymorphic discriminator wire field for the archetype '
+          '(default "kind"); emitted when set',
+    );
+    argParser.addOption(
+      'schema-version',
+      help: '@ZorphyEntity(schemaVersion: …) (default 1); emitted when set',
+    );
+    argParser.addOption(
+      'migrate-wire-name',
+      help:
+          '@ZorphyEntity(migrateWireName: #fn) naming the top-level upcaster '
+          'Symbol',
+    );
+    argParser.addOption(
+      'intent-name',
+      help: '@ZorphyIntent(name: …) the durable intent identity name',
+    );
+    argParser.addMultiOption(
+      'intent-identity',
+      splitCommas: false,
+      help:
+          'The @ZorphyIntent(identity: [#a, #b]) durable-identity component '
+          'field names; repeatable',
     );
     argParser.addMultiOption(
       'variant',
@@ -94,7 +127,6 @@ class CreateCommand extends Command<int> {
     final config = EntityConfig(
       name: name,
       outputDir: output,
-      packageName: argResults!['package'] as String?,
       fields: fields,
       archetype: ZorphyArchetype.values.byName(
         argResults!['archetype'] as String,
@@ -107,12 +139,22 @@ class CreateCommand extends Command<int> {
       indexes: [
         for (final raw in argResults!['index'] as List<String>)
           IndexDefinition.parse(raw),
+        for (final raw in argResults!['index-path'] as List<String>)
+          IndexDefinition.parsePaths(raw),
       ],
-      generateFilter: argResults!['filter'] as bool,
       extendsInterface: argResults!['extends'] as String?,
       explicitSubtypes: argResults!['subtypes'] as List<String>,
       generateSubtypes: argResults!['generate-subs'] as bool,
       dryRun: argResults!['dry-run'] as bool,
+      discriminator: argResults!['discriminator'] as String?,
+      schemaVersion: _parseSchemaVersion(
+        argResults!['schema-version'] as String?,
+      ),
+      migrateWireName: argResults!['migrate-wire-name'] as String?,
+      intentName: argResults!['intent-name'] as String?,
+      intentIdentity: _flattenNames(
+        argResults!['intent-identity'] as List<String>?,
+      ),
     );
 
     final creator = EntityCreator(baseOutputDir: output);
@@ -129,6 +171,36 @@ class CreateCommand extends Command<int> {
       err.writeln('${result.error}');
       return 1;
     }
+  }
+
+  /// Flattens a repeatable `--option` value list into individual names, so a
+  /// single occurrence with comma-separated members (`--intent-identity
+  /// target,refreshKey`) yields one entry per component.
+  List<String>? _flattenNames(List<String>? groups) {
+    if (groups == null) return null;
+    final flattened = <String>[
+      for (final group in groups)
+        for (final part in group.split(',')) part.trim(),
+    ].where((name) => name.isNotEmpty).toList();
+    return flattened.isEmpty ? null : flattened;
+  }
+
+  /// Parses `--schema-version`, rejecting a non-integer instead of silently
+  /// passing null (which would drop the scaffold's schemaVersion).
+  int? _parseSchemaVersion(String? raw) {
+    if (raw == null) return null;
+    final parsed = int.tryParse(raw.trim());
+    if (parsed == null) {
+      throw ArgumentError(
+        'Invalid --schema-version "$raw": expected an integer',
+      );
+    }
+    if (parsed < 1) {
+      throw ArgumentError(
+        'Invalid --schema-version "$raw": expected a positive integer',
+      );
+    }
+    return parsed;
   }
 
   List<UnionVariantDefinition> _parseVariants(List<String> inputs) {
@@ -173,7 +245,6 @@ class NewCommand extends Command<int> {
       help: 'Entity name',
     );
     argParser.addOption('output', abbr: 'o', help: 'Output directory');
-    argParser.addFlag('filter', help: 'Enable filters');
     argParser.addFlag('dry-run', help: 'Preview without writing');
   }
 
@@ -182,7 +253,6 @@ class NewCommand extends Command<int> {
     final config = EntityConfig(
       name: argResults!['name'] as String,
       outputDir: argResults!['output'] as String?,
-      generateFilter: argResults!['filter'] as bool,
       dryRun: argResults!['dry-run'] as bool,
     );
 
@@ -245,5 +315,3 @@ class EnumCommand extends Command<int> {
     }
   }
 }
-
-/// `zorphy add-field` — grow an existing entity.

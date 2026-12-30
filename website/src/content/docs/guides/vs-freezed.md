@@ -14,7 +14,7 @@ three-way merge primitives, and an AI-agent CLI/MCP server.
 | Wire codecs (`toWire` / `fromWire`) with boundary validation | ✅ | ✅ (JSON) |
 | Sealed unions | ✅ `@ZorphyUnion()` + Dart 3 pattern matching | ✅ sealed classes + exhaustive `switch` (3.x) and `when`/`map` helpers |
 | **Nested patch system** (partial updates of deep graphs) | ✅ `EntityPatch.diff(a, b).apply(target)` | ⚠️ deep-copy accessors (`copyWith`) since 3.2.5; no diff/patch algebra |
-| **Filter/query descriptors** (`Field<E, T>` + `Entity.descriptor`) | ✅ | ❌ |
+| **Filter/query descriptors** (`ZorphyField<E, T>` + `Entity.descriptor`) | ✅ | ❌ |
 | **Three-way merge** (`changedPaths` / `conflictingPaths` / `compose`) | ✅ | ❌ |
 | **changeTo conversions** between subtypes | ✅ | ❌ |
 | Multiple interface inheritance with generics | ✅ | ❌ |
@@ -60,10 +60,10 @@ exhaustive Dart 3 `switch`:
 @ZorphyUnion()
 abstract class $Result {}
 
-@ZorphyEntity()
+@ZorphyEntity(principalKey: #value)
 abstract class $Ok implements $Result { String get value; }
 
-@ZorphyEntity()
+@ZorphyEntity(principalKey: #message)
 abstract class $Err implements $Result { String get message; }
 
 String describe(Result r) => switch (r) {
@@ -79,7 +79,7 @@ chains, generated since 3.2.5); **zorphy**'s patch system composes a nested
 sub-patch and applies it:
 
 ```dart
-final patch = ProfilePatch.diff(before, after); // carries a nested AddressPatch
+final patch = ProfilePatch.diff(before, after); // carries the nested address as a whole-value PatchValue.set (not a leaf sub-patch)
 final updated = patch.apply(profile);
 ```
 

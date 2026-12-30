@@ -148,6 +148,7 @@ ZorphyNodeIr _leafNode({
   required List<ZorphyFieldIr> fields,
   required List<ZorphyNodeIr> superTypes,
   required List<ZorphyNodeIr> directSubTypes,
+  List<String> typeParameters = const [],
 }) => ZorphyNodeIr(
   className: className,
   qualifiedName: qualifiedName,
@@ -163,7 +164,7 @@ ZorphyNodeIr _leafNode({
   discriminatorValue: cleanName.toLowerCase(),
   principalKeyFields: const ['id'],
   fields: fields,
-  typeParameters: const [],
+  typeParameters: typeParameters,
   computedGetters: const [],
 );
 
@@ -401,6 +402,72 @@ void main() {
       expect(childIface, contains('Object? nickname'));
       expect(childIface, isNot(contains('Object? nickname = _sentinel')));
       expect(childIface, isNot(contains('String? nickname')));
+      // A child field that NO ancestor widened keeps its concrete type: the
+      // forced `Object?` widening is scoped to inherited widened names only.
+      expect(childIface, contains('double? radius'));
+      expect(childIface, isNot(contains('Object? radius')));
+    });
+
+    test('a widened ancestor TYPE-PARAMETER field does not force the child '
+        'interface to Object?', () {
+      final parentFields = <PolymorphicField>[
+        const PolymorphicField(name: 'staleData', type: 'T', isNullable: true),
+      ];
+      final childFields = <PolymorphicField>[
+        const PolymorphicField(name: 'staleData', type: 'String'),
+      ];
+      final childSlots = <ZorphyNodeIr>[];
+      final parent = _leafNode(
+        className: r'$Box',
+        qualifiedName: r'package:fixture/base.dart#$Box',
+        cleanName: 'Box',
+        fields: const <ZorphyFieldIr>[],
+        superTypes: const [],
+        directSubTypes: childSlots,
+        typeParameters: const ['T'],
+      );
+      final child = _leafNode(
+        className: r'$Child',
+        qualifiedName: r'package:fixture/child.dart#$Child',
+        cleanName: 'Child',
+        fields: const <ZorphyFieldIr>[],
+        superTypes: [parent],
+        directSubTypes: const [],
+        typeParameters: const ['T'],
+      );
+      childSlots.add(child);
+      final emitted = const PolymorphicClassEmitter().emit(
+        root: parent,
+        fields: {r'$Box': parentFields, r'$Child': childFields},
+        includeSentinelDeclarations: false,
+      );
+
+      final childIface = _interfaceBlockOf(emitted, 'ChildCopyWith');
+      // `T?` is a type-parameter field, so the ancestor never widened it and
+      // the child keeps its own concrete parameter instead of `Object?`.
+      expect(childIface, contains('String? staleData'));
+      expect(childIface, isNot(contains('Object? staleData')));
+    });
+  });
+
+  group('carrier and value members', () {
+    test('the leaf class emits the value-method set', () {
+      final code = _emit(const [
+        PolymorphicField(name: 'id', type: 'String'),
+        PolymorphicField(name: 'label', type: 'String'),
+      ]);
+
+      expect(code, contains('bool operator ==(Object other)'));
+      expect(code, contains('int get hashCode'));
+      expect(code, contains('String toString()'));
+      expect(code, contains('WidgetCopyWith get copyWith'));
+    });
+
+    test('the carrier implements the interface and overrides call', () {
+      final code = _emit(const [PolymorphicField(name: 'id', type: 'String')]);
+
+      expect(code, contains('_WidgetCopyWith implements WidgetCopyWith'));
+      expect(code, contains('@override\n  Widget call({Object? id})'));
     });
   });
 }

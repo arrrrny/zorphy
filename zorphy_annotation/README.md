@@ -20,7 +20,7 @@ dependencies:
 
 dev_dependencies:
   zorphy: ^3.11.8
-  build_runner: ^2.4.0
+  build_runner: ^2.17.2
 ```
 
 `zorphy_annotation` depends on `crypto` (the SHA-256 intent digest) and `meta`
@@ -176,9 +176,9 @@ itself, so the consuming store must enforce tuple uniqueness.
 For `abstract class $User` the generator emits into the colocated
 `<library>.zorphy.dart` part:
 
-- **`User`** — the concrete immutable class with `copyWith`, `copyWithField`,
+- **`User`** — the concrete immutable class with `copyWith`,
   `==`, `hashCode`, `toString`, `fromTrusted`, `toWire` and `fromWire`.
-- **`UserPatch`** — extends `PatchBase<User, User$>` with `diff`, `apply`,
+- **`UserPatch`** — implements `ZorphyPatch<User>` with `diff`, `apply`,
   `compose`, `invert` and `changedPaths`. A changed nested object is carried as
   a whole-value `PatchValue.set`, not a leaf-level sub-patch.
 - **`UserFields`** — one `static const ZorphyField<User, T>` per payload field.

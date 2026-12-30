@@ -164,7 +164,7 @@ void main() {
       final result = op.apply([9]);
       expect(result, [1, 2]);
       expect(identical(result, const [1, 2]), isFalse);
-      expect(op.hashCode, Object.hashAll(const [1, 2]));
+      expect(op.hashCode, Object.hashAll([1.hashCode, 2.hashCode]));
       expect(op.toString(), 'ListPatchOp<int>.replaceAll([1, 2])');
     });
 

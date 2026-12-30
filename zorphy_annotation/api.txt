@@ -386,7 +386,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     parameterDefined (getter: String?)
     reason (getter: String)
   ZorphyAnd (class<T> extends ZorphyFilter<T>, final):
-    new (const constructor: ZorphyAnd<T> Function(List<ZorphyFilter<T>>))
+    new (constructor: ZorphyAnd<T> Function(List<ZorphyFilter<T>>))
     filters (getter: List<ZorphyFilter<T>>)
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
@@ -487,7 +487,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
   ZorphyIn (class<T, V> extends ZorphyFilter<T>, final):
-    new (const constructor: ZorphyIn<T, V> Function(ZorphyField<T, V>, List<V>))
+    new (constructor: ZorphyIn<T, V> Function(ZorphyField<T, V>, List<V>))
     field (getter: ZorphyField<T, V>)
     values (getter: List<V>)
     matches (method: bool Function(T))
@@ -587,7 +587,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
   ZorphyOr (class<T> extends ZorphyFilter<T>, final):
-    new (const constructor: ZorphyOr<T> Function(List<ZorphyFilter<T>>))
+    new (constructor: ZorphyOr<T> Function(List<ZorphyFilter<T>>))
     filters (getter: List<ZorphyFilter<T>>)
     matches (method: bool Function(T))
     toWire (method: Map<String, Object?> Function())
@@ -633,6 +633,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
     principalKeyOf (static method: Object? Function(Map<String, Object?>))
     requireMember (static method: bool Function(Map<String, Object?>, String, String, List<FieldViolation>))
     setDelta (static method: SetPatchDelta<E>? Function<E>(Object?, String, List<FieldViolation>, E? Function(Object?, String, List<FieldViolation>)))
+    setValue (static method: Set<E>? Function<E>(Object?, String, List<FieldViolation>, {required E? Function(Object?, String, List<FieldViolation>) decodeElement, required bool strict}))
     stringKey (static method: String? Function(Object?, String, List<FieldViolation>))
   ZorphyPatchWireDecodable (class<T extends ZorphyEntityBase<Object?>> extends Object implements ZorphyEntityDescriptor<T>, abstract, interface):
     patchFromWire (method: ZorphyBoundaryResult<ZorphyPatch<T>> Function(Map<String, Object?>))
@@ -683,15 +684,19 @@ package:zorphy_annotation/zorphy_annotation.dart:
   ZorphyValueBase (class extends Object implements ZorphyPolymorphicBase, abstract, interface)
   ZorphyValueDescriptor (class<T extends ZorphyValueBase> extends Object implements ZorphyTypeDescriptor<T>, abstract, interface)
   ZorphyWireCodecEntry (class<T> extends Object, final):
-    new (const constructor: ZorphyWireCodecEntry<T> Function({required T? Function(Map<String, Object?>) decode, required Map<String, Object?> Function(T) encode, required bool Function(Object?) matches, required String typeName}))
+    new (const constructor: ZorphyWireCodecEntry<T> Function({required T? Function(Map<String, Object?>) decode, ZorphyBoundaryResult<T> Function(Map<String, Object?>, {int? maxDepth, ZorphyWireMode? mode})? decodeResult, required Map<String, Object?> Function(T) encode, required bool Function(Object?) matches, int? maxDepth, ZorphyWireMode? mode, required String typeName}))
     decode (getter: T? Function(Map<String, Object?>))
+    decodeResult (getter: ZorphyBoundaryResult<T> Function(Map<String, Object?>, {int? maxDepth, ZorphyWireMode? mode})?)
     encode (getter: Map<String, Object?> Function(T))
     matches (getter: bool Function(Object?))
+    maxDepth (getter: int?)
+    mode (getter: ZorphyWireMode?)
     typeName (getter: String)
   ZorphyWireCodecTable (class<Base> extends Object, final):
     new (constructor: ZorphyWireCodecTable<Base> Function(Iterable<ZorphyWireCodecEntry<Base>>))
     typeNames (getter: Iterable<String>)
-    decodeWire (method: Base? Function(String, Map<String, Object?>))
+    decodeWire (method: Base? Function(String, Map<String, Object?>, {int? maxDepth, ZorphyWireMode? mode}))
+    decodeWireResult (method: ZorphyBoundaryResult<Base> Function(String, Map<String, Object?>, {int? maxDepth, ZorphyWireMode? mode}))
     encodeWire (method: Map<String, Object?>? Function(Object?))
     entryFor (method: ZorphyWireCodecEntry<Base>? Function(String))
     typeNameOf (method: String? Function(Object?))

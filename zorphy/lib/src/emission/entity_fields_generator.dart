@@ -53,10 +53,11 @@ final class EntityFieldsGenerator {
       if (fields.isEmpty) continue;
       final keyField = _compositeKeyField(node, fields);
       specs.add(_buildFieldsClass(node.cleanName, fields, keyField: keyField));
-      if (keyField != null)
+      if (keyField != null) {
         specs.add(
           _EntityFieldsGeneratorInternal._buildKeyFieldClass(node, keyField),
         );
+      }
     }
     return specs;
   }

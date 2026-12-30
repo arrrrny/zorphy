@@ -65,10 +65,20 @@ class ListCommand extends Command<int> {
         throwIfDiagnostics: false,
       );
       for (final declaration in parsed.unit.declarations) {
+        // Align with the MCP `list_entities`: enums are listed too, and an
+        // import-prefixed annotation (`@z.ZorphyEntity`) is recognized like
+        // the unprefixed one (the raw name is `z.ZorphyEntity`).
+        if (declaration is EnumDeclaration) {
+          declarations.add((declaration.namePart.typeName.lexeme, 'enum'));
+          continue;
+        }
         if (declaration is! ClassDeclaration) continue;
         for (final annotation in declaration.metadata) {
-          final name = annotation.name.name;
-          if (archetypes.contains(name)) {
+          final rawName = annotation.name.name;
+          final simpleName = rawName.contains('.')
+              ? rawName.substring(rawName.lastIndexOf('.') + 1)
+              : rawName;
+          if (archetypes.contains(simpleName)) {
             declarations.add((
               declaration.namePart.typeName.lexeme.replaceAll(r'$', ''),
               annotation.toSource(),
@@ -249,7 +259,7 @@ class DoctorCommand extends Command<int> {
     final service = DoctorService(
       projectDir: dir,
       sourceDirs: sourceDirs,
-      log: out.writeln,
+      log: asJson ? err.writeln : out.writeln,
     );
     final result = await service.run(dryRun: dryRun);
 

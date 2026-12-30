@@ -35,33 +35,37 @@ void main() {
       expect(src, isNot(contains('@JsonValue')));
     });
 
-    test('Dart keyword values are auto-escaped with @JsonValue', () async {
+    test('Dart keyword values are auto-escaped without @JsonValue', () async {
       final src = await generate(
         name: 'LanguageCode',
         values: ['as', 'de_AT', 'is', 'zh_Hans'],
       );
-      expect(src, contains('@JsonValue(\'as\')'));
       expect(src, contains('as_'));
-      expect(src, contains('@JsonValue(\'is\')'));
       expect(src, contains('is_'));
       expect(src, contains('de_AT'));
       expect(src, contains('zh_Hans'));
+      expect(src, isNot(contains('@JsonValue')));
       expect(
         src,
-        contains("import 'package:json_annotation/json_annotation.dart';"),
+        isNot(
+          contains("import 'package:json_annotation/json_annotation.dart';"),
+        ),
       );
     });
 
-    test('explicit member:wire pairs are emitted with @JsonValue', () async {
-      final src = await generate(
-        name: 'CurrencyCode',
-        values: ['aed:AED', 'try_:TRY'],
-      );
-      expect(src, contains("@JsonValue('AED')"));
-      expect(src, contains('aed'));
-      expect(src, contains("@JsonValue('TRY')"));
-      expect(src, contains('try_'));
-    });
+    test(
+      'explicit member:wire pairs emit plain members without @JsonValue',
+      () async {
+        final src = await generate(
+          name: 'CurrencyCode',
+          values: ['aed:AED', 'try_:TRY'],
+        );
+        expect(src, contains('aed'));
+        expect(src, contains('try_'));
+        expect(src, isNot(contains('@JsonValue')));
+        expect(src, isNot(contains('json_annotation')));
+      },
+    );
 
     test('generated source with keyword values compiles', () async {
       final dir = Directory('${tmp.path}/lib/src/domain/entities');

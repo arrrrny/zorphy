@@ -27,9 +27,10 @@ Future<String> composeFixture(
   final root = Directory('test/.plugin_fixtures_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
-  final cleanup = () {
+  void cleanup() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
-  };
+  }
+
   addTearDown(cleanup);
   try {
     File('${fixture.path}/nodes.dart').writeAsStringSync(source);

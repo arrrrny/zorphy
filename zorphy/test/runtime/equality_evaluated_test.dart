@@ -111,7 +111,8 @@ void main() {
         Object.hashAll([
           Object.hashAll([1.hashCode]),
           Object.hashAllUnordered([
-            Object.hash('key'.hashCode, Object.hashAll([2.hashCode])),
+            'key'.hashCode,
+            Object.hashAll([2.hashCode]),
           ]),
         ]),
       );
@@ -201,8 +202,10 @@ void main() {
       expect(
         equality.hash({'a': 1, 'b': 2}),
         Object.hashAllUnordered([
-          Object.hash('a'.hashCode, 1.hashCode),
-          Object.hash('b'.hashCode, 2.hashCode),
+          'a'.hashCode,
+          1.hashCode,
+          'b'.hashCode,
+          2.hashCode,
         ]),
       );
       expect(
@@ -210,7 +213,8 @@ void main() {
           'a': [1],
         }),
         Object.hashAllUnordered([
-          Object.hash('a'.hashCode, Object.hashAll([1.hashCode])),
+          'a'.hashCode,
+          Object.hashAll([1.hashCode]),
         ]),
       );
       expect(equality.hash({'a': 1, 'b': 2}), equality.hash({'b': 2, 'a': 1}));
@@ -282,15 +286,15 @@ void main() {
       expect(zorphyCollectionHash([1, 2]), isNot(zorphyCollectionHash([2, 1])));
     });
 
-    test('hashes sets by summed element hashes', () {
-      expect(zorphyCollectionHash({1, 2}), 1.hashCode + 2.hashCode);
+    test('hashes sets by unordered element hashes', () {
+      expect(zorphyCollectionHash({1, 2}), Object.hashAllUnordered({1, 2}));
       expect(zorphyCollectionHash({1, 2}), zorphyCollectionHash({2, 1}));
     });
 
-    test('hashes maps by summed key/value entry hashes', () {
+    test('hashes maps by unordered key/value entry hashes', () {
       expect(
         zorphyCollectionHash({'a': 1, 'b': 2}),
-        Object.hash('a', 1) + Object.hash('b', 2),
+        Object.hashAllUnordered([Object.hash('a', 1), Object.hash('b', 2)]),
       );
       expect(
         zorphyCollectionHash({'a': 1, 'b': 2}),

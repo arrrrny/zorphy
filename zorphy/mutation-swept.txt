@@ -1,21 +1,21 @@
-#
-#
-# (#991, #992), and the migrator file on its 61/61 sweep (#978).
-# (its push run was cancelled by the next merge, issue #981),
-# 16 mutants survived because the ladder ran no annotation test, #989). All three
-# A row is WITHDRAWN, never kept, when a later sweep finds a survivor: the ledger
 # Files graded by a mutation sweep with zero survivors, one repo-relative path
-# The baseline is the scope as it stood when this file was introduced: a file
-# `lib/src/freezed_detector.dart` (graded by its own unit file only, which left
-# does not name; AGENTS.md rule 7 explains why the list exists.
-# gained an annotation rung (#989) and its two hint mutants were pinned
-# have since been graded clean and carry rows: the descriptor after the ladder
 # per line. `zmutation_gate ratchet --swept` sweeps every scoped file this list
+# does not name; AGENTS.md rule 7 explains why the list exists.
+#
+# The baseline is the scope as it stood when this file was introduced: a file
 # promoted before that moment was graded by the PR shards or a ratchet pass, and
 # re-deriving each one is not possible from the tree. Three files were originally
-# records evidence, not ambition.
-# survivors) and `zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` (2 of
 # withheld because no sweep had graded them clean: `lib/src/cli/services/project_validator.dart`
+# (its push run was cancelled by the next merge, issue #981),
+# `lib/src/freezed_detector.dart` (graded by its own unit file only, which left
+# survivors) and `zorphy_annotation/lib/src/zorphy_entity_descriptor.dart` (2 of
+# 16 mutants survived because the ladder ran no annotation test, #989). All three
+# have since been graded clean and carry rows: the descriptor after the ladder
+# gained an annotation rung (#989) and its two hint mutants were pinned
+# (#991, #992), and the migrator file on its 61/61 sweep (#978).
+#
+# A row is WITHDRAWN, never kept, when a later sweep finds a survivor: the ledger
+# records evidence, not ambition.
 zorphy/lib/builder.dart
 zorphy/lib/json_to_entity.dart
 zorphy/lib/src/analysis/cross_entity_import_detector.dart
@@ -118,6 +118,7 @@ zorphy_annotation/lib/src/patch_wire/op_decode.dart
 zorphy_annotation/lib/src/patch_wire/patch_decode.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/patch_wire/wire_value.dart
+zorphy_annotation/lib/src/query/compare.dart
 zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/filter.dart
 zorphy_annotation/lib/src/query/query_iterables.dart

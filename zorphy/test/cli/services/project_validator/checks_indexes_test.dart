@@ -173,4 +173,24 @@ abstract class \$Thing {
       reason: 'the fix text must keep the "/" (the div mutant renders "field*getter")',
     );
   });
+
+  test(
+    'a field declared on the concrete entity class counts as declared (L39)',
+    () {
+      const source = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex(#price)
+abstract class \$Thing {
+  String get id;
+}
+
+class Thing {
+  final num price = 0;
+}
+''';
+      expect(validate(source), isEmpty);
+    },
+  );
 }

@@ -27,10 +27,7 @@ final class SampleValueAstBuilder {
     int salt = 0,
     Set<String> activeTypes = const <String>{},
   }) => switch (field.typeKind) {
-    ContractFieldTypeKind.string => SampleExpressionPair(
-      baseline: literalString('${field.name}-alpha-$salt'),
-      mutated: literalString('${field.name}-beta-${salt + 1}'),
-    ),
+    ContractFieldTypeKind.string => _stringSamplePair(field, salt),
     ContractFieldTypeKind.int => SampleExpressionPair(
       baseline: literalNum(100 + salt),
       mutated: literalNum(200 + salt),
@@ -93,10 +90,7 @@ final class SampleValueAstBuilder {
     ContractFieldTypeKind.set => _collectionPair(field, salt, activeTypes),
     ContractFieldTypeKind.map => _mapPair(field, salt, activeTypes),
     ContractFieldTypeKind.nestedZorphy => _nestedPair(field, salt, activeTypes),
-    ContractFieldTypeKind.object => SampleExpressionPair(
-      baseline: literalString('${field.name}-alpha-$salt'),
-      mutated: literalString('${field.name}-beta-${salt + 1}'),
-    ),
+    ContractFieldTypeKind.object => _stringSamplePair(field, salt),
     ContractFieldTypeKind.uint8List => SampleExpressionPair(
       baseline: refer('Uint8List').newInstanceNamed('fromList', <Expression>[
         literalList(<Expression>[literalNum(1000 + salt)], refer('int')),
@@ -106,6 +100,27 @@ final class SampleValueAstBuilder {
       ]),
     ),
   };
+
+  /// The string/object sample pair, emitted with `raw: true` only when the
+  /// value contains a `$` or `\` (arrrrny/zorphy#1518): an unescaped `$` in a
+  /// plain literal would be live interpolation in the generated test and the
+  /// user's own generated test would not compile. Ordinary samples (no `$`
+  /// or `\`) stay plain literals, so the emitted output for existing entities
+  /// is byte-identical — the fix only escapes the characters that would
+  /// interpolate. Mirrors the conditional-raw precedent in
+  /// `mock_fixture_emitter/type_fit.dart:125` (the #1077 fix).
+  SampleExpressionPair _stringSamplePair(
+    ZorphyContractFieldSpec field,
+    int salt,
+  ) {
+    final alpha = '${field.name}-alpha-$salt';
+    final beta = '${field.name}-beta-${salt + 1}';
+    bool needsRaw(String value) => value.contains(r'$') || value.contains(r'\');
+    return SampleExpressionPair(
+      baseline: literalString(alpha, raw: needsRaw(alpha)),
+      mutated: literalString(beta, raw: needsRaw(beta)),
+    );
+  }
 
   /// Whether a value of [field]'s type can be synthesized at all.
   ///

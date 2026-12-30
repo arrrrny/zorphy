@@ -67,8 +67,26 @@ const int mutationBacklogBudget = 0;
 /// pending). The 109 -> 110 rise is the `resolver_checks.dart` decomposition
 /// part the base-green repair added to keep `hierarchy_resolver.dart` under
 /// the 350-LOC ceiling (measured 2026-12-29: 234 scoped, 124 graded, 110
-/// pending). The ratchet lowers it again once they are swept.
-const int mutationUngradedBudget = 110;
+/// pending). The 110 -> 124 rise is the base-green repair's scope catch-up: 11
+/// hand-written sources recent merges landed without manifest rows — eight in
+/// `zorphy` (the two re-applied #1463 split parts
+/// `entity_template_spec_a.dart`/`entity_template_spec_b.dart`,
+/// `mutating_commands.dart`, `version_checker_internal.dart`,
+/// `sample_value_ast_builder_internal.dart`, `entity_fields_generator_internal.dart`,
+/// `json_pointer_emitter_internal.dart`, `builder_core_support.dart`) and three
+/// in `zorphy_migrator` (`cli/migrator_cli_internal.dart`,
+/// `exchangeable_detector_internal.dart`, `mapping_internal.dart`) — added to
+/// the manifests by the repair (measured 2026-12-29: 248 scoped, 124 graded,
+/// 124 pending; the merged tree before these 11 was 237 scoped and 113
+/// pending). The 124 -> 126 rise is the same base-green repair's next pass:
+/// two more `#1457` sources merged through `#1492` without manifest rows
+/// (`zorphy/lib/src/json_to_entity/engine.dart`,
+/// `zorphy/lib/src/json_to_entity/from_json_pipeline.dart`) and one new part
+/// the repair split out of `entity_config.dart`
+/// (`zorphy/lib/src/cli/models/entity_config/field_definition.dart`) — 250
+/// scoped, 124 graded, 126 pending. The ratchet lowers it again once they are
+/// swept.
+const int mutationUngradedBudget = 126;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

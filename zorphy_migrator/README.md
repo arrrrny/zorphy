@@ -22,7 +22,7 @@ Two input dialects are supported:
   same seamless migration path applies.
 
 Part of the zorphy 3.0 release. See the
-[comparison](../README.md#%EF%B8%8F-zorphy-vs-freezed) for why teams switch.
+[comparison](../README.md#why-zorphy-exists) for why teams switch.
 
 ## Usage
 

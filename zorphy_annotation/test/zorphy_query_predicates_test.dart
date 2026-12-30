@@ -209,13 +209,82 @@ void main() {
           ZorphyFilter.fromWire<Object?>(inner, (pointer) => null);
       expect(
         () => _decode(wire, maxDepth: 0, resolveNested: resolveNested),
-        throwsFormatException,
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('nesting depth exceeds maxDepth 0'),
+          ),
+        ),
       );
       expect(
         _decode(wire, maxDepth: 1, resolveNested: resolveNested).matches(_item),
         isTrue,
       );
     });
+
+    test('a nested filter deeper than the remaining budget is rejected', () {
+      final wire = <String, Object?>{
+        'op': 'not',
+        'filter': {'op': 'nested', 'field': '/id', 'filter': _notChain(1)},
+      };
+      ZorphyFilter<Object?> resolveNested(Map<String, Object?> inner) =>
+          ZorphyFilter.fromWire<Object?>(inner, ItemFields.all.byPointer);
+      expect(
+        () => _decode(wire, maxDepth: 2, resolveNested: resolveNested),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('remaining maxDepth 0'),
+          ),
+        ),
+      );
+    });
+
+    test('an and child inside a nested wire counts against the budget', () {
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': {
+          'op': 'and',
+          'filters': [_notChain(3)],
+        },
+      };
+      ZorphyFilter<Object?> resolveNested(Map<String, Object?> inner) =>
+          ZorphyFilter.fromWire<Object?>(inner, ItemFields.all.byPointer);
+      expect(
+        () => _decode(wire, maxDepth: 4, resolveNested: resolveNested),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('remaining maxDepth 3'),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'a nested wire sharing one child map across siblings is not cyclic',
+      () {
+        final leaf = <String, Object?>{'op': 'isNull', 'field': '/note'};
+        final wire = <String, Object?>{
+          'op': 'nested',
+          'field': '/id',
+          'filter': {
+            'op': 'and',
+            'filters': [leaf, leaf],
+          },
+        };
+        ZorphyFilter<Object?> resolveNested(Map<String, Object?> inner) =>
+            ZorphyFilter.fromWire<Object?>(inner, ItemFields.all.byPointer);
+        expect(
+          _decode(wire, resolveNested: resolveNested),
+          isA<ZorphyNested<Item, Object?>>(),
+        );
+      },
+    );
 
     test('a wire deeper than the default bound is a FormatException', () {
       expect(
@@ -235,7 +304,18 @@ void main() {
     );
 
     test('a negative maxDepth is an ArgumentError', () {
-      expect(() => _decode(_notChain(0), maxDepth: -1), throwsArgumentError);
+      expect(
+        () => _decode(_notChain(0), maxDepth: -1),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'maxDepth')
+              .having(
+                (error) => error.message,
+                'message',
+                'must not be negative',
+              ),
+        ),
+      );
     });
 
     test('a cyclic nested wire is a FormatException, not a stack overflow', () {
@@ -332,6 +412,73 @@ void main() {
           'field': 42,
         }, (pointer) => ItemFields.all.byPointer(pointer)),
         throwsFormatException,
+      );
+    });
+  });
+
+  group('fromWire rejects non-bool flags', () {
+    test('contains fromWire rejects a non-bool caseSensitive', () {
+      expect(
+        () => _decode({
+          'op': 'contains',
+          'field': '/id',
+          'value': 'a',
+          'caseSensitive': 1,
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => _decode({
+          'op': 'contains',
+          'field': '/id',
+          'value': 'a',
+          'caseSensitive': 'false',
+        }),
+        throwsFormatException,
+      );
+      // absent/null defaults to case-sensitive true and still matches
+      expect(
+        _decode({'op': 'contains', 'field': '/note', 'value': 'ell'})
+            .matches(_item),
+        isTrue,
+      );
+      expect(
+        _decode({
+          'op': 'contains',
+          'field': '/note',
+          'value': 'ELL',
+          'caseSensitive': true,
+        }).matches(_item),
+        isFalse,
+      );
+    });
+
+    test('a cyclic nested wire behind an untyped Map child throws before resolveNested', () {
+      final untyped = <dynamic, dynamic>{'op': 'not'};
+      untyped['filter'] = untyped; // self-cycle, Map<dynamic,dynamic>
+      final inner = <String, Object?>{
+        'op': 'and',
+        'filters': [untyped],
+      };
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': inner,
+      };
+      var nestedCalls = 0;
+      ZorphyFilter<Object?> resolveNested(Map<String, Object?> w) {
+        nestedCalls++;
+        return ZorphyFilter.fromWire<Object?>(w, (pointer) => null);
+      }
+
+      expect(
+        () => _decode(wire, resolveNested: resolveNested),
+        throwsFormatException,
+      );
+      expect(
+        nestedCalls,
+        0,
+        reason: 'the pre-walk must catch the cycle before decoding',
       );
     });
   });

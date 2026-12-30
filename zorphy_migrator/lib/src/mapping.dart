@@ -319,27 +319,6 @@ class ZorphyRenderer {
     });
   }
 
-  Method _exchangeableFieldGetter(FreezedField field) {
-    final docs = <String>[];
-    if (field.docComment != null) {
-      docs.addAll(_sanitizeDoc(field.docComment!).split('\n'));
-    }
-    final annotations = <Expression>[
-      if (field.defaultExpression != null)
-        _annotationExpression(
-          '@JsonKey(defaultValue: ${field.defaultExpression})',
-        ),
-    ];
-    return Method((m) {
-      m
-        ..name = field.name
-        ..type = MethodType.getter
-        ..returns = refer(_convertExchangeableType(field.type))
-        ..docs.addAll(docs)
-        ..annotations.addAll(annotations);
-    });
-  }
-
   /// Emits a preserved static factory on the `$` class, re-pointing the
   /// codegen `Name_` back to the generated concrete `Name`.
   ///

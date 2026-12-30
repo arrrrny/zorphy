@@ -80,7 +80,7 @@ generates the parts you would otherwise hand-write at every layer:
 | The value | immutable class, `==`, `hashCode`, `toString`, `copyWith` | same |
 | Partial update | deep-copy chains through every nested object | `<Name>Patch` with `diff` / `apply` / `compose` / `invert` |
 | The boundary | a `fromJson` that throws `TypeError` on bad input | `toWire` / `fromWire` returning `ZorphyBoundaryResult<T>` |
-| Querying | `where((e) => e.price < 100)` over an untyped list | `Field<E, T>` selectors on `<Name>Fields` |
+| Querying | `where((e) => e.price < 100)` over an untyped list | `ZorphyField<E, T>` selectors on `<Name>Fields` |
 | Reflection | `runtimeType` switches, `dart:mirrors` | `<Name>.descriptor`, valid under AOT |
 | Agent tooling | none | the `zorphy` CLI and a Model Context Protocol server |
 
@@ -97,7 +97,7 @@ dependencies:
 
 dev_dependencies:
   zorphy: ^3.11.8
-  build_runner: ^2.4.0
+  build_runner: ^2.17.2
 ```
 
 If your code keeps a `@JsonKey` annotation (on migrated sources or on a scaffold
@@ -119,12 +119,12 @@ dart pub global activate zorphy
 
 | Surface | Types | What it gives you |
 | --- | --- | --- |
-| Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `copyWithField`, `==`, `hashCode`, `toString`, `fromTrusted` |
+| Immutable class | `<Name>` from `abstract class $<Name>` | `copyWith`, `==`, `hashCode`, `toString`, `fromTrusted` |
 | Archetypes | `@ZorphyEntity`, `@ZorphyValue`, `@ZorphyUnion`, `@ZorphyState`, `@ZorphyIntent` | one declaration, the whole surface |
-| Patches | `<Name>Patch` extends `PatchBase<Name, Name$>` | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
+| Patches | `<Name>Patch` implements `ZorphyPatch<Name>` (a hierarchy leaf's patch extends the root patch) | `diff` / `apply`, `compose` / `invert`, `changedPaths` (a changed nested object is a whole-value `PatchValue.set`, not a leaf sub-patch) |
 | Wire codecs | `toWire()`, `fromWire()` → `ZorphyBoundaryResult<T>` | decode at a trust boundary without leaking a raw `TypeError` |
 | Descriptor | `<Name>.descriptor` → `ZorphyEntityDescriptor<Name>` | principal key, fields, `diff`, `applyPatch`, wire seams — no reflection |
-| Filters and sorts | `<Name>Fields` (`Field<E, T>`) | `eq` / `neq` / `lt` / `gt` / `isIn` / `contains` / `has`, `asc()` / `desc()` |
+| Filters and sorts | `<Name>Fields` (`ZorphyField<E, T>`) | `equals` / `notEquals` / `lessThan` / `greaterThan` / `oneOf` / `inRange` / `contains` / `isNull` / `isNotNull`, `asc()` / `desc()` |
 | Unions | sealed base + redirecting factories | exhaustive Dart 3 `switch` |
 | Migration | `zorphy_migrator` | freezed / `@ExchangeableObject` codemod with a `file:line` report |
 
@@ -141,9 +141,12 @@ A class is annotated with exactly one archetype that names what the class IS.
 | `@ZorphyIntent(replaySafe: true)` | a replay-safe command / intent envelope |
 
 Declarations are `abstract class $<Name>`; the generator emits the concrete
-`<Name>` with the `$` dropped. Every archetype gets `copyWith`, equality,
+`<Name>` with the `$` dropped. Every entity gets `copyWith`, equality,
 `toString`, a `<Name>Patch`, `toWire` / `fromWire` and a `<Name>.descriptor` —
-there is no way to opt out of parts of the surface.
+value / union / intent archetypes get no patch class (their surface is the
+value/union/intent itself), while state hierarchies get patches like entity
+hierarchies; there is no way to opt out of parts of
+the surface.
 
 ```dart
 @ZorphyEntity(principalKey: #id)
@@ -167,7 +170,7 @@ deep.
 
 ## Patches
 
-Every archetype gets a `<Name>Patch` extending `PatchBase<Name, Name$>`. It
+Every entity gets a `<Name>Patch` implementing `ZorphyPatch<Name>`. It
 carries a typed `PatchValue` per field — `set` when it changed, `unchanged`
 when it did not — so an untouched field never reaches the wire.
 
@@ -235,9 +238,9 @@ cannot break the codec.
 
 ## Filters and sorts
 
-Generated `<Name>Fields` classes hold one `const` `Field<E, T>` per payload
-field. A `Field` knows its name and its get/set accessors, and extensions on it
-build typed predicates:
+Generated `<Name>Fields` classes hold one `const` `ZorphyField<Name, T>` per
+payload field. A `ZorphyField` knows its name and its get/set accessors, and
+its own methods build a `ZorphyFilter` (or a `ZorphySort` for `asc` / `desc`):
 
 ```dart
 final products = [
@@ -245,23 +248,28 @@ final products = [
   Product(id: 'p2', name: 'Desk', price: 220),
 ];
 
-final cheapAndNamed = And([
-  ProductFields.price.lt(100),
+final cheapAndNamed = ZorphyAnd<Product>([
+  ProductFields.price.lessThan(100),
   ProductFields.name.contains('amp'),
 ]);
 
 print(products.where(cheapAndNamed.matches).map((p) => p.name)); // (Lamp)
+
+// or chain the field methods:
+final chained = ProductFields.price
+    .lessThan(1000)
+    .and(ProductFields.name.contains('amp'));
 ```
 
-Operators: `eq`, `neq`, `lt`, `lte`, `gt`, `gte`, `isIn`, `filter` (nested),
-`has` (list membership), `contains` (strings). Combine with `And([...])` /
-`Or([...])` and negate with `not()`. Sort with `ProductFields.price.asc()` /
-`desc()`. Every filter also serialises (`toJson`) and decodes back
-(`fromWire`), which is what lets a predicate cross a wire and stay typed.
-
-A richer descriptor API — `ZorphyField<T, V>` with `equals` / `lessThan` /
-`greaterThan` and a `lens` bridge — is also exported, and its predicates combine
-with `and` / `or`, for code that wants the field itself as a first-class value.
+Operators on a field are chosen by its value type: `equals` / `notEquals`,
+`oneOf` / `isIn`, the ordering family `lessThan` / `lessOrEqual` / `greaterThan`
+/ `greaterOrEqual` / `inRange`, `contains` (strings), `only` (booleans), and
+`isNull` / `isNotNull`. Combine with `ZorphyAnd([...])` / `ZorphyOr([...])` or
+the chained `.and(...)` / `.or(...)` calls; negate with `not()`. Sort with
+`ProductFields.price.asc()` / `desc()`, which yields a `ZorphySort<Product>`
+evaluated via `sorted.sort(...)`. Every filter also serialises (`toJson`) and
+decodes back (`fromWire`), which is what lets a predicate cross a wire and stay
+typed.
 
 ## Unions and polymorphism
 
@@ -344,8 +352,9 @@ The full command set is `create`, `new`, `enum`, `add-field`, `list`, `build`,
 
 The same surface is exposed over the Model Context Protocol by
 `zorphy_mcp_server` (installed with the package) as the tools `create_entity`,
-`create_enum`, `add_field` and `create_entity_from_json` — so an agent can
-scaffold declarations a human would otherwise write by hand.
+`create_enum`, `new_entity`, `add_field`, `list_entities`,
+`create_entity_from_json`, `build`, `validate` and `doctor` — so an agent can
+scaffold declarations and drive a build a human would otherwise do by hand.
 
 ## Generated files and build output
 
@@ -394,8 +403,8 @@ part directives.
 Names generated per archetype:
 
 - **`<Name>`** — the concrete class (declared in source as `$<Name>`)
-- **`<Name>Fields`** — `const` `Field` selectors, one per payload field
-- **`<Name>Patch`** — the patch value type, extending `PatchBase`
+- **`<Name>Fields`** — `const` `ZorphyField` selectors, one per payload field
+- **`<Name>Patch`** — the patch value type, implementing `ZorphyPatch<Name>`
 - **`<Name>.descriptor`** — the `ZorphyEntityDescriptor<Name>` seam
 
 ## Repository analysis

@@ -51,7 +51,13 @@ void expectThrowsForFieldType(String generic, String fieldType) {
   ]);
   expect(
     () => const ArchetypeComposer().compose(ir),
-    throwsA(isA<ArgumentError>()),
+    throwsA(
+      isA<ArgumentError>().having(
+        (e) => e.message,
+        'message',
+        contains('sits inside a generic subtree'),
+      ),
+    ),
     reason:
         'field "$fieldType" bases on the pruned generic $generic and must throw',
   );
@@ -91,5 +97,17 @@ void main() {
   });
   test('long generic: Map<String, PrunedGeneric?> is pruned', () {
     expectThrowsForFieldType('PrunedGeneric', 'Map<String, PrunedGeneric?>');
+  });
+
+  test('a non-Map generic ending with > is not unwrapped as a Map', () {
+    final ir = _ir([
+      _node('\$Box', typeParameters: const ['T']),
+      _node('\$Pair', typeParameters: const ['A', 'B']),
+      _node(
+        r'$Holder',
+        fields: [_fld('id', 'String'), _fld('value', 'Pair<Box, Box>')],
+      ),
+    ]);
+    expect(() => const ArchetypeComposer().compose(ir), returnsNormally);
   });
 }

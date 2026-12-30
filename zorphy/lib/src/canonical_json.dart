@@ -20,6 +20,12 @@ const canonicalJsonTypeNames = <String>{
   'double',
   'num',
   'String',
+  // #1435: `Duration` (int microseconds) and `Uri` (String) carry canonical
+  // boundary wire codecs (#1115), so they are encodable intent-field types
+  // like the scalar types above. Kept in lockstep with `_intentEncodability`
+  // in the hierarchy resolver so every ZORPHY_E004 path agrees.
+  'Duration',
+  'Uri',
   // `DateTime` has an ISO-8601 boundary codec, so it is canonical like the
   // other scalars — the generator accepts it and the validator must agree
   // (issue #1453: the validator used to reject it).
