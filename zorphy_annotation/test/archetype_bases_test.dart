@@ -319,6 +319,7 @@ void main() {
             allOf(
               contains(_kFloorMessage['floor']),
               contains(_kFloorMessage['remedy']),
+              contains('_WireFrom370'), // the runtime type is interpolated
             ),
           ),
         ),
@@ -403,6 +404,7 @@ void main() {
             allOf(
               contains(_kFloorMessage['floor']),
               contains(_kFloorMessage['remedy']),
+              contains('_IntentFrom370'), // the runtime type is interpolated
             ),
           ),
         ),

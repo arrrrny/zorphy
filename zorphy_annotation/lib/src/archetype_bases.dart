@@ -81,7 +81,7 @@ extension ZorphyIntentDigestCall on ZorphyIntentBase {
       return (this as ZorphyIntentDigestible).intentDigest();
     }
     throw UnsupportedError(
-      'runtimeType was generated before zorphy 3.8.1, the supported '
+      '$runtimeType was generated before zorphy 3.8.1, the supported '
       'generated-part floor, and has no intent digest capability; regenerate '
       'its .zorphy.dart part.',
     );
@@ -206,7 +206,7 @@ extension ZorphyPolymorphicWire on ZorphyPolymorphicBase {
       return (this as ZorphyWireEncodable).toWire();
     }
     throw UnsupportedError(
-      'runtimeType was generated before zorphy 3.8.1, the supported '
+      '$runtimeType was generated before zorphy 3.8.1, the supported '
       'generated-part floor, and does not declare the wire encoding '
       'capability; regenerate its .zorphy.dart part.',
     );

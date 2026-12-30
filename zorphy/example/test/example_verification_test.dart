@@ -449,7 +449,7 @@ final raw = user.toJson();
 
   // ── REQ-14: zorphy_cli.dart Programmatic Entity/Enum Creator API ───────────
   test('REQ-14: programmatic EntityCreator models & packageVersion', () async {
-    expect(cli.packageVersion, equals('3.11.8'));
+    expect(cli.packageVersion, equals('4.0.0'));
     final tempDir = Directory.systemTemp.createTempSync('zorphy_ex_creator_');
     try {
       final entitiesDir = p.join(tempDir.path, 'lib', 'entities');
