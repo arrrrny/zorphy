@@ -17,8 +17,7 @@ nested maps. Non-nullable enum keys and non-enum keys are untouched.
 (`zorphy/test/emission/boundary_codec_emitter/encode_test.dart`,
 `zorphy/test/emission/polymorphic_patch_emitter/method_helpers_test.dart`):
 
-- `cd zorphy && dart test -j 2 test/emission/boundary_codec_emitter/encode_test.dart test/emission/polymorphic_patch_emitter/method_helpers_test.dart` (base `f2547ad0`, emitter not yet fixed) →
-  `00:02 +15 -2: Some tests failed.` — exactly the two #1566 rejection tests fail:
+- `cd zorphy && dart test -j 2 test/emission/boundary_codec_emitter/encode_test.dart test/emission/polymorphic_patch_emitter/method_helpers_test.dart` (base `f2547ad0`, emitter not yet fixed) → `00:02 +15 -2: Some tests failed.` — exactly the two #1566 rejection tests fail:
   - `encode_test.dart: a nullable enum map key is rejected with a clear diagnostic (#1566)`
   - `method_helpers_test.dart: map key encode/decode arms (#1303) a nullable enum key is rejected with a clear diagnostic (#1566)`
 
