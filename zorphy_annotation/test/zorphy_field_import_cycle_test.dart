@@ -30,13 +30,17 @@ final class Widget {
   final String name;
   final String? note;
 
-  Widget copyWith({String? id, double? price, String? name, Object? note = _unset}) =>
-      Widget(
-        id ?? this.id,
-        price ?? this.price,
-        name ?? this.name,
-        identical(note, _unset) ? this.note : note as String?,
-      );
+  Widget copyWith({
+    String? id,
+    double? price,
+    String? name,
+    Object? note = _unset,
+  }) => Widget(
+    id ?? this.id,
+    price ?? this.price,
+    name ?? this.name,
+    identical(note, _unset) ? this.note : note as String?,
+  );
 
   static String _id(Widget w) => w.id;
   static Widget _setId(Widget w, String v) => w.copyWith(id: v);
@@ -52,7 +56,7 @@ const _unset = Object();
 
 /// A runtime descriptor with accessors, built the way the generator emits it
 /// (mirrors `zorphy_field_test.dart`'s `ProductFields`).
-const WidgetFields = _WidgetFields();
+const widgetFields = _WidgetFields();
 
 class _WidgetFields {
   const _WidgetFields();
@@ -159,9 +163,8 @@ class _CycleFinder {
     multiLine: true,
   );
 
-  static Iterable<String> _specs(File file) => _specRe
-      .allMatches(file.readAsStringSync())
-      .map((m) => m.group(2)!);
+  static Iterable<String> _specs(File file) =>
+      _specRe.allMatches(file.readAsStringSync()).map((m) => m.group(2)!);
 
   static String _norm(String p) => p.replaceAll(r'\', '/');
 
@@ -224,7 +227,8 @@ class _CycleFinder {
           onStack.remove(w);
           component.add(w);
         } while (w != v);
-        final selfLoop = component.length == 1 &&
+        final selfLoop =
+            component.length == 1 &&
             (graph[component.single] ?? <String>{}).contains(component.single);
         if (component.length > 1 || selfLoop) cycles.add(component);
       }
@@ -238,27 +242,24 @@ class _CycleFinder {
 }
 
 void main() {
-  test(
-    'no import cycles across zorphy_annotation / zorphy / zorphy_migrator '
-    '(issue #1578: SCC count drops 1 -> 0)',
-    () {
-      final root = _CycleFinder.findRepoRoot();
-      final cycles = _CycleFinder.findCycles(root);
-      expect(
-        cycles,
-        isEmpty,
-        reason: cycles.isEmpty
-            ? 'no cycles'
-            : 'import cycle(s) found:\n${cycles.map((c) => c.join('\n  ')).join('\n---\n')}',
-      );
-    },
-  );
+  test('no import cycles across zorphy_annotation / zorphy / zorphy_migrator '
+      '(issue #1578: SCC count drops 1 -> 0)', () {
+    final root = _CycleFinder.findRepoRoot();
+    final cycles = _CycleFinder.findCycles(root);
+    expect(
+      cycles,
+      isEmpty,
+      reason: cycles.isEmpty
+          ? 'no cycles'
+          : 'import cycle(s) found:\n${cycles.map((c) => c.join('\n  ')).join('\n---\n')}',
+    );
+  });
 
   test(
     'ZorphyField predicate builders stay source-compatible through the barrel '
     '(issue #1578 acceptance: 100% source-compatible exports)',
     () {
-      final f = WidgetFields.price;
+      final f = widgetFields.price;
       final w = const Widget('a', 100, 'widget', 'note');
 
       // The nine builders that lived on the ZorphyField class body.
@@ -274,14 +275,14 @@ void main() {
       expect(f.inRange(50, 150).matches(w), isTrue);
 
       // The comparison/string/bool extensions moved from the part file.
-      final name = WidgetFields.name;
+      final name = widgetFields.name;
       expect(name.lessThan('z').matches(w), isTrue);
       expect(name.greaterThanOrEqual('widget').matches(w), isTrue);
       expect(name.contains('dget').matches(w), isTrue);
       expect(name.startsWith('wid').matches(w), isTrue);
       expect(name.lessOrEqual('widget').matches(w), isTrue);
       expect(name.greaterOrEqual('widget').matches(w), isTrue);
-      final note = WidgetFields.note;
+      final note = widgetFields.note;
       expect(note.lessThan('z').matches(w), isTrue); // nullable Comparable
       expect(note.isNull().matches(const Widget('a', 1, 'x', null)), isTrue);
       final boolLike = ZorphyField<Widget, bool>(
