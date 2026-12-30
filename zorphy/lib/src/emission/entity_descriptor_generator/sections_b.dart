@@ -49,7 +49,7 @@ extension _DescriptorSectionsB on EntityDescriptorGenerator {
         m
           ..name = 'fields'
           ..type = MethodType.getter
-          ..returns = referType('List<Field<$name, Object?>>')
+          ..returns = referType('List<ZorphyDescriptorField<$name, Object?>>')
           ..body = Code('return $fieldsList;');
       }),
     );

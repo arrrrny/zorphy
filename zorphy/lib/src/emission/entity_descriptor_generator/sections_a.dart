@@ -77,7 +77,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
         m
           ..name = 'principalKeyFields'
           ..type = MethodType.getter
-          ..returns = referType('List<Field<$name, Object?>>')
+          ..returns = referType('List<ZorphyDescriptorField<$name, Object?>>')
           // The elements are the `fieldDescriptor` seam's rendered text (a
           // String Function), not AST expressions, so this list literal stays
           // a raw template (#1580 residual: a String-returning seam cannot be
@@ -96,11 +96,8 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           m
             ..name = 'principalKeyField'
             ..type = MethodType.getter
-            ..returns = referType('Field<$name, Object?>')
-            ..body = refer('principalKeyFields')
-                .property('single')
-                .returned
-                .statement;
+            ..returns = referType('ZorphyDescriptorField<$name, Object?>')
+            ..body = const Code('return principalKeyFields.single;');
         }),
       );
     }
@@ -274,7 +271,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
       Method((m) {
         m
           ..name = 'fieldByPath'
-          ..returns = referType('Field<$name, Object?>?')
+          ..returns = referType('ZorphyDescriptorField<$name, Object?>?')
           ..requiredParameters.add(
             Parameter(
               (p) => p
