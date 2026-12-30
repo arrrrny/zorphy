@@ -192,6 +192,25 @@ class EntityTemplateGenerator {
     ]);
   }
 
+  /// The `$Parent` reference for [root], with its type arguments appended when
+  /// the root declares type parameters (issue #1503) — `implements $Box<T>`.
+  /// Emitted as a symbol string via `refer`, the same mechanism the emitter
+  /// already uses for generic field types, so this needs no separate
+  /// type-argument node and leaves non-generic roots byte-identical.
+  static String _genericRootRef(EntityConfig root) {
+    final name = '\$${root.className}';
+    if (root.typeParams.isEmpty) return name;
+    return '$name<${root.typeParams.join(', ')}>';
+  }
+
+  /// Adds [config]'s type parameters to the class being built, in declaration
+  /// order. No-op when the config declares none, so every default scaffold is
+  /// byte-identical to the non-generic form (issue #1503).
+  static void _addTypeParameters(ClassBuilder c, EntityConfig config) {
+    if (config.typeParams.isEmpty) return;
+    c.types.addAll([for (final tp in config.typeParams) Reference(tp)]);
+  }
+
   /// Generate inline subtype (for sealed classes).
   static String generateInlineSubtype(
     String subtypeName,
@@ -200,7 +219,7 @@ class EntityTemplateGenerator {
     List<FieldDefinition> fields,
     EntityConfig parentConfig,
   ) {
-    final parentRef = '\$$parentClassName';
+    final parentRef = _genericRootRef(parentConfig);
     return _emit([
       _EntityTemplateSpecsA._inlineSubtypeClassSpec(
         subtypeName,

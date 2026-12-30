@@ -66,7 +66,8 @@ class _EntityTemplateSpecsB {
         ..name = '\$${variant.className}'
         ..docs.add('/// ${variant.className} variant of ${root.className}')
         ..annotations.add(refer('ZorphyValue').call([]))
-        ..implements.add(refer('\$${root.className}'));
+        ..implements.add(refer(EntityTemplateGenerator._genericRootRef(root)));
+      EntityTemplateGenerator._addTypeParameters(c, root);
       for (final field in fields) {
         final annotations = <Expression>[
           if (field.jsonName != null)
