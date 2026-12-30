@@ -56,7 +56,7 @@ analyzer:
     # bare `dart analyze` cascade ~100 missing-URI diagnostics. They are
     # analyzed in their own packages after their build_runner build (example
     # has a dedicated CI step; the audit fixtures are compiled/run by the golden
-    # matrix test), so the default analyze scopes to the zophy package's own
+    # matrix test), so the default analyze scopes to the zorphy package's own
     # tree.
     - "example/**"
     - "test/audit/_golden_matrix_fixtures.dart"

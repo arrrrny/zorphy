@@ -420,7 +420,7 @@ dart run build_runner build
 dart analyze --fatal-infos
 ```
 
-The default `dart analyze` from `zorphy/` scopes to the zophy package's own
+The default `dart analyze` from `zorphy/` scopes to the zorphy package's own
 source and test directories. It excludes the build-required generated surface
 — the nested `example/` package and the golden-matrix audit
 fixtures/probe — because those files reference generated parts that do not

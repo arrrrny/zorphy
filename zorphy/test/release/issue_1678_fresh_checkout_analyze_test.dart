@@ -51,12 +51,12 @@ void main() {
     test('README documents the default scope and build-before-analyze flow', () {
       final readme = File('../README.md').readAsStringSync();
       expect(readme, contains('## Repository analysis'));
-      // The default zophy analyze scopes to the zophy package's own tree; the
+      // The default zorphy analyze scopes to the zorphy package's own tree; the
       // build-required surface is analyzed in its own package after its build.
       // This guidance is absent before the #1678 fix.
       expect(
         readme,
-        contains('scopes to the zophy package'),
+        contains('scopes to the zorphy package'),
         reason: 'README must state the default analyze scope (#1678)',
       );
       // build-before-analyze order kept from #338.
