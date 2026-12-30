@@ -12,7 +12,9 @@ FreezedClassModel _exchangeable(List<String> staticMethods) =>
       name: 'URLRequest',
       filePath: '/x/URLRequest.dart',
       typeParameters: const [],
-      fields: const [FreezedField(name: 'url', type: 'String', isRequired: true)],
+      fields: const [
+        FreezedField(name: 'url', type: 'String', isRequired: true),
+      ],
       variants: const [],
       hasFromJson: false,
       hasToJson: false,
@@ -28,12 +30,14 @@ FreezedClassModel _exchangeable(List<String> staticMethods) =>
 void main() {
   test('a preserved static factory is re-pointed and its body kept '
       '(_parseStaticFactory)', () {
-    final source = ZorphyRenderer().render(_exchangeable([
-      '  static Future<URLRequest_> fetch(String url, '
-      '{bool decode = false}) async {\n'
-      '    return URLRequest_(url);\n'
-      '  }',
-    ]));
+    final source = ZorphyRenderer().render(
+      _exchangeable([
+        '  static Future<URLRequest_> fetch(String url, '
+            '{bool decode = false}) async {\n'
+            '    return URLRequest_(url);\n'
+            '  }',
+      ]),
+    );
 
     expect(
       source,
@@ -48,12 +52,14 @@ void main() {
 
   test('a preserved @JsonKey annotation on a factory is carried verbatim '
       '(_annotationExpression)', () {
-    final source = ZorphyRenderer().render(_exchangeable([
-      '  @JsonKey(name: "x")\n'
-      '  static URLRequest_ make() {\n'
-      '    return URLRequest_();\n'
-      '  }',
-    ]));
+    final source = ZorphyRenderer().render(
+      _exchangeable([
+        '  @JsonKey(name: "x")\n'
+            '  static URLRequest_ make() {\n'
+            '    return URLRequest_();\n'
+            '  }',
+      ]),
+    );
 
     expect(source, contains(r'@JsonKey(name: "x")'));
     expect(source, contains('static URLRequest make()'));
