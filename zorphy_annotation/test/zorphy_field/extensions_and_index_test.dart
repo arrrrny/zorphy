@@ -16,11 +16,6 @@ final class Pair {
 
   Pair copyWith({String? id, double? price}) =>
       Pair(id ?? this.id, price ?? this.price);
-
-  static String _getId(Pair p) => p.id;
-  static Pair _setId(Pair p, String v) => p.copyWith(id: v);
-  static double _getPrice(Pair p) => p.price;
-  static Pair _setPrice(Pair p, double v) => p.copyWith(price: v);
 }
 
 final _all = <ZorphyField<Pair, Object?>>[
