@@ -8,6 +8,12 @@ import 'package:zorphy/zorphy_cli.dart';
 /// rule 9) and `test/runtime/project_validator_test.dart` (the mutation sweep's
 /// test target). One body, two entrypoints, so the pair and the sweep can never
 /// disagree about what the source does.
+
+/// Fixed UTC instant for the staleness fixtures (issue #1605): the validator
+/// compares the source mtime against the generated mtimes, so both sides are
+/// pinned to one base and the stale/quiet verdicts are time-invariant.
+final DateTime _fixedBase = DateTime.utc(2026, 1, 15, 12, 0, 0);
+
 void projectValidatorTests() {
   group('ProjectValidator', () {
     late Directory tempDir;
@@ -284,11 +290,14 @@ $body
             parts: "part 'item.zorphy.dart';\npart 'item.g.dart';",
           ),
         );
-        File('$tempPath/lib/item.zorphy.dart').createSync();
-        File('$tempPath/lib/item.g.dart').createSync();
-        File(
-          sourcePath,
-        ).setLastModifiedSync(DateTime.now().add(const Duration(minutes: 1)));
+        File('$tempPath/lib/item.zorphy.dart')
+          ..createSync()
+          ..setLastModifiedSync(_fixedBase);
+        File('$tempPath/lib/item.g.dart')
+          ..createSync()
+          ..setLastModifiedSync(_fixedBase);
+        File(sourcePath)
+            .setLastModifiedSync(_fixedBase.add(const Duration(minutes: 1)));
 
         final stale = validate().findings
             .where((f) => f.message.contains('stale'))
@@ -312,11 +321,15 @@ $body
             parts: "part 'item.zorphy.dart';\npart 'item.g.dart';",
           ),
         );
-        File(sourcePath).setLastModifiedSync(
-          DateTime.now().subtract(const Duration(minutes: 5)),
-        );
-        File('$tempPath/lib/item.zorphy.dart').createSync();
-        File('$tempPath/lib/item.g.dart').createSync();
+        File('$tempPath/lib/item.zorphy.dart')
+          ..createSync()
+          ..setLastModifiedSync(_fixedBase);
+        File('$tempPath/lib/item.g.dart')
+          ..createSync()
+          ..setLastModifiedSync(_fixedBase);
+        File(
+          sourcePath,
+        ).setLastModifiedSync(_fixedBase.subtract(const Duration(minutes: 5)));
 
         expect(findingsOf(validate()), isEmpty);
       });

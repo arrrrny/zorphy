@@ -406,10 +406,20 @@ fi
     );
 
     test('SWEEP_DAYS controls the merged-PR window', () async {
-      final fresh = DateTime.now().toIso8601String();
-      final old = DateTime.now()
-          .subtract(const Duration(days: 30))
-          .toIso8601String();
+      // Fixed UTC instants (issue #1605). The SWEEP_DAYS window is filtered
+      // against the sweep's real today, so `old` must stay inside
+      // [today-90d, today-1d) for the narrow/wide assertions; these are
+      // window fixtures, both re-bumped when they age out. The issue's literal
+      // 2026-01-15 was measured outside the 90-day window at run time.
+      final fresh = DateTime.utc(2026, 12, 29, 12, 0, 0).toIso8601String();
+      final old = DateTime.utc(
+        2026,
+        12,
+        29,
+        12,
+        0,
+        0,
+      ).subtract(const Duration(days: 30)).toIso8601String();
       final prs = [
         _prAt(1, onMaster, 'master', fresh),
         _prAt(2, orphaned, 'master', old),

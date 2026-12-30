@@ -12,6 +12,11 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zorphy/src/mcp/zorphy_mcp_server.dart' as server;
 
+/// Monotonic counter for temp-file names (issue #1605): replaces the
+/// wall-clock timestamp suffixes so temp names stay unique within a run
+/// without reading the clock.
+int _tmpSeq = 0;
+
 void main() {
   group('new_entity default field (no fields given)', () {
     late Directory workdir;
@@ -95,8 +100,7 @@ void main() {
       // L99: the `process.kill(sigkill)` in the timeout catch must run — a
       // child that would write a marker after the timeout must be killed before
       // it can, and the call must report "was killed".
-      final marker =
-          '/tmp/zorphy_mt_marker_${DateTime.now().microsecondsSinceEpoch}';
+      final marker = '/tmp/zorphy_mt_marker_${_tmpSeq++}';
       await expectLater(
         server.runProcessCapturingOutput('python3', [
           '-c',
@@ -546,9 +550,8 @@ dependencies:
     Future<String> generate(Map<String, Object?> extra) async {
       final sample = File('${workdir.path}/PersonSample.json')
         ..writeAsStringSync('{"name":"Ada","address":{"city":"London"}}');
-      final outDir = Directory(
-        '${workdir.path}/out_${DateTime.now().microsecondsSinceEpoch}',
-      )..createSync();
+      final outDir = Directory('${workdir.path}/out_${_tmpSeq++}')
+        ..createSync();
       final response = await _callTool('create_entity_from_json', {
         'path': sample.path,
         'outputDir': outDir.path,
