@@ -27,16 +27,45 @@ cd "$ROOT_DIR/zorphy"
 # pass before the cheap pure-unit rungs (CLI, emission unit, migration, MCP
 # unit, annotation suite) ever ran — and only then fell through to the ~2 m
 # contract test. Now: Rung 1 (cheap broad pass) -> fast pure-unit rungs ->
-# analyzer pass -> heavy contract/evaluated strictly last. A mutant the cheap
-# rungs kill never reaches the analyzer pass.
+# analyzer pass -> the three compiler-backed paired emitter suites; the heavy
+# MCP contract test is the manifest's final command
+# (zorphy/mutation-scope.xml), not duplicated in this script. A mutant the
+# cheap rungs kill never reaches the analyzer pass.
 #
 # The narrow target cases are preserved for targeted re-runs; the manifest
 # invokes this script with no argument, which runs the full ladder on
 # `test/runtime`.
 ANALYZER_TARGET="test/runtime/archetype_parser_evaluated_test.dart"
+
+# Shared scope validation + format preflight (non-writing): a sweep must never
+# reformat the tree it grades. Defined once so both the full ladder and the
+# narrow-target path end with it — the narrow path keeps the "no scoped files"
+# validation and the formatter's exit status (coderabbit review on #1662).
+run_format_preflight() {
+  local targets=()
+  while IFS= read -r target; do
+    [ -z "$target" ] && continue
+    targets+=("$target")
+  done < <(
+    { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
+      | sed 's:^<file>\(.*\)</file>$:\1:'
+  )
+
+  if [ "${#targets[@]}" -eq 0 ]; then
+    echo "mutation_test_command: no scoped files found in $SCOPE_FILE" >&2
+    return 2
+  fi
+
+  dart format --output=none --set-exit-if-changed "${targets[@]}"
+}
+
 if [ "$TEST_TARGET" = "$ANALYZER_TARGET" ]; then
+  # Narrow target: skip the remaining test rungs, but still run the shared
+  # scope validation and format preflight, preserving the formatter's exit
+  # status.
   dart test -j 2 "$ANALYZER_TARGET"
-  exit 0
+  run_format_preflight
+  exit $?
 fi
 
 # Rung 1 — the broad cheap pure-unit pass on the runtime target.
@@ -72,21 +101,25 @@ dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart
 # is graded by tests that never call it otherwise. 202 tests in ~15 s, and
 # only its survivors pay for it.
 bash ../scripts/mutation_annotation_suite.sh
-# Paired pure-unit tests for the ten emitters promoted out of the exclusion
-# registry (#1441). Every one is a pure in-memory code_builder AST assertion —
-# none spawns a compiler — so they stay in the cheap phase. The entity_fields
-# compile test was split out of entity_fields_generator_test.dart (it runs
-# `dart pub get` + `dart analyze` on a fixture and is deliberately NOT in the
-# ladder); the polymorphic_matcher/morphing paired tests are new (they were
-# missing entirely).
+# Paired pure-unit tests for the ten paired emitter tests (#1441): seven
+# emitters were promoted out of the exclusion registry into the sweep scope
+# (construct_mode, json_pointer, boundary_codec, entity_fields,
+# polymorphic_class, polymorphic_matcher, polymorphic_morphing) and three
+# remain excluded with measured reasons (archetype_composer, lens_emitter,
+# mock_fixture). The three compiler-backed suites (boundary_codec_emitter,
+# mock_fixture_emitter, polymorphic_class_emitter) run in the later rung
+# after the analyzer pass — they spawn a compiler / resolve dependencies —
+# while these seven stay in the cheap phase as pure in-memory code_builder
+# AST assertions. The entity_fields compile test was split out of
+# entity_fields_generator_test.dart (it runs `dart pub get` + `dart analyze`
+# on a fixture and is deliberately NOT in the ladder); the
+# polymorphic_matcher/morphing paired tests are new (they were missing
+# entirely).
 dart test -j 2 \
   test/emission/archetype_composer_test.dart \
-  test/emission/boundary_codec_emitter_test.dart \
   test/emission/entity_fields_generator_test.dart \
   test/emission/json_pointer_emitter_test.dart \
   test/emission/lens_emitter_test.dart \
-  test/emission/mock_fixture_emitter_test.dart \
-  test/emission/polymorphic_class_emitter_test.dart \
   test/emission/polymorphic_matcher_emitter_test.dart \
   test/emission/polymorphic_morphing_emitter_test.dart \
   test/emission/construct_mode_test.dart
@@ -97,25 +130,19 @@ dart test -j 2 \
 dart test -j 2 test/parser/bare_identifier_test.dart test/parser/polymorphic_ir_test.dart test/emission/issue_823_const_constructor_test.dart test/runtime/intent_emitter_evaluated_test.dart
 dart test -j 2 --tags analyzer test/runtime
 
-# --- Heavy contract/evaluated suites: strictly last. ---
-# The MCP barrel's stdio loop (~2 m): the cheapest suite that pins every mcp/
-# barrel mutant, and last so only mutants nothing above detects pay for it.
-dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart
+# The three compiler-backed paired emitter suites (coderabbit review on
+# #1662): boundary codec, mock fixture and polymorphic class run generated
+# code / dependency resolution, so they stay out of the cheap phase and run
+# after the analyzer pass. The heavy MCP contract test is the manifest's
+# final command (zorphy/mutation-scope.xml), not duplicated in this script.
+
+# The three compiler-backed paired emitter suites, after the analyzer pass:
+dart test -j 2 \
+  test/emission/boundary_codec_emitter_test.dart \
+  test/emission/mock_fixture_emitter_test.dart \
+  test/emission/polymorphic_class_emitter_test.dart
 
 # Format preflight (non-writing): a sweep must never reformat the tree it
 # grades. Kept as the script's final step, as before.
-targets=()
-while IFS= read -r target; do
-  [ -z "$target" ] && continue
-  targets+=("$target")
-done < <(
-  { grep -o '<file>[^<]*</file>' "$SCOPE_FILE" || true; } \
-    | sed 's:^<file>\(.*\)</file>$:\1:'
-)
-
-if [ "${#targets[@]}" -eq 0 ]; then
-  echo "mutation_test_command: no scoped files found in $SCOPE_FILE" >&2
-  exit 2
-fi
-
-dart format --output=none --set-exit-if-changed "${targets[@]}"
+run_format_preflight
+exit $?

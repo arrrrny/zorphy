@@ -2,20 +2,17 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// Asserts the mutation-ladder ORDER that the #1441 fix requires.
+/// Asserts the mutation-ladder ORDER that the #1441 fix requires, and — per
+/// the #1662 review — that the three compiler-backed paired emitter suites
+/// are not in the cheap phase, that the narrow-target path still runs the
+/// shared format preflight, and that the heavy contract test is the
+/// manifest's FINAL command and not duplicated inside the script.
 ///
-/// The pre-fix `scripts/mutation_test_command.sh` ran `--exclude-tags analyzer`
-/// and `--tags analyzer` inside Rung 1, so every mutant paid the ~76 s analyzer
-/// pass before any cheap pure-unit rung and only then fell through to the ~2 m
-/// contract test. The fix reorders the ladder: Rung 1 (broad cheap pure-unit)
-/// -> fast pure-unit rungs (CLI, emission unit, migration, MCP unit, annotation
-/// suite, the ten paired emitter tests) -> the analyzer pass -> the heavy MCP
-/// contract test strictly last.
-///
-/// This test runs the real ladder with a stubbed `dart` (which logs each
-/// invocation and exits 0, so no test actually executes) and asserts the
-/// order on the recorded invocations. It fails on the pre-fix script and passes
-/// on the fixed one — the discriminating evidence for #1441 AC1.
+/// The ladder-order test runs the real script with a stubbed `dart` (which
+/// logs each invocation and exits 0, so no test actually executes) and
+/// asserts the order on the recorded invocations. It fails on the pre-fix
+/// script and passes on the fixed one — the discriminating evidence for
+/// #1441 AC1 and the #1662 review findings.
 void main() {
   late String repoRoot;
 
@@ -37,8 +34,9 @@ void main() {
     }
   });
 
-  test('fast pure-unit rungs run before the analyzer pass and the heavy '
-      'contract strictly last (#1441 AC1)', () async {
+  /// Runs the real script with a stubbed `dart` that logs every invocation
+  /// and exits 0, and returns the recorded argv lines in order.
+  Future<List<String>> runScript(String testTarget) async {
     final logDir = Directory.systemTemp.createTempSync('ladder_order_');
     final log = File('${logDir.path}/log')..writeAsStringSync('');
     final stubBin = Directory.systemTemp.createTempSync('ladder_stub_bin');
@@ -60,35 +58,86 @@ void main() {
         '</mutations>',
       );
 
-    ProcessResult result;
-    String logText;
+    String logText = '';
     try {
-      result = await Process.run(
+      final result = await Process.run(
         'bash',
-        [
-          '$repoRoot/scripts/mutation_test_command.sh',
-          scope.path,
-          'test/runtime',
-        ],
+        ['$repoRoot/scripts/mutation_test_command.sh', scope.path, testTarget],
         environment: {
           ...Platform.environment,
           'PATH': '${stubBin.path}:${Platform.environment['PATH']}',
         },
       );
+      if (result.exitCode != 0) {
+        fail('ladder script exited ${result.exitCode}: ${result.stderr}');
+      }
       logText = log.readAsStringSync();
     } finally {
       logDir.deleteSync(recursive: true);
       stubBin.deleteSync(recursive: true);
       scopeDir.deleteSync(recursive: true);
     }
-    if (result.exitCode != 0) {
-      fail('ladder script exited ${result.exitCode}: ${result.stderr}');
-    }
+    return logText.split('\n').where((l) => l.trim().isNotEmpty).toList();
+  }
 
-    final invocations = logText
-        .split('\n')
-        .where((l) => l.trim().isNotEmpty)
-        .toList();
+  /// Analyzer-backed invocations: the `--tags analyzer` pass AND the
+  /// analyzer-backed files on the tagged-free leg (bare_identifier /
+  /// polymorphic_ir / issue_823_const_constructor / intent_emitter_evaluated).
+  /// Recognizing both is required, or a fast rung placed between them would
+  /// slip past a first-match predicate (the #1662 review).
+  bool isAnalyzerBacked(String i) =>
+      i.contains('--tags analyzer') ||
+      i.contains('test/parser/bare_identifier_test.dart') ||
+      i.contains('test/parser/polymorphic_ir_test.dart') ||
+      i.contains('test/emission/issue_823_const_constructor_test.dart') ||
+      i.contains('test/runtime/intent_emitter_evaluated_test.dart');
+
+  /// Fast pure-unit rungs: CLI, cheap emission parts, wire-codec, migration,
+  /// the polymorphic_class_emitter DIRECTORY (not the compiler-backed
+  /// _test.dart), variant_scanner, the MCP unit suites and the seven pure
+  /// paired emitter tests.
+  bool isFastRung(String i) =>
+      i.contains('--exclude-tags analyzer') ||
+      i.contains('test/cli/commands') ||
+      i.contains('test/cli/utils/field_parser_test.dart') ||
+      i.contains(
+        'test/emission/entity_descriptor_generator/sections_b_test.dart',
+      ) ||
+      i.contains(
+        'test/contract_test/contract_test_ast_emitter/boundary_rows_test.dart',
+      ) ||
+      i.contains(
+        'test/emission/boundary_codec_emitter/encode_typeparams_test.dart',
+      ) ||
+      i.contains(
+        'test/emission/boundary_codec_emitter/towire_body_test.dart',
+      ) ||
+      i.contains('test/emission/wire_codec_table_emitter_test.dart') ||
+      i.contains('test/migration/v3_codemod_test.dart') ||
+      (i.contains('test/emission/polymorphic_class_emitter') &&
+          !i.contains('_test.dart')) ||
+      i.contains('test/emission/variant_scanner_test.dart') ||
+      i.contains('test/mcp/zorphy_mcp_server/definitions_test.dart') ||
+      i.contains('test/mcp/zorphy_mcp_server/more_tools_test.dart') ||
+      i.contains('test/emission/archetype_composer_test.dart') ||
+      i.contains('test/emission/entity_fields_generator_test.dart') ||
+      i.contains('test/emission/json_pointer_emitter_test.dart') ||
+      i.contains('test/emission/lens_emitter_test.dart') ||
+      i.contains('test/emission/polymorphic_matcher_emitter_test.dart') ||
+      i.contains('test/emission/polymorphic_morphing_emitter_test.dart') ||
+      i.contains('test/emission/construct_mode_test.dart');
+
+  /// The three compiler-backed paired emitter suites (#1662 review): they run
+  /// generated code / dependency resolution, so they must NOT be in the cheap
+  /// phase — they belong after the analyzer pass.
+  bool isCompilerBackedFile(String i) =>
+      i.contains('test/emission/boundary_codec_emitter_test.dart') ||
+      i.contains('test/emission/mock_fixture_emitter_test.dart') ||
+      i.contains('test/emission/polymorphic_class_emitter_test.dart');
+
+  test('fast pure-unit rungs run before EVERY analyzer-backed rung and the '
+      'compiler-backed suites run after the analyzer pass (#1441 AC1, #1662)', () async {
+    final invocations = await runScript('test/runtime');
 
     // Rung 1: the broad cheap pure-unit pass (analyzer excluded).
     expect(
@@ -100,51 +149,117 @@ void main() {
       reason: 'rung 1 (--exclude-tags analyzer) must run',
     );
 
-    // A fast pure-unit rung (CLI/emission/migration unit tests) must run.
-    final fastIdx = invocations.indexWhere(
-      (i) =>
-          i.contains('test/cli/commands') ||
-          i.contains('test/migration/v3_codemod_test.dart') ||
-          i.contains('polymorphic_matcher_emitter_test') ||
-          i.contains('entity_fields_generator_test.dart'),
-    );
+    final fastIdxs = [
+      for (var i = 0; i < invocations.length; i++)
+        if (isFastRung(invocations[i])) i,
+    ];
+    final analyzerIdxs = [
+      for (var i = 0; i < invocations.length; i++)
+        if (isAnalyzerBacked(invocations[i])) i,
+    ];
+    final compilerIdxs = [
+      for (var i = 0; i < invocations.length; i++)
+        if (isCompilerBackedFile(invocations[i])) i,
+    ];
+
     expect(
-      fastIdx,
-      greaterThan(-1),
+      fastIdxs,
+      isNotEmpty,
       reason: 'a fast pure-unit rung must be in the ladder',
     );
-
-    // The analyzer pass must come AFTER the fast pure-unit rungs.
-    final analyzerIdx = invocations.indexWhere(
-      (i) => i.contains('--tags analyzer'),
-    );
     expect(
-      analyzerIdx,
-      greaterThan(-1),
+      analyzerIdxs,
+      isNotEmpty,
       reason: 'an analyzer pass must exist in the ladder',
     );
+
     expect(
-      fastIdx,
-      lessThan(analyzerIdx),
+      fastIdxs.last < analyzerIdxs.first,
+      isTrue,
       reason:
-          'fast pure-unit rungs must run BEFORE the --tags analyzer pass '
-          '(the #1441 fix; the old script ran --tags analyzer as the 2nd '
+          'every fast pure-unit rung must run before EVERY analyzer-backed '
+          'rung (the #1441 fix; the old script ran --tags analyzer as the 2nd '
           'command with no fast rungs before it)',
     );
 
-    // The heavy MCP contract/evaluated test must run strictly last.
-    final heavyIdx = invocations.indexWhere(
-      (i) => i.contains('zorphy_mcp_server_contract_test'),
+    expect(
+      compilerIdxs,
+      isNotEmpty,
+      reason:
+          'the three compiler-backed paired emitter suites must be in '
+          'the ladder',
     );
     expect(
-      heavyIdx,
+      compilerIdxs.every((i) => i > analyzerIdxs.last),
+      isTrue,
+      reason:
+          'the compiler-backed suites (boundary codec, mock fixture, '
+          'polymorphic class) must run after the analyzer pass, not in the '
+          'cheap phase (the #1662 review finding)',
+    );
+  });
+
+  test('the narrow analyzer target skips the ladder but still runs the shared '
+      'format preflight (#1662 review)', () async {
+    final invocations = await runScript(
+      'test/runtime/archetype_parser_evaluated_test.dart',
+    );
+
+    expect(
+      invocations.any(
+        (i) => i.contains('archetype_parser_evaluated_test.dart'),
+      ),
+      isTrue,
+      reason: 'the narrow target test must still run',
+    );
+    expect(
+      invocations.where((i) => i.contains('--exclude-tags analyzer')),
+      isEmpty,
+      reason: 'the narrow path must skip the ladder rungs',
+    );
+    expect(
+      invocations.last.contains('format --output=none'),
+      isTrue,
+      reason:
+          'the narrow path must still run the shared format preflight '
+          'instead of exiting early before it',
+    );
+  });
+
+  test('the heavy contract test is the manifest\'s final command and is not '
+      'duplicated in the script (#1662 review)', () {
+    final manifest = File('$repoRoot/zorphy/mutation-scope.xml')
+        .readAsStringSync();
+    final commands = RegExp(r'<command[^>]*>(.*?)</command>')
+        .allMatches(manifest)
+        .map((m) => m.group(1)!.trim())
+        .toList();
+
+    final contractIdx = commands.indexWhere(
+      (c) => c.contains('zorphy_mcp_server_contract_test'),
+    );
+    expect(
+      contractIdx,
       greaterThan(-1),
-      reason: 'the heavy MCP contract rung must be in the ladder',
+      reason: 'the manifest must grade the MCP barrel contract test',
     );
     expect(
-      heavyIdx,
-      greaterThan(analyzerIdx),
-      reason: 'the heavy contract/evaluated test must run strictly LAST',
+      contractIdx,
+      commands.length - 1,
+      reason:
+          'the contract test must be the manifest\'s FINAL command — a '
+          'script-internal copy would run before the suites that follow the '
+          'script (the #1662 review finding)',
+    );
+
+    final script = File('$repoRoot/scripts/mutation_test_command.sh')
+        .readAsStringSync();
+    expect(
+      script.contains('zorphy_mcp_server_contract_test'),
+      isFalse,
+      reason:
+          'the contract invocation must live only in the manifest\'s final '
+          'rung, not duplicated in the script (the #1662 review finding)',
     );
   });
 }
