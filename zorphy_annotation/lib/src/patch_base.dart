@@ -169,42 +169,132 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// `toJson` did. A [DateTime] keeps its own offset: `toIso8601String` on a
   /// local value carries no `Z`, and `DateTime.parse` reads it back as the same
   /// local instant, so a patch round-trips equal.
-  static Object? _encodeWireValue(Object? value) => switch (value) {
-    null || bool() || int() || String() => value,
-    double() =>
-      value.isFinite
-          ? value
-          : throw ArgumentError.value(
-              value,
-              'value',
-              'a non-finite double has no wire form',
-            ),
-    Enum() => value.name,
-    DateTime() => value.toIso8601String(),
-    Uri() => value.toString(),
-    BigInt() => value.toString(),
-    ZorphyWireEncodable() => value.toWire(),
-    // A Function has no wire form: invoking it during serialization (#1445)
-    // would run arbitrary code as a side effect of encoding and is never a
-    // valid patch value, so it is refused loudly instead.
-    Function() => throw ArgumentError.value(
-      value,
-      'value',
-      'a Function has no wire form and cannot be serialized',
-    ),
-    Iterable<Object?>() => value.map(_encodeWireValue).toList(growable: false),
-    Map<String, Object?>() => <String, Object?>{
-      for (final entry in value.entries)
-        entry.key: _encodeWireValue(entry.value),
-    },
-    Map<Object?, Object?>() => <String, Object?>{
-      for (final entry in value.entries)
-        entry.key.toString(): _encodeWireValue(entry.value),
-    },
-    _ => throw ArgumentError.value(
-      value,
-      'value',
-      'Unsupported wire value type: ${value.runtimeType}',
-    ),
-  };
+  ///
+  /// Container recursion carries the live container path ([active], an
+  /// identity-keyed set) and the current [depth]. A container nested deeper
+  /// than [maxDepth] (default [zorphyWireMaxDepth]) or already on the active
+  /// path (a cycle) throws [ArgumentError] instead of recursing without bound,
+  /// mirroring [ZorphyIntentDigest]'s canonical JSON — a cyclic or over-deep
+  /// payload fails deterministically instead of `StackOverflowError` (#1550).
+  static Object? _encodeWireValue(
+    Object? value, {
+    int depth = 0,
+    int maxDepth = zorphyWireMaxDepth,
+    Set<Object>? active,
+  }) {
+    final path = active ?? Set<Object>.identity();
+    switch (value) {
+      case null || bool() || int() || String():
+        return value;
+      case double():
+        if (!value.isFinite) {
+          throw ArgumentError.value(
+            value,
+            'value',
+            'a non-finite double has no wire form',
+          );
+        }
+        return value;
+      case Enum():
+        return value.name;
+      case DateTime():
+        return value.toIso8601String();
+      case Uri():
+        return value.toString();
+      case BigInt():
+        return value.toString();
+      case ZorphyWireEncodable():
+        return value.toWire();
+      // A Function has no wire form: invoking it during serialization (#1445)
+      // would run arbitrary code as a side effect of encoding and is never a
+      // valid patch value, so it is refused loudly instead.
+      case Function():
+        throw ArgumentError.value(
+          value,
+          'value',
+          'a Function has no wire form and cannot be serialized',
+        );
+      case Iterable<Object?>():
+        _enterWireValueContainer(value, depth, maxDepth, path);
+        try {
+          return value
+              .map(
+                (e) => _encodeWireValue(
+                  e,
+                  depth: depth + 1,
+                  maxDepth: maxDepth,
+                  active: path,
+                ),
+              )
+              .toList(growable: false);
+        } finally {
+          path.remove(value);
+        }
+      case Map<String, Object?>():
+        _enterWireValueContainer(value, depth, maxDepth, path);
+        try {
+          return <String, Object?>{
+            for (final entry in value.entries)
+              entry.key: _encodeWireValue(
+                entry.value,
+                depth: depth + 1,
+                maxDepth: maxDepth,
+                active: path,
+              ),
+          };
+        } finally {
+          path.remove(value);
+        }
+      case Map<Object?, Object?>():
+        _enterWireValueContainer(value, depth, maxDepth, path);
+        try {
+          return <String, Object?>{
+            for (final entry in value.entries)
+              entry.key.toString(): _encodeWireValue(
+                entry.value,
+                depth: depth + 1,
+                maxDepth: maxDepth,
+                active: path,
+              ),
+          };
+        } finally {
+          path.remove(value);
+        }
+      default:
+        throw ArgumentError.value(
+          value,
+          'value',
+          'Unsupported wire value type: ${value.runtimeType}',
+        );
+    }
+  }
+
+  /// Opens [container] on the active wire path, or explains why it may not.
+  ///
+  /// The depth check comes first (a too-deep graph is reported as such even
+  /// when a cycle sits deeper); [path] is an identity-keyed set, so two
+  /// distinct containers with equal contents are never mistaken for one
+  /// another, and the caller removes [container] on the way out so a shared
+  /// (non-cyclic) subtree is not mistaken for a cycle.
+  static void _enterWireValueContainer(
+    Object container,
+    int depth,
+    int maxDepth,
+    Set<Object> path,
+  ) {
+    if (depth > maxDepth) {
+      throw ArgumentError.value(
+        container,
+        'value',
+        'a patch value nests deeper than maxDepth ($maxDepth)',
+      );
+    }
+    if (!path.add(container)) {
+      throw ArgumentError.value(
+        container,
+        'value',
+        'a patch value is a cyclic container: it contains itself',
+      );
+    }
+  }
 }
