@@ -93,4 +93,62 @@ abstract class \$Shape {
     );
     expect(graph.single, endsWith('lib/nodes.dart'));
   });
+
+  test('the package graph enumerates lib/ in deterministic path order (#1567)',
+      () async {
+    final libDir = Directory('${tempDir.path}/lib')..createSync();
+    // Created in reverse-sorted order: the unfixed listSync(recursive: true)
+    // order is filesystem-defined and not path-sorted, so this is red before
+    // the fix and green once the enumeration is sorted by path (#1567).
+    final stems = [
+      'zeta', 'alpha', 'mike', 'bravo',
+      'yankee', 'charlie', 'xray', 'delta',
+    ];
+    String pascal(String s) => s[0].toUpperCase() + s.substring(1);
+    for (final stem in stems) {
+      File('${libDir.path}/$stem.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part '$stem.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$${pascal(stem)} {
+  String get id;
+}
+''');
+      File('${libDir.path}/$stem.zorphy.dart').writeAsStringSync('// generated\n');
+    }
+    final libs = await resolveLibrariesFromSession(
+      libDir.path,
+      stems.map((s) => '$s.dart').toList(),
+    );
+    final resolver =
+        MultiLibraryResolver(MultiLibraryResolver.forLibraries(libs));
+    final buildStep = CapturingBuildStep(
+      resolver,
+      {'lib/zeta.dart': 'd1'},
+      inputId: AssetId('test_pkg', 'lib/zeta.dart'),
+      packageConfig: PackageConfig([
+        Package('test_pkg', Uri.directory(tempDir.path)),
+      ]),
+    );
+    await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
+    final uris = SharedPartCacheDebug.packageGraphLibrariesFor(
+      libs.first.session,
+      tempDir.path,
+    );
+    final relPaths = uris
+        .map((u) {
+          const marker = '/lib/';
+          final i = u.indexOf(marker);
+          return i >= 0 ? u.substring(i + marker.length) : u;
+        })
+        .toList();
+    expect(
+      relPaths,
+      [...relPaths]..sort(),
+      reason: 'lib/ enumeration must be path-sorted/deterministic (issue #1567); '
+          'got: $relPaths',
+    );
+  });
 }
