@@ -580,7 +580,7 @@ dev_dependencies:
         final secondResult = second['result'];
         final executed =
             second.containsKey('error') ||
-            (secondResult is Map && (secondResult as Map).isNotEmpty);
+            (secondResult is Map && secondResult.isNotEmpty);
         expect(
           executed,
           isTrue,
