@@ -95,7 +95,10 @@ Map<String, Object?> _cyclicNot() {
 Map<String, Object?> _diamond64() {
   Map<String, Object?> shared = {'op': 'isNull', 'field': '/note'};
   for (var i = 0; i < 64; i++) {
-    shared = {'op': 'and', 'filters': [shared, shared]};
+    shared = {
+      'op': 'and',
+      'filters': [shared, shared],
+    };
   }
   return shared;
 }
@@ -113,10 +116,10 @@ void _diamondDecodeWorker(List<Object?> args) {
       wire,
       (pointer) => pointer == '/id' ? _idProbeField : null,
       maxDepth: 100000,
-      resolveNested: (inner) => ZorphyFilter.fromWire<Object?>(
-        const {'op': 'isNull', 'field': '/note'},
-        (pointer) => null,
-      ),
+      resolveNested: (inner) => ZorphyFilter.fromWire<Object?>(const {
+        'op': 'isNull',
+        'field': '/note',
+      }, (pointer) => _idProbeField),
     );
     reply.send('done');
   } catch (e) {
@@ -128,12 +131,12 @@ void _diamondDecodeWorker(List<Object?> args) {
 /// the pre-walk without the full ItemFields fixture inside the worker.
 final ZorphyField<Object?, Object?> _idProbeField =
     ZorphyField<Object?, Object?>(
-  name: 'id',
-  jsonKey: 'id',
-  pointer: '/id',
-  get: (instance) => null,
-  set: (instance, value) => instance,
-);
+      name: 'id',
+      jsonKey: 'id',
+      pointer: '/id',
+      get: (instance) => null,
+      set: (instance, value) => instance,
+    );
 
 void main() {
   group('fromWire validates wire types', () {
@@ -532,35 +535,34 @@ void main() {
   });
 
   group('fromWire linearizes shared DAGs (issue #1549)', () {
-    test(
-      'a shared depth-64 diamond DAG validates in linear time, not O(2^64)',
-      () async {
-        final wire = <String, Object?>{
-          'op': 'nested',
-          'field': '/id',
-          'filter': _diamond64(),
-        };
-        // The pre-walk under test runs inside the worker; the 10s bound fails
-        // the test cleanly if it does not finish (the unfixed O(2^64) blowup)
-        // instead of hanging the runner. On the fix it completes in milliseconds.
-        final completion = ReceivePort();
-        final isolate =
-            await Isolate.spawn(_diamondDecodeWorker, [wire, completion.sendPort]);
-        final result = await completion.first.timeout(
-          const Duration(seconds: 10),
-          onTimeout: () => 'TIMEOUT',
-        );
-        isolate.kill();
-        expect(
-          result,
-          'done',
-          reason: result == 'TIMEOUT'
-              ? 'the pre-walk did not finish a depth-64 diamond in 10s — the '
+    test('a shared depth-64 diamond DAG validates in linear time, not O(2^64)', () async {
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': _diamond64(),
+      };
+      // The pre-walk under test runs inside the worker; the 10s bound fails
+      // the test cleanly if it does not finish (the unfixed O(2^64) blowup)
+      // instead of hanging the runner. On the fix it completes in milliseconds.
+      final completion = ReceivePort();
+      final isolate = await Isolate.spawn(_diamondDecodeWorker, [
+        wire,
+        completion.sendPort,
+      ]);
+      final result = await completion.first.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => 'TIMEOUT',
+      );
+      isolate.kill();
+      expect(
+        result,
+        'done',
+        reason: result == 'TIMEOUT'
+            ? 'the pre-walk did not finish a depth-64 diamond in 10s — the '
                   'O(2^64) blowup is still present (unfixed)'
-              : 'the nested decode failed: $result',
-        );
-      },
-    );
+            : 'the nested decode failed: $result',
+      );
+    });
 
     test('a true cycle reachable through a shared node is still rejected', () {
       // D = and(E, E); E = and(D, leaf) — the shared E still leads back to the
@@ -568,16 +570,23 @@ void main() {
       final d = <String, Object?>{'op': 'and'};
       final e = <String, Object?>{'op': 'and'};
       d['filters'] = [e, e];
-      e['filters'] = [d, {'op': 'isNull', 'field': '/note'}];
-      final wire = <String, Object?>{'op': 'nested', 'field': '/id', 'filter': d};
+      e['filters'] = [
+        d,
+        {'op': 'isNull', 'field': '/note'},
+      ];
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': d,
+      };
       expect(
         () => _decode(
           wire,
           maxDepth: 100000,
-          resolveNested: (inner) => ZorphyFilter.fromWire<Object?>(
-            const {'op': 'isNull', 'field': '/note'},
-            (pointer) => null,
-          ),
+          resolveNested: (inner) => ZorphyFilter.fromWire<Object?>(const {
+            'op': 'isNull',
+            'field': '/note',
+          }, (pointer) => _idProbeField),
         ),
         throwsFormatException,
       );
