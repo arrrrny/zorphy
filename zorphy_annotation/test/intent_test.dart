@@ -166,6 +166,41 @@ void main() {
         contains('"v":2.5'),
       );
     });
+
+    test('whole-number double rule across VM and dart2js (#1502)', () {
+      // The documented rule (#1502): the canonical form keeps a whole double's
+      // `.0` and separates it from the int whenever the RUNTIME can tell them
+      // apart (VM). On dart2js, int and a whole double are the same runtime
+      // value (`identical(2, 2.0) == true`), so both canonicalize to the int
+      // form and the `.0` cannot survive. That collapse is a dart2js platform
+      // fact, not a canonicalizer bug and not a regression: the value is
+      // already an int before `_canonicalJson` sees it. Closing it for real
+      // needs the maintainer's #1197 decision (collapse the guarded int/double
+      // distinction, with the two guard tests updated) or a generator change
+      // that preserves the double type past `Map<String, Object?>`. This test
+      // asserts the rule on whichever runtime it runs on and never weakens
+      // the guard.
+      final intJson = ZorphyIntentDigest.canonicalJson('N', {'v': 2});
+      final dblJson = ZorphyIntentDigest.canonicalJson('N', {'v': 2.0});
+      if (identical(2, 2.0)) {
+        // dart2js: the documented runtime collapse — both render as the int form.
+        expect(
+          intJson,
+          dblJson,
+          reason: 'dart2js collapses a whole double to the int form at runtime (documented rule)',
+        );
+        expect(
+          dblJson,
+          isNot(contains('"v":2.0')),
+          reason: 'on dart2js the .0 cannot survive the runtime collapse (documented rule)',
+        );
+      } else {
+        // VM: the guarded #1197 contract — the double keeps .0, distinct from int.
+        expect(dblJson, contains('"v":2.0'));
+        expect(intJson, contains('"v":2'));
+        expect(dblJson, isNot(intJson));
+      }
+    });
   });
 
   group('ZorphyIntentDigest maxDepth exposure (#1446)', () {
