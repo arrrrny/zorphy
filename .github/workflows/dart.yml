@@ -116,9 +116,15 @@ jobs:
       - name: Analyze (example)
         run: dart analyze
         working-directory: zorphy/example
+      - name: Install dependencies (zorphy_annotation/example)
+        run: dart pub get
+        working-directory: zorphy_annotation/example
       - name: Analyze (zorphy_annotation/example)
         run: dart analyze
         working-directory: zorphy_annotation/example
+      - name: Install dependencies (zorphy_migrator/example)
+        run: dart pub get
+        working-directory: zorphy_migrator/example
       - name: Analyze (zorphy_migrator/example)
         run: dart analyze
         working-directory: zorphy_migrator/example
