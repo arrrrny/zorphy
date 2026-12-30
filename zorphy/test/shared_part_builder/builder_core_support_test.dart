@@ -186,6 +186,17 @@ abstract class \$${pascal(stem)} {
         ),
         'a/b/c.dart',
       );
+      // Negative control: POSIX input (forward slashes, no backslash) is
+      // unchanged — the fix must not regress the POSIX path.
+      expect(
+        SharedPartCacheDebug.posixRelative('/pkg/lib/a.dart', '/pkg/lib'),
+        'a.dart',
+      );
+      // Adversarial: parent traversal outside libDir normalizes to POSIX '..'.
+      expect(
+        SharedPartCacheDebug.posixRelative(r'C:\other\c.dart', r'C:\pkg\lib'),
+        '../../other/c.dart',
+      );
     },
   );
 }
