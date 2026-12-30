@@ -215,4 +215,65 @@ void main() {
     expect(code, contains('Dog _node => _node.copyWith(pet: value as Dog?)'));
     expect(code, isNot(contains('value as Animal?')));
   });
+
+  // Regression for arrrrny/zorphy#1552: pointerConstFields emitted the
+  // wireName verbatim, so a field wireName containing '/' or '~' produced a
+  // pointer constant that collided with nested pointers and broke the RFC 6901
+  // round-trip. Both constants and the resolver coupling are asserted here:
+  // the same constant name must be declared with the escaped value AND used as
+  // the switch arm key and the lens path, so an escaped pointer '/a~1b' matches.
+  test(
+    'pointerConstFields RFC-6901-escapes wireNames with / and ~ (#1552)',
+    () {
+      final node = _node(
+        r'$Ev',
+        fields: [
+          ZorphyFieldIr(name: 'plain', type: 'String'),
+          ZorphyFieldIr(name: 'slash', type: 'String', wireName: 'a/b'),
+          ZorphyFieldIr(name: 'tilde', type: 'String', wireName: 'c~d'),
+        ],
+      );
+
+      final emitter = JsonPointerEmitter(_ir([node]));
+      final joined = ZorphyEmitter().emitSpecs([
+        Class((c) {
+          c.name = '_Probe';
+          c.fields.addAll(emitter.pointerConstFields().values.expand((l) => l));
+        }),
+      ]);
+
+      expect(joined, contains("'/a~1b'"));
+      expect(joined, contains("'/c~0d'"));
+      // An unescaped field name is emitted unchanged.
+      expect(joined, contains("'/plain'"));
+    },
+  );
+
+  test('resolvePath round-trips escaped pointers via the same constants (#1552)', () {
+    final node = _node(
+      r'$Ev',
+      fields: [ZorphyFieldIr(name: 'slash', type: 'String', wireName: 'a/b')],
+    );
+    final emitter = JsonPointerEmitter(_ir([node]));
+
+    // Render the constants and the resolver in ONE class, mirroring production:
+    // the arm key and the lens path must be the constant whose value is
+    // escaped, so the generated resolver matches an escaped pointer.
+    final code = ZorphyEmitter().emitSpecs([
+      Class((c) {
+        c.name = '_Probe';
+        c.fields.addAll(emitter.pointerConstFields().values.expand((l) => l));
+        c.methods.addAll(emitter.resolvePathMethods().values);
+      }),
+    ]);
+
+    final match = RegExp(r"static const String (\w+Pointer) = '/a~1b';")
+        .firstMatch(code);
+    expect(match, isNotNull, reason: 'escaped constant missing:\n$code');
+    final name = match!.group(1)!;
+    expect(code, contains('$name => ZorphyLens'), reason: 'arm key:\n$code');
+    expect(code, contains('path: $name'), reason: 'lens path:\n$code');
+    // The unescaped pointer must never be emitted as a pointer literal.
+    expect(code, isNot(contains("'/a/b'")));
+  });
 }

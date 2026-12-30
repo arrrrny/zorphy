@@ -217,6 +217,13 @@ void main() {
       // compat-leg guard, not an INCONCLUSIVE verdict.
       final ciMode = Platform.environment['CI'] == 'true';
       if (analyzerMajor != null && analyzerMajor < 14) {
+        if (ciMode) {
+          fail(
+            'cost guards cannot run under analyzer-$analyzerMajor '
+            '(build_runner 2.17.x requires analyzer 14+); a non-decisive '
+            'skip is not acceptable under CI (#1597).',
+          );
+        }
         markTestSkipped(
           'build_runner 2.17.x requires analyzer 14+ (AnalysisOptionsBuilder); '
           'codegen cannot run under the analyzer-$analyzerMajor compat leg. '
