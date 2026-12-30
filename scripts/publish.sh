@@ -667,15 +667,22 @@ elif command -v gh &> /dev/null; then
     fi
 fi
 
-# 7. Publish to pub.dev directly (Topological order: zorphy_annotation -> zorphy -> zorphy_migrator)
-echo "📦 Publishing zorphy_annotation v$VERSION..."
-cd "$REPO_ROOT/zorphy_annotation"
-run dart pub publish --force || echo "  ⚠️ zorphy_annotation publish failed or already published"
+# Retry knobs for publish_after_indexing (the defaults preserve the historical
+# 10x15s backoff; the env overrides exist so the release logic is testable and
+# re-runnable faster without editing the script).
+PUBLISH_MAX_ATTEMPTS="${ZORPHY_PUBLISH_MAX_ATTEMPTS:-10}"
+PUBLISH_RETRY_DELAY="${ZORPHY_PUBLISH_RETRY_DELAY:-15}"
 
 # Publishes one package, retrying until pub.dev has indexed the packages before it.
+# A non-duplicate failure is fatal only when $3 is true (zorphy_annotation, the
+# kernel package — issue #1559): a release that never published its annotation
+# must not continue to zorphy/zorphy_migrator. The duplicate match is the exact
+# pub.dev phrase, not a loose "already" substring, so unrelated warnings are
+# not mistaken for an idempotent re-run.
 publish_after_indexing() {
     local pkg_dir="$1"
     local pkg_name="$2"
+    local hard_fail="${3:-false}"
 
     echo "📦 Publishing $pkg_name v$VERSION..."
     cd "$REPO_ROOT/$pkg_dir"
@@ -684,31 +691,40 @@ publish_after_indexing() {
         return
     fi
     local attempt output
-    for attempt in {1..10}; do
+    for attempt in $(seq 1 "$PUBLISH_MAX_ATTEMPTS"); do
         if dart pub get > /dev/null 2>&1; then
             if output="$(dart pub publish --force 2>&1)"; then
                 printf '%s\n' "$output" | tail -3
                 return
             fi
-            # Re-running a release that already reached pub.dev: the version
-            # exists, so this is success — not something to retry for minutes.
-            if printf '%s\n' "$output" | grep -qi "already"; then
+            # Re-running a release that already reached pub.dev: the exact
+            # duplicate-version phrase means success — not something to retry
+            # for minutes, and not an unrelated warning.
+            if printf '%s\n' "$output" | grep -qiE 'already exists|already been published'; then
                 echo "  ✓ $pkg_name v$VERSION is already published"
                 return
             fi
             printf '%s\n' "$output" | tail -5
         fi
-        if [ "$attempt" -lt 10 ]; then
-            echo "  ⏳ Waiting for pub.dev indexing (attempt $attempt/10)..."
-            sleep 15
-        else
-            echo "  ⚠️ $pkg_name publish failed after 10 attempts"
+        if [ "$attempt" -lt "$PUBLISH_MAX_ATTEMPTS" ]; then
+            echo "  ⏳ Waiting for pub.dev indexing (attempt $attempt/$PUBLISH_MAX_ATTEMPTS)..."
+            sleep "$PUBLISH_RETRY_DELAY"
         fi
     done
+    if [ "$hard_fail" = "true" ]; then
+        echo "❌ $pkg_name v$VERSION publish failed after $PUBLISH_MAX_ATTEMPTS attempts" >&2
+        exit 1
+    fi
+    echo "  ⚠️ $pkg_name publish failed after $PUBLISH_MAX_ATTEMPTS attempts"
 }
 
-publish_after_indexing "zorphy" "zorphy"
-publish_after_indexing "zorphy_migrator" "zorphy_migrator"
+# 7. Publish to pub.dev directly (Topological order: zorphy_annotation -> zorphy -> zorphy_migrator)
+# zorphy_annotation is the kernel package: a non-duplicate publish failure
+# aborts the release here instead of shipping zorphy/zorphy_migrator against a
+# missing annotation (issue #1559).
+publish_after_indexing "zorphy_annotation" "zorphy_annotation" true
+publish_after_indexing "zorphy" "zorphy" false
+publish_after_indexing "zorphy_migrator" "zorphy_migrator" false
 
 # 7b. Post-publish verification (issue #325) — now that all 3 packages are
 # published, regenerate + enforce the locks in a fresh clone, run the release
