@@ -128,6 +128,23 @@ class _BuilderCoreSupport {
     return null;
   }
 
+  /// POSIX-ifies the path from [libDirPath] to [entityPath] (#1567).
+  ///
+  /// The old `p.posix.relative` forced POSIX interpretation, so Windows `\`
+  /// separators were read as literal characters and the `AssetId` was wrong.
+  /// Resolve with the style the paths actually carry (windows-style when they
+  /// contain `\`, else the OS default) and re-emit POSIX `/`. On Windows this
+  /// is the prescribed `p.posix.joinAll(p.split(p.relative(...)))`; the explicit
+  /// style selection keeps the Windows branch correct and testable on a POSIX
+  /// host, where the real filesystem never yields a `\` separator.
+  static String _posixRelative(String entityPath, String libDirPath) {
+    final windowsStyle = entityPath.contains(r'\') || libDirPath.contains(r'\');
+    final ctx = windowsStyle ? p.windows : p.context;
+    return p.posix.joinAll(
+      ctx.split(ctx.relative(entityPath, from: libDirPath)),
+    );
+  }
+
   /// Enumerates `lib/` (generated parts filtered) and builds the reverse
   /// import/export edges. Returns an empty graph when the package root has no
   /// readable `lib/` (never null — the graph is non-nullable by contract).
@@ -144,12 +161,21 @@ class _BuilderCoreSupport {
     final exporters = <LibraryElement, List<LibraryElement>>{};
     final libDir = Directory('$rootPath/lib');
     if (!libDir.existsSync()) return _PkgGraph(libraries, importers, exporters);
-    for (final entity in libDir.listSync(recursive: true)) {
+    final entities = libDir.listSync(recursive: true)
+      ..sort(
+        (a, b) => _BuilderCoreSupport._posixRelative(
+          a.path,
+          libDir.path,
+        ).compareTo(_BuilderCoreSupport._posixRelative(b.path, libDir.path)),
+      );
+    for (final entity in entities) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (_BuilderCoreSupport._isGeneratedPart(entity.path)) continue;
-      // #1439: POSIX-relative via p.posix.relative (not a raw OS-separator
-      // substring) so AssetId paths are correct on Windows.
-      final rel = p.posix.relative(entity.path, from: libDir.path);
+      // #1567: POSIX-relative via the path's own separator style (see
+      // _posixRelative) — not a forced-POSIX p.posix.relative, which read `\`
+      // as a literal character on Windows. Sorted by the same POSIX relative
+      // path so the graph order is deterministic and OS-independent.
+      final rel = _BuilderCoreSupport._posixRelative(entity.path, libDir.path);
       final lib = await _BuilderCoreSupport._resolveLibrary(
         resolver,
         packageName,

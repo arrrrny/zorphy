@@ -107,6 +107,12 @@ class SharedPartCacheDebug {
         const <String>[];
   }
 
+  /// Test-visible (#1567): the POSIX relative-path conversion, so the
+  /// Windows-separator branch can be exercised with Windows-style paths on any
+  /// host (a POSIX filesystem never yields a `\` separator via the real API).
+  static String posixRelative(String entityPath, String libDirPath) =>
+      _BuilderCoreSupport._posixRelative(entityPath, libDirPath);
+
   static void reset() {
     _ZorphySharedPartBuilder._irCache.clear();
     _ZorphySharedPartBuilder._libraryIrCache.clear();
