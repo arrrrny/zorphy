@@ -150,17 +150,19 @@ void main() {
 
     setUp(() async {
       workdir = await Directory.systemTemp.createTemp('zorphy_mt_buildclean_');
-      // Fixture: build_runner available offline; build.yaml references a
-      // nonexistent builder, so `clean` succeeds but `build` fails. The buggy
-      // single `clean build` invocation runs clean only and would report
-      // success without ever building.
+      // Fixture: build_runner available offline — caret ^2.17.2 per the repo's
+      // convention (zorphy/pubspec.yaml), because an exact 2.17.1 pin fails on
+      // runner caches that never carried that exact version; build.yaml
+      // references a nonexistent builder, so `clean` succeeds but `build`
+      // fails. The buggy single `clean build` invocation runs clean only and
+      // would report success without ever building.
       final pkg = Directory('${workdir.path}/pkg')..createSync();
       File('${pkg.path}/pubspec.yaml').writeAsStringSync('''
 name: fixture_pkg
 environment:
   sdk: ^3.0.0
 dev_dependencies:
-  build_runner: 2.17.1
+  build_runner: ^2.17.2
 ''');
       File('${pkg.path}/build.yaml').writeAsStringSync('''targets:
   \$default:
