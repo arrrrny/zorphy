@@ -6,13 +6,15 @@ source-shape findings below (AGENTS.md rule 8) changed `lib/` code, so they
 are recorded here with their RED evidence.
 
 - `zorphy/lib/src/cli/services/project_validator/checks_indexes_helpers.dart`
-  — `_annotationTypeOf` did not read `metadata.constructorName`, so a qualified
-  `@z.ZorphyIndex.path([...])` was misread as a symbol index with no fields
-  (E007 "declares an empty @ZorphyIndex"). The same guard also carried a
-  provably equivalent `parts.length >= 2` (`metadata.name` has at most two
-  dot-separated parts: Analyzer's `PrefixedIdentifier` prefix is a
-  `SimpleIdentifier`), which the `>=`→`==` mutant could not distinguish; it is
-  reshaped to `parts.length > 1`.
+  — `_annotationTypeOf` read the form from `metadata.name.toSource()`, which for
+  a prefixed constructor `@z.ZorphyIndex.path([...])` spells only the type
+  (`z.ZorphyIndex`) and drops the `.path` constructor, so the qualified path was
+  misread as a symbol index with no fields (E007 "declares an empty
+  @ZorphyIndex"). The fix (64131bb9, #1453) reads the full annotation source
+  and cuts it at the argument list's first `(`, keeping the existing
+  `parts.length >= 2` guard — there is no `constructorName` read and no
+  `> 1` reshape in this file's history; the helper is byte-identical to merge
+  base 95ff1a7b at HEAD.
 - `zorphy_annotation/lib/src/list_patch_delta.dart` — `diff()` guarded with
   `previous.length == next.length && _listEquality.equals(previous, next)`;
   `ListEquality.equals` already checks length, so the length comparison was
@@ -48,11 +50,20 @@ Failing tests:
 
 ## Fix
 
-`_annotationTypeOf` now reads `metadata.constructorName?.name` first: analyzer
-reports `@z.ZorphyIndex.path` as name `z.ZorphyIndex` with constructor `path`
-(while `@ZorphyIndex.path` folds the constructor into `name`). The guard
-recognizes either spelling, returns the type name (not the `path` segment) and
-`isPath: true`, and uses `parts.length > 1` instead of `>= 2`.
+The mechanism in the previous draft of this entry was wrong. The fix that
+resolved the RED is commit `64131bb9` (fixes #1453), which makes the
+validator recognize prefixed/qualified index-path forms and
+3-segment index types:
+`_annotationTypeOf` reads the full annotation source and cuts it at the
+argument list's first `(`, so `@z.ZorphyIndex.path` keeps its `.path` segment
+and a three-segment qualified name is not truncated to a two-part prefix. It
+keeps the existing `parts.length >= 2` guard. The
+`metadata.constructorName?.name`-first read and the `parts.length > 1` reshape
+described in the previous draft never existed in this file (`git log -S` finds
+neither), and the helper is byte-identical to merge base 95ff1a7b at HEAD
+(`git diff 95ff1a7b..HEAD -- <file>` is empty), so there is no base-to-HEAD
+delta to record here. The RED evidence above is real — the qualified path index
+failed with E007 before the fix, and the paired test passes after it.
 
 ## **GREEN evidence** (after the fix)
 

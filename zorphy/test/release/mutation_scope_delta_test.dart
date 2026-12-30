@@ -191,6 +191,196 @@ void main() {
       },
     );
 
+    test('a manifest deleted in this diff requires the sweep', () {
+      // The fail-open the review found: the old script blanked both sides when
+      // the worktree read failed, so a removed manifest read SAME. Removal is
+      // a scope change — the sweep that covered it must run. The default
+      // manifest list must also still pick up a manifest the base had and the
+      // diff removed, or the deletion would never be judged at all.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      _git(root, ['rm', '-q', 'zorphy/mutation-scope.xml']);
+      _git(root, ['commit', '-q', '-m', 'manifest removed']);
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('added or removed'));
+    });
+
+    test('a zero-byte manifest deleted in this diff requires the sweep', () {
+      // The hole the review found: an empty base blob and a missing worktree
+      // file both read as "", so the old logic answered SAME. Absence decided
+      // by existence, not content — the deletion is a scope change.
+      commit({'zorphy/mutation-scope.xml': ''}, 'manifest zeroed');
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      _git(root, ['rm', '-q', 'zorphy/mutation-scope.xml']);
+      _git(root, ['commit', '-q', '-m', 'zero-byte manifest removed']);
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('added or removed'));
+    });
+
+    test('a manifest that is not valid UTF-8 fails closed', () {
+      // The second half of the fail-open family: a decode error used to escape
+      // the OSError-only handler and exit without a required= line. It must
+      // answer DIFF and fail closed instead.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final bytes = <int>[
+        ..._manifest(files: ['lib/src/aaa.dart']).codeUnits,
+      ]..[0] = 0xff;
+      File('${root.path}/zorphy/mutation-scope.xml').writeAsBytesSync(bytes);
+      _git(root, ['add', '-A']);
+      _git(root, ['commit', '-q', '-m', 'manifest invalid utf8']);
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('not valid XML'));
+    });
+
+    test('reordering <commands> rungs requires the sweep', () {
+      // The rung ladder is ordered: a reorder changes what runs, so the digest
+      // must not ignore it (review finding on #1530).
+      commit({
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh</command>\n'
+            '<command group="analyze">dart analyze</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      }, 'rungs in order');
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="analyze">dart analyze</command>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      }, 'rungs reordered');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('different test command'));
+    });
+
+    test('a reordered file set with a changed command judges the command, not the file set', () {
+      // The files list is reported sorted, so a reorder that also changes the
+      // command names the real change instead of a spurious file-set one
+      // (review finding on #1530).
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh --new</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      }, 'files reordered and command changed');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('different test command'));
+      expect(result.stderr as String, isNot(contains('different file set')));
+    });
+
+    test('a manifest that only adds a commented-out <file> does not require the sweep', () {
+      // A commented-out entry is not a file the sweep judges (issue #114): the
+      // digest drops comments, so the manifest still reads SAME.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<!-- <file>lib/src/zzz.dart</file> -->\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      }, 'commented-out file added');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=false');
+    });
+
+    test('a manifest that gains a judged element outside the file set requires the sweep', () {
+      // The digest covers more than <files>: a <directories> entry changes what
+      // is swept even with the same file list and command, and the verdict is
+      // the scope/command one, not the file-set one.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '<file>lib/src/mmm.dart</file>\n'
+            '</files>\n'
+            '<directories>\n'
+            '<directory>lib/src/extra</directory>\n'
+            '</directories>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh</command>\n'
+            '</commands>\n'
+            '</mutations>\n',
+      }, 'manifest gains a directory');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('different scope or command'));
+    });
+
+    test('a manifest that is not valid XML fails closed', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-scope.xml':
+            '<mutations version="1.2">\n'
+            '<files>\n'
+            '<file>lib/src/aaa.dart</file>\n'
+            '</files>\n'
+            '<commands>\n'
+            '<command group="test">bash ../scripts/mutation_test_command.sh</command>\n'
+            '</commands>\n'
+            '</mutations>\n'
+            '<oops>',
+      }, 'manifest malformed');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0);
+      expect((result.stdout as String).trim(), 'required=true');
+      expect(result.stderr as String, contains('not valid XML'));
+    });
+
     test('a backlog registry change requires the sweep', () {
       // The shard job's old inline regex could not see this one at all.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
@@ -302,6 +492,44 @@ void main() {
         'required=false',
         reason: 'the table belongs to zorphy_migrator, not to the zorphy gate',
       );
+    });
+
+    test('a mutation-exclusions.txt change requires the sweep', () {
+      // The #114 mass alternation: the exclusion registry changes what is
+      // swept, so it gates like a source.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy/mutation-exclusions.txt': 'lib/src/aaa.dart\n',
+      }, 'exclusions gain a row');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+    });
+
+    test('a pubspec.lock change requires the sweep', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({'zorphy/pubspec.lock': '# lock\n'}, 'lockfile touched');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=true');
+    });
+
+    test('a gated mass file outside the prefix does not fire the sibling gate', () {
+      // The mass alternation is prefix-scoped like the sources when a prefix is
+      // given: zorphy_migrator/mutation-exclusions.txt is not the zorphy gate's.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'zorphy_migrator/mutation-exclusions.txt': 'lib/src/aaa.dart\n',
+      }, 'sibling exclusions');
+
+      final result = deltaPrefixed(base, 'zorphy/');
+
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      expect((result.stdout as String).trim(), 'required=false');
     });
 
     test(
