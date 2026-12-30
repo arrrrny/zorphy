@@ -80,10 +80,10 @@ final class SetAdd<E> extends SetPatchOp<E> {
       identical(this, other) ||
       other is SetAdd<E> &&
           runtimeType == other.runtimeType &&
-          other.value == value;
+          ZorphyCollections.equals(other.value, value);
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => ZorphyCollections.hash(value);
 
   @override
   String toString() => 'SetPatchOp<$E>.add($value)';
@@ -103,10 +103,10 @@ final class SetRemove<E> extends SetPatchOp<E> {
       identical(this, other) ||
       other is SetRemove<E> &&
           runtimeType == other.runtimeType &&
-          other.value == value;
+          ZorphyCollections.equals(other.value, value);
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => ZorphyCollections.hash(value);
 
   @override
   String toString() => 'SetPatchOp<$E>.remove($value)';

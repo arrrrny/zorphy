@@ -95,6 +95,66 @@ void main() {
     );
   });
 
+  // Issue #1563 (G16): SetAdd/SetRemove compare carried values by deep
+  // equality. Two distinct [1] lists (the issue's literal AC) stand in for
+  // wire-round-tripped values.
+  group('SetAdd / SetRemove compare values by deep equality (#1563)', () {
+    test('SetAdd: two distinct [1] values are equal, hashCode matches', () {
+      final a = SetAdd<List<int>>(<int>[1]);
+      final b = SetAdd<List<int>>(<int>[1]);
+      expect(a == b, isTrue); // was: false — shallow == on the value
+      expect(b == a, isTrue);
+      expect(a.hashCode, b.hashCode); // was: different — shallow value hash
+    });
+
+    test('SetRemove: two distinct [1] values are equal, hashCode matches', () {
+      final a = SetRemove<List<int>>(<int>[1]);
+      final b = SetRemove<List<int>>(<int>[1]);
+      expect(a == b, isTrue);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    // Review round (PR #1617): a carried cyclic value whose path-sensitive
+    // deep hash differs from its depth-shifted twin must not compare equal —
+    // `==` and `hashCode` stay consistent on the ops that carry it.
+    test('cyclic value: a depth-shifted twin stays unequal', () {
+      final cycle = <Object?>[];
+      cycle.add(cycle);
+      cycle.add(0);
+      final copy = List<Object?>.of(cycle);
+      final addA = SetAdd<List<Object?>>(cycle);
+      final addB = SetAdd<List<Object?>>(copy);
+      expect(addA.hashCode, isNot(addB.hashCode));
+      expect(addA == addB, isFalse); // was: true with differing hashCode
+      expect(addB == addA, isFalse);
+      final removeA = SetRemove<List<Object?>>(cycle);
+      final removeB = SetRemove<List<Object?>>(copy);
+      expect(removeA.hashCode, isNot(removeB.hashCode));
+      expect(removeA == removeB, isFalse); // was: true with differing hashCode
+      expect(removeB == removeA, isFalse);
+      // An isomorphic cycle with the same shape still compares equal.
+      final twin = <Object?>[];
+      twin.add(twin);
+      twin.add(0);
+      final addC = SetAdd<List<Object?>>(twin);
+      expect(addA == addC, isTrue);
+      expect(addA.hashCode, addC.hashCode);
+      final removeC = SetRemove<List<Object?>>(twin);
+      expect(removeA == removeC, isTrue);
+      expect(removeA.hashCode, removeC.hashCode);
+    });
+
+    test('negative control: deeply unequal values are not equal', () {
+      expect(
+        SetAdd<List<int>>(<int>[1]) == SetAdd<List<int>>(<int>[2]),
+        isFalse,
+      );
+      expect(
+        SetRemove<List<int>>(<int>[1]) == SetRemove<List<int>>(<int>[2]),
+        isFalse,
+      );
+    });
+  });
   group('SetReplaceAll.== is O(N) for scalar sets (#1591)', () {
     test(
       'equal sets enumerated in opposite orders compare in O(N) membership',
