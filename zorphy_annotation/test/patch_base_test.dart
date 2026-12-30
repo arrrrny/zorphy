@@ -104,24 +104,27 @@ void main() {
 
   group('4a cycle and depth guards on the patch wire (#1550)', () {
     /// A list nested [depth] levels deep, ending in a scalar.
-    Object? _nested(int depth) =>
-        depth == 0 ? <Object?>[0] : <Object?>[_nested(depth - 1)];
+    Object? nested(int depth) =>
+        depth == 0 ? <Object?>[0] : <Object?>[nested(depth - 1)];
 
-    test('a self-referential list throws ArgumentError, not StackOverflowError', () {
-      final list = <Object?>[];
-      list.add(list);
-      final patch = _TestPatch(<_Field, Object?>{_Field.payload: list});
-      expect(
-        () => patch.toWire(),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('cyclic'),
+    test(
+      'a self-referential list throws ArgumentError, not StackOverflowError',
+      () {
+        final list = <Object?>[];
+        list.add(list);
+        final patch = _TestPatch(<_Field, Object?>{_Field.payload: list});
+        expect(
+          () => patch.toWire(),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('cyclic'),
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
     test('a self-referential map throws ArgumentError', () {
       final map = <String, Object?>{};
@@ -152,13 +155,18 @@ void main() {
       final patch = _TestPatch(<_Field, Object?>{
         _Field.payload: <String, Object?>{'a': shared, 'b': shared},
       });
-      expect(patch.toWire(), {'payload': {'a': [1, 2], 'b': [1, 2]}});
+      expect(patch.toWire(), {
+        'payload': {
+          'a': [1, 2],
+          'b': [1, 2],
+        },
+      });
     });
 
     test('a payload deeper than zorphyWireMaxDepth throws ArgumentError', () {
-      final patch = _TestPatch(
-        <_Field, Object?>{_Field.payload: _nested(zorphyWireMaxDepth + 2)},
-      );
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: nested(zorphyWireMaxDepth + 1),
+      });
       expect(
         () => patch.toWire(),
         throwsA(
@@ -172,15 +180,19 @@ void main() {
     });
 
     test('nesting at the accepted bound encodes (pins depth > vs >=)', () {
-      final patch = _TestPatch(
-        <_Field, Object?>{_Field.payload: _nested(zorphyWireMaxDepth + 1)},
-      );
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: nested(zorphyWireMaxDepth),
+      });
       expect(() => patch.toWire(), returnsNormally);
     });
 
     test('a shallow payload still encodes (control)', () {
-      final patch = _TestPatch(<_Field, Object?>{_Field.payload: <Object?>[1, 2, 3]});
-      expect(patch.toWire(), {'payload': [1, 2, 3]});
+      final patch = _TestPatch(<_Field, Object?>{
+        _Field.payload: <Object?>[1, 2, 3],
+      });
+      expect(patch.toWire(), {
+        'payload': [1, 2, 3],
+      });
     });
   });
 }
