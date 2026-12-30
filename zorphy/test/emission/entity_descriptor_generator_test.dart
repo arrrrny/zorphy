@@ -15,14 +15,15 @@ import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/entity_descriptor_generator.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
-ZorphyFieldIr _fld(String name, String type) =>
-    ZorphyFieldIr(name: name, type: type);
+ZorphyFieldIr _fld(String name, String type, {bool isNullable = false}) =>
+    ZorphyFieldIr(name: name, type: type, isNullable: isNullable);
 
 ZorphyNodeIr _node(
   String className, {
   required List<ZorphyFieldIr> fields,
   List<String> principalKeyFields = const ['id'],
   ArchetypeKind archetype = ArchetypeKind.entity,
+  bool isConcreteLeaf = true,
 }) => ZorphyNodeIr(
   className: className,
   qualifiedName: 'test.dart#$className',
@@ -30,7 +31,7 @@ ZorphyNodeIr _node(
   archetype: archetype,
   isSealedRoot: false,
   isAbstractIntermediate: false,
-  isConcreteLeaf: true,
+  isConcreteLeaf: isConcreteLeaf,
   superTypes: const [],
   directSubTypes: const [],
   allConcreteLeaves: const [],
@@ -51,6 +52,16 @@ String _render(
       diagnostics: const [],
     ),
     pointerConstNames: pointerConstNames,
+  ).descriptorClasses(),
+);
+
+String _renderNodes(List<ZorphyNodeIr> nodes) => ZorphyEmitter().emitSpecs(
+  EntityDescriptorGenerator(
+    PolymorphicIr(
+      nodes: {for (final node in nodes) node.qualifiedName: node},
+      roots: [nodes.first],
+      diagnostics: const [],
+    ),
   ).descriptorClasses(),
 );
 
@@ -220,6 +231,80 @@ void main() {
       expect(code, isNot(contains('ZorphyPatchWireDecodable')));
       expect(code, isNot(contains('ZorphyKeyMapDigestible')));
       expect(code, isNot(contains('Digestible')));
+    });
+  });
+
+  group('EntityDescriptorGenerator nested fieldByPath chains', () {
+    // Formatting-agnostic view of the generated source.
+    String compact(String code) => code.replaceAll(RegExp(r'\s+'), '');
+
+    test('a multi-level nullable chain guards and null-asserts every hop', () {
+      final leaf = _node(
+        r'$Leaf',
+        archetype: ArchetypeKind.value,
+        principalKeyFields: const [],
+        fields: [_fld('id', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        archetype: ArchetypeKind.value,
+        principalKeyFields: const [],
+        fields: [_fld('leaf', r'$Leaf', isNullable: true)],
+      );
+      final root = _node(
+        r'$Root',
+        archetype: ArchetypeKind.value,
+        principalKeyFields: const [],
+        fields: [_fld('mid', r'$Mid', isNullable: true)],
+      );
+      final code = compact(_renderNodes([root, mid, leaf]));
+
+      expect(
+        code,
+        contains(
+          '(entity)=>entity.mid!=null&&entity.mid!.leaf!=null'
+          '?entity.mid!.leaf!.id:null',
+        ),
+      );
+      expect(
+        code,
+        contains('entity.mid!=null&&entity.mid!.leaf!=null?entity.copyWith('),
+      );
+      expect(code, contains('mid:entity.mid!.copyWith('));
+      expect(
+        code,
+        contains('leaf:entity.mid!.leaf!.copyWith(id:valueasString)'),
+      );
+      // The broken cumulative-chain emission repeated the prefix.
+      expect(code, isNot(contains('entity.mid!.entity')));
+    });
+
+    test('a nested leaf under a sealed union root is not expanded', () {
+      final unionRoot = _node(
+        r'$$Shape',
+        archetype: ArchetypeKind.value,
+        principalKeyFields: const [],
+        isConcreteLeaf: false,
+        fields: [_fld('id', 'String', isNullable: true)],
+      );
+      final card = _node(
+        r'$Card',
+        archetype: ArchetypeKind.value,
+        principalKeyFields: const [],
+        fields: [_fld('title', 'String', isNullable: true)],
+      );
+      final holder = _node(
+        r'$Holder',
+        archetype: ArchetypeKind.value,
+        principalKeyFields: const [],
+        fields: [_fld('shape', r'$$Shape', isNullable: true)],
+      );
+      final code = compact(_renderNodes([holder, unionRoot, card]));
+
+      expect(code, contains("_descriptorPointers=['/shape']"));
+      expect(code, isNot(contains('/shape/id')));
+      // A union root carries no `copyWith`; emitting one does not compile.
+      expect(code, isNot(contains('entity.shape!.copyWith')));
     });
   });
 }
