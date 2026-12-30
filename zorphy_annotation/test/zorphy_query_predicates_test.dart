@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
@@ -86,6 +88,55 @@ Map<String, Object?> _cyclicNot() {
   wire['filter'] = wire;
   return wire;
 }
+
+/// A depth-64 diamond DAG (issue #1549): every `and` references the SAME child
+/// map twice, so the wire has ~129 distinct nodes but a naive re-traversal
+/// explores 2^64 paths. The pre-walk must validate each distinct node once.
+Map<String, Object?> _diamond64() {
+  Map<String, Object?> shared = {'op': 'isNull', 'field': '/note'};
+  for (var i = 0; i < 64; i++) {
+    shared = {
+      'op': 'and',
+      'filters': [shared, shared],
+    };
+  }
+  return shared;
+}
+
+/// Worker entry for the #1549 depth-64 test: decodes `args[0]` (a nested wire
+/// whose inner is the diamond) in its own isolate and reports 'done' or
+/// 'error: …' on `args[1]` (a SendPort). Running it in a worker means a
+/// non-terminating pre-walk (the unfixed O(2^64) blowup) cannot block the test
+/// runner's event loop or its timeout.
+void _diamondDecodeWorker(List<Object?> args) {
+  final wire = args[0] as Map<String, Object?>;
+  final reply = args[1] as SendPort;
+  try {
+    ZorphyFilter.fromWire<Object?>(
+      wire,
+      (pointer) => pointer == '/id' ? _idProbeField : null,
+      maxDepth: 100000,
+      resolveNested: (inner) => ZorphyFilter.fromWire<Object?>(const {
+        'op': 'isNull',
+        'field': '/note',
+      }, (pointer) => _idProbeField),
+    );
+    reply.send('done');
+  } catch (e) {
+    reply.send('error: $e');
+  }
+}
+
+/// A valid field for the outer `nested` pointer, so the outer decode reaches
+/// the pre-walk without the full ItemFields fixture inside the worker.
+final ZorphyField<Object?, Object?> _idProbeField =
+    ZorphyField<Object?, Object?>(
+      name: 'id',
+      jsonKey: 'id',
+      pointer: '/id',
+      get: (instance) => null,
+      set: (instance, value) => instance,
+    );
 
 void main() {
   group('fromWire validates wire types', () {
@@ -479,6 +530,65 @@ void main() {
         nestedCalls,
         0,
         reason: 'the pre-walk must catch the cycle before decoding',
+      );
+    });
+  });
+
+  group('fromWire linearizes shared DAGs (issue #1549)', () {
+    test('a shared depth-64 diamond DAG validates in linear time, not O(2^64)', () async {
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': _diamond64(),
+      };
+      // The pre-walk under test runs inside the worker; the 10s bound fails
+      // the test cleanly if it does not finish (the unfixed O(2^64) blowup)
+      // instead of hanging the runner. On the fix it completes in milliseconds.
+      final completion = ReceivePort();
+      final isolate = await Isolate.spawn(_diamondDecodeWorker, [
+        wire,
+        completion.sendPort,
+      ]);
+      final result = await completion.first.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => 'TIMEOUT',
+      );
+      isolate.kill();
+      expect(
+        result,
+        'done',
+        reason: result == 'TIMEOUT'
+            ? 'the pre-walk did not finish a depth-64 diamond in 10s — the '
+                  'O(2^64) blowup is still present (unfixed)'
+            : 'the nested decode failed: $result',
+      );
+    });
+
+    test('a true cycle reachable through a shared node is still rejected', () {
+      // D = and(E, E); E = and(D, leaf) — the shared E still leads back to the
+      // ancestor D, so this is a real cycle, not a DAG.
+      final d = <String, Object?>{'op': 'and'};
+      final e = <String, Object?>{'op': 'and'};
+      d['filters'] = [e, e];
+      e['filters'] = [
+        d,
+        {'op': 'isNull', 'field': '/note'},
+      ];
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': d,
+      };
+      expect(
+        () => _decode(
+          wire,
+          maxDepth: 100000,
+          resolveNested: (inner) => ZorphyFilter.fromWire<Object?>(const {
+            'op': 'isNull',
+            'field': '/note',
+          }, (pointer) => _idProbeField),
+        ),
+        throwsFormatException,
       );
     });
   });

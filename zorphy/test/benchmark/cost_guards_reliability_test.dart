@@ -330,7 +330,15 @@ void main() {
         cpuCount: Platform.numberOfProcessors,
         maxLoadPerCore: maxLoadPerCoreFromEnv(),
       );
+      final ciMode = Platform.environment['CI'] == 'true';
       if (!load.admitted) {
+        if (ciMode) {
+          fail(
+            'harness sample INCONCLUSIVE under CI=true — host overloaded '
+            '(#1299): ${load.detail}. The authoritative measurement must be '
+            'decisive, not a silent skip (#1597).',
+          );
+        }
         markTestSkipped(
           'harness sample skipped under host overload (#1299): '
           '${load.detail}. Environmental, not a code regression; the '
