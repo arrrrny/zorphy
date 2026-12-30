@@ -26,7 +26,9 @@ import 'package:test/test.dart';
 Directory _repoRoot() {
   var dir = Directory.current;
   while (true) {
-    if (Directory('${dir.path}/.github/workflows').existsSync()) return dir;
+    if (Directory('${dir.path}/.github/workflows').existsSync()) {
+      return dir;
+    }
     final parent = dir.parent;
     if (parent.path == dir.path) {
       fail('no .github/workflows above ${Directory.current.path}');
@@ -37,18 +39,20 @@ Directory _repoRoot() {
 
 /// Direct `github.base_ref` / `github.event.before` interpolation, any inner
 /// spacing. `$BASE_REF`-style shell references deliberately do not match.
-final RegExp _directInterpolation =
-    RegExp(r'\$\{\{\s*github\.(base_ref|event\.before)\s*\}\}');
+final RegExp _directInterpolation = RegExp(
+  r'\$\{\{\s*github\.(base_ref|event\.before)\s*\}\}',
+);
 
 /// A `run:` mapping key, optionally after a sequence dash (`- run:`), with its
 /// leading indent and the optional dash captured so the block indent is the
 /// column the `run` key actually sits on.
-final RegExp _runKey =
-    RegExp(r'^([ \t]*)((?:-[ \t]*)?)run[ \t]*:[ \t]*(.*)$');
+final RegExp _runKey = RegExp(r'^([ \t]*)((?:-[ \t]*)?)run[ \t]*:[ \t]*(.*)$');
 
 int _indent(String line) {
   var i = 0;
-  while (i < line.length && (line[i] == ' ' || line[i] == '\t')) i++;
+  while (i < line.length && (line[i] == ' ' || line[i] == '\t')) {
+    i++;
+  }
   return i;
 }
 
@@ -86,16 +90,16 @@ List<String> _runBlockInterpolations(String content) {
   return out;
 }
 
-List<File> _workflowFiles() => Directory('${_repoRoot().path}/.github/workflows')
-    .listSync()
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.yml') || f.path.endsWith('.yaml'))
-    .toList()
-  ..sort((a, b) => a.path.compareTo(b.path));
+List<File> _workflowFiles() =>
+    Directory('${_repoRoot().path}/.github/workflows')
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.yml') || f.path.endsWith('.yaml'))
+        .toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
 
 void main() {
-  test('acceptance #1570: no direct base_ref/event.before interpolation in any run: block',
-      () {
+  test('acceptance #1570: no direct base_ref/event.before interpolation in any run: block', () {
     final workflows = _workflowFiles();
     expect(workflows, isNotEmpty, reason: 'no workflow files found');
 
@@ -104,43 +108,50 @@ void main() {
         for (final line in _runBlockInterpolations(w.readAsStringSync()))
           '${w.uri.pathSegments.last}: $line',
     ];
-    final header = r'a direct ${{ github.base_ref }} / ${{ github.event.before }} '
+    final header =
+        r'a direct ${{ github.base_ref }} / ${{ github.event.before }} '
         r'interpolation inside a run: block is a shell-injection vector; bind '
         r'the value under env: and reference the bound variable in run:';
-    expect(
-      violations,
-      isEmpty,
-      reason: '$header\n${violations.join('\n')}',
-    );
+    expect(violations, isEmpty, reason: '$header\n${violations.join('\n')}');
   });
 
-  test('scanner negative control: flags the exact offending lines from the report',
-      () {
-    // The literal shapes from ci.yaml:146/166 (inline run, own line) and
-    // ci.yaml:211-212 / dart.yml:46 (block-scalar run, own line), plus the
-    // sequence-dash form `- run:` some workflows use.
-    const inline = r'''steps:
+  test(
+    'scanner negative control: flags the exact offending lines from the report',
+    () {
+      // The literal shapes from ci.yaml:146/166 (inline run, own line) and
+      // ci.yaml:211-212 / dart.yml:46 (block-scalar run, own line), plus the
+      // sequence-dash form `- run:` some workflows use.
+      const inline = r'''steps:
   - name: gate
     run: bash gate.sh --base "origin/${{ github.base_ref }}"
 ''';
-    const block = r'''steps:
+      const block = r'''steps:
   - name: gate
     run: |
       before="${{ github.event.before }}"
 ''';
-    const dashed = r'''steps:
+      const dashed = r'''steps:
   - run: echo "${{ github.base_ref }}"
 ''';
-    expect(_runBlockInterpolations(inline), isNotEmpty,
-        reason: 'scanner missed the inline run shape');
-    expect(_runBlockInterpolations(block), isNotEmpty,
-        reason: 'scanner missed the block-scalar run shape');
-    expect(_runBlockInterpolations(dashed), isNotEmpty,
-        reason: 'scanner missed the sequence-dash run shape');
-  });
+      expect(
+        _runBlockInterpolations(inline),
+        isNotEmpty,
+        reason: 'scanner missed the inline run shape',
+      );
+      expect(
+        _runBlockInterpolations(block),
+        isNotEmpty,
+        reason: 'scanner missed the block-scalar run shape',
+      );
+      expect(
+        _runBlockInterpolations(dashed),
+        isNotEmpty,
+        reason: 'scanner missed the sequence-dash run shape',
+      );
+    },
+  );
 
-  test('scanner positive control: env bindings, shell-variable refs and other expressions pass',
-      () {
+  test('scanner positive control: env bindings, shell-variable refs and other expressions pass', () {
     const ok = r'''env:
   BASE_REF: ${{ github.base_ref }}
   BEFORE_SHA: ${{ github.event.before }}
@@ -155,34 +166,36 @@ jobs:
     expect(
       _runBlockInterpolations(ok),
       isEmpty,
-      reason: 'scanner over-flagged env bindings, shell-variable refs or '
+      reason:
+          'scanner over-flagged env bindings, shell-variable refs or '
           'unrelated expressions',
     );
   });
 
-  test('prescribed implementation #1570: both workflow files bind via env:', () {
-    final ci =
-        File('${_repoRoot().path}/.github/workflows/ci.yaml')
-            .readAsStringSync();
-    final dart =
-        File('${_repoRoot().path}/.github/workflows/dart.yml')
-            .readAsStringSync();
-    // An env mapping entry that is exactly the direct interpolation, e.g.
-    // `      BASE_REF: ${{ github.base_ref }}`.
-    final envBinding = RegExp(
-      r'^[ \t]*[A-Za-z_][A-Za-z0-9_]*:[ \t]*'
-      r'\$\{\{[ \t]*github\.(base_ref|event\.before)[ \t]*\}\}[ \t]*$',
-      multiLine: true,
-    );
-    expect(
-      envBinding.allMatches(ci).any((m) => m.group(1) == 'base_ref'),
-      isTrue,
-      reason: 'ci.yaml does not bind github.base_ref under env:',
-    );
-    expect(
-      envBinding.allMatches(dart).any((m) => m.group(1) == 'event.before'),
-      isTrue,
-      reason: 'dart.yml does not bind github.event.before under env:',
-    );
-  });
+  test(
+    'prescribed implementation #1570: both workflow files bind via env:',
+    () {
+      final ci = File('${_repoRoot().path}/.github/workflows/ci.yaml')
+          .readAsStringSync();
+      final dart = File('${_repoRoot().path}/.github/workflows/dart.yml')
+          .readAsStringSync();
+      // An env mapping entry that is exactly the direct interpolation, e.g.
+      // `      BASE_REF: ${{ github.base_ref }}`.
+      final envBinding = RegExp(
+        r'^[ \t]*[A-Za-z_][A-Za-z0-9_]*:[ \t]*'
+        r'\$\{\{[ \t]*github\.(base_ref|event\.before)[ \t]*\}\}[ \t]*$',
+        multiLine: true,
+      );
+      expect(
+        envBinding.allMatches(ci).any((m) => m.group(1) == 'base_ref'),
+        isTrue,
+        reason: 'ci.yaml does not bind github.base_ref under env:',
+      );
+      expect(
+        envBinding.allMatches(dart).any((m) => m.group(1) == 'event.before'),
+        isTrue,
+        reason: 'dart.yml does not bind github.event.before under env:',
+      );
+    },
+  );
 }
