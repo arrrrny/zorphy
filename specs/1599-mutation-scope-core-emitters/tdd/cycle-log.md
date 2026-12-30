@@ -76,3 +76,55 @@ boundary_codec / polymorphic_matcher / polymorphic_class spawn compilers and
 time out at 3600s under the full ladder) are not yet swept clean. Partial
 delivered work is committed and pushed; the remaining sweep/kill/register work
 is the handoff.
+---
+
+## Current run — requeue lane (2026-12-30, task 49d5c6e2)
+
+Integration: master already carries the RFC 6901 escaping fix under a different
+issue (#1552), so this lane does NOT re-apply the prior lane's duplicate
+`json_pointer_emitter.dart` escaping hunk; it unions master's #1552 regression
+tests with the prior lane's #1599 tests (`json_pointer_emitter_test.dart` now
+carries both). `dart test -j 2 test/emission/json_pointer_emitter_test.dart
+test/emission/boundary_codec_emitter_test.dart` → 34 passed.
+
+### L200 equivalent mutant — RESHAPED (rule 8), confirmed by re-sweep
+The `_constNames` two-map argument swap (visible/subtypeOnly, disjoint by
+construction — `_subtypeOnlyFields` skips `visible` keys) was equivalent: the
+union order is unobservable and `allocatePointerConstNames` is order-insensitive
+(names keyed by field, not position). Reshape: merge the two maps into one at
+the call site and pass a single map to `_constNames` — behavior-preserving (same
+merged map, same allocation), removes the two-map swap/union mutants.
+Re-sweep confirmation: 57 → 55 mutants, undetected 5 → 4 (the arg-swap mutants
+are gone). analyze clean.
+
+### json_pointer remaining after the reshape (55 mutants, 4 undetected)
+- 3 × `_hasUnsealedDispatch` child-loop `&&`-chain rewrites (L452-453/454,
+  L453-454; ids `and_chain`/`and_chain2`/`if.end`) on pure-bool operands —
+  very likely equivalent (`&&`→`&` / De Morgan with no side effects), the same
+  class as L200; no test can kill an equivalent mutant, and a clean
+  behavior-preserving reshape that makes `&&`→`&`/DeMorgan observable would
+  need artificial side-effecting operands (behavior change) — out of safe scope.
+- 1 × `_coversEveryLeaf` `leaves.isNotEmpty && …` → `||` (L518) — semantic, but
+  needs a class with ZERO concrete leaves below it and a subtype-only field, which
+  the emitter does not render as a distinguishable fallback in constructible IRs
+  (prior lane: "not cleanly isolated").
+
+### polymorphic_matcher baseline (26 mutants, 8 undetected)
+Semantic inverted conditions in helper paths — `_concreteLeaves` L179
+(`if (node.isConcreteLeaf)` inversion), bounds check L231 (`!(!satisfies)` —
+double-negation, equivalent), callback-name collision L246 (inversion),
+`_nullableCallbackType` eq L334 (`!=`→`==`), when/maybeWhen emission L169/L370,
+`requiredParameters` L322, block L253. A broadened rung (paired +
+sealed_union_root_to_wire + issue_1084 cross-library) is being tried; note
+`polymorphic_class_emitter_test.dart` has a FAILING test on unmodified master
+("an interface the emitter already adds is not repeated") so it is INVALID in a
+clean rung (pre-existing, not this task's scope).
+
+### Baselines pending
+archetype_composer / polymorphic_class / boundary_codec baselines are being
+gathered (boundary_codec: 65 mutants, ~100 min/sweep on the shared 2-CPU host).
+Registration (criterion 1) is NOT complete: the remaining json survivors
+(3 equivalent child-loop rewrites + L518) and pm's 8 (incl. the equivalent L231
+double-negation) cannot all be cleaned to zero without invasive rule-8 reshapes
+or test edits beyond the brief's named files, and the full sweeps are slow on
+the shared host. See the settle report for the exact blocker.
