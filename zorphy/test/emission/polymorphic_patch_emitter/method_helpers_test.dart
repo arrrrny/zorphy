@@ -39,26 +39,24 @@ bool has(String src, String expected) =>
 
 void main() {
   group('map key encode/decode arms (#1303)', () {
-    test('a nullable enum key strips the ? and null-guards both sides', () {
-      final src = _emitter.emitStandalone(
-        name: 'Doc',
-        fields: [
-          field('byKey', 'Map<Status?, String>', enumElementTypes: {'Status'}),
-        ],
-      );
-      // encode: the '?' is stripped to Status, then the null guard + .name
+    test('a nullable enum key is rejected with a clear diagnostic (#1566)', () {
+      // A JSON object cannot carry a null key, so the patch emitter refuses the
+      // field instead of emitting `key == null ? null : EnumName(key!).name`
+      // (which threw on encode and dropped the entry on decode).
       expect(
-        has(src, 'MapEntry(key == null ? null : EnumName(key!).name, value)'),
-        isTrue,
-      );
-      // decode key: null guard, then enumByName behind it, value as<String>
-      expect(
-        has(src, 'key == null ? null : ZorphyPatchWire.enumByName<Status>('),
-        isTrue,
-      );
-      expect(
-        has(src, 'ZorphyPatchWire.as<String>(entry, entryPath, violations)'),
-        isTrue,
+        () => _emitter.emitStandalone(
+          name: 'Doc',
+          fields: [
+            field('byKey', 'Map<Status?, String>', enumElementTypes: {'Status'}),
+          ],
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('nullable enum'),
+          ),
+        ),
       );
     });
 
