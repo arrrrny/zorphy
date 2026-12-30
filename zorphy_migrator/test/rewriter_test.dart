@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zorphy_migrator/src/model.dart';
 import 'package:zorphy_migrator/src/rewriter.dart';
@@ -341,6 +343,13 @@ void main() {
   });
 
   group('Rewriter.unifiedDiff large localized edit', () {
+    test('uses trimmed slices to bound the LCS table allocation', () {
+      final source = File('lib/src/rewriter.dart').readAsStringSync();
+
+      expect(source, contains('final table = _lcsTable(ma, mb);'));
+      expect(source, isNot(contains('final table = _lcsTable(a, b);')));
+    });
+
     test('a 30k-line document with one localized edit diffs only the hunk', () {
       // Regression for #1594: the LCS table must be built only for the
       // changed hunk, not the whole 30k x 30k document (~7G ints on the old
