@@ -66,7 +66,7 @@ void main() {
       result = await Process.run(
         'bash',
         [
-          '${repoRoot}/scripts/mutation_test_command.sh',
+          '$repoRoot/scripts/mutation_test_command.sh',
           scope.path,
           'test/runtime',
         ],
