@@ -92,7 +92,7 @@ void main() {
     );
     // Every composite member is emitted.
     for (final member in const [
-      'List<Field<CatalogItem, Object?>> get principalKeyFields',
+      'List<ZorphyDescriptorField<CatalogItem, Object?>> get principalKeyFields',
       'Map<String, Object?> encodeKey(CatalogItem entity)',
       'ZorphyBoundaryResult<void> validateKey(CatalogItem entity)',
       'String keyDigest(CatalogItem entity)',
@@ -118,7 +118,7 @@ void main() {
     );
     expect(
       compositeClass,
-      isNot(contains('Field<CatalogItem, Object?> get principalKeyField')),
+      isNot(contains('ZorphyDescriptorField<CatalogItem, Object?> get principalKeyField')),
       reason: 'a composite identity has no single key field',
     );
     expect(
