@@ -180,14 +180,22 @@ void main() {
       // that preserves the double type past `Map<String, Object?>`. This test
       // asserts the rule on whichever runtime it runs on and never weakens
       // the guard.
+      // The exact canonical integer form, pinned so a JS-only regression that
+      // serializes a whole number as `2e0` cannot pass (review finding).
+      const intForm = '{"fields":{"v":2},"intentName":"N"}';
       final intJson = ZorphyIntentDigest.canonicalJson('N', {'v': 2});
       final dblJson = ZorphyIntentDigest.canonicalJson('N', {'v': 2.0});
+      expect(
+        intJson,
+        intForm,
+        reason: 'int 2 canonicalizes to the exact integer form',
+      );
       if (identical(2, 2.0)) {
-        // dart2js: the documented runtime collapse — both render as the int form.
+        // dart2js: the documented runtime collapse — both render as the exact int form.
         expect(
-          intJson,
           dblJson,
-          reason: 'dart2js collapses a whole double to the int form at runtime (documented rule)',
+          intForm,
+          reason: 'on dart2js the whole double collapses to the same exact int form (documented rule)',
         );
         expect(
           dblJson,
@@ -197,7 +205,6 @@ void main() {
       } else {
         // VM: the guarded #1197 contract — the double keeps .0, distinct from int.
         expect(dblJson, contains('"v":2.0'));
-        expect(intJson, contains('"v":2'));
         expect(dblJson, isNot(intJson));
       }
     });

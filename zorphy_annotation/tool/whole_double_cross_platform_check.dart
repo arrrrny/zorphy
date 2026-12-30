@@ -22,15 +22,18 @@
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 void main() {
+  // The exact canonical integer form, pinned so a JS-only regression that
+  // serializes a whole number as `2e0` cannot pass (review finding).
+  const intForm = '{"fields":{"v":2},"intentName":"N"}';
   final intJson = ZorphyIntentDigest.canonicalJson('N', {'v': 2});
   final dblJson = ZorphyIntentDigest.canonicalJson('N', {'v': 2.0});
   final runtimeDistinguishes = !identical(2, 2.0);
 
   final ok = runtimeDistinguishes
-      ? dblJson.contains('"v":2.0') &&
-            intJson.contains('"v":2') &&
-            dblJson != intJson
-      : intJson == dblJson && !dblJson.contains('"v":2.0');
+      ? intJson == intForm && dblJson.contains('"v":2.0') && dblJson != intJson
+      : intJson == intForm &&
+            dblJson == intForm &&
+            !dblJson.contains('"v":2.0');
 
   print(
     'runtime: '
