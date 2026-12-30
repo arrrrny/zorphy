@@ -61,25 +61,27 @@ extension _ArchetypeClassFragments on ArchetypeComposer {
                     !userMemberNames.contains(m.name),
               ),
         ];
-        final resolvePath = resolvePaths[node.className];
+        final resolvePath = resolvePaths[nodeMapKey(node)];
         if (resolvePath != null) methods.add(resolvePath);
-        extraMethods[node.className] = methods;
+        extraMethods[nodeMapKey(node)] = methods;
         final registry = lensRegistries[node.className];
-        if (registry != null) extraFields[node.className] = [registry];
-        final descriptor = descriptorFields[node.className];
+        if (registry != null) extraFields[nodeMapKey(node)] = [registry];
+        final descriptor =
+            descriptorFields[nodeMapKey(node)] ??
+            descriptorFields[node.className];
         if (descriptor != null) {
-          extraFields[node.className] = [
-            ...extraFields[node.className] ?? const [],
+          extraFields[nodeMapKey(node)] = [
+            ...extraFields[nodeMapKey(node)] ?? const [],
             descriptor,
           ];
         }
         // The per-field pointer constants (arrrrny/zorphy#802) append LAST so
         // neither the lens registry nor the descriptor assignment above drops
         // them.
-        final pointerConst = pointerConsts[node.className];
+        final pointerConst = pointerConsts[nodeMapKey(node)];
         if (pointerConst != null) {
-          extraFields[node.className] = [
-            ...extraFields[node.className] ?? const [],
+          extraFields[nodeMapKey(node)] = [
+            ...extraFields[nodeMapKey(node)] ?? const [],
             ...pointerConst,
           ];
         }

@@ -80,6 +80,7 @@ class _EntityTemplateSpecsA {
         ..abstract = true
         ..docs.add('/// ${config.className} entity')
         ..annotations.addAll(_annotationSpecs(config));
+      EntityTemplateGenerator._addTypeParameters(c, config);
       if (config.extendsInterface != null) {
         c.implements.add(
           refer(_normalizeExtendsInterface(config.extendsInterface!)),
@@ -107,7 +108,7 @@ class _EntityTemplateSpecsA {
     String parentClassName,
     bool parentIsSealed,
   ) {
-    final parentRef = '\$$parentClassName';
+    final parentRef = EntityTemplateGenerator._genericRootRef(parentConfig);
     return Class((c) {
       c
         ..name = '\$${subtypeConfig.className}'
@@ -117,6 +118,7 @@ class _EntityTemplateSpecsA {
         )
         ..annotations.add(_subtypeArchetypeAnnotation(parentConfig))
         ..implements.add(refer(parentRef));
+      EntityTemplateGenerator._addTypeParameters(c, parentConfig);
       _EntityTemplateSpecsB._addFields(c, subtypeConfig.fields);
     });
   }
@@ -158,6 +160,7 @@ class _EntityTemplateSpecsA {
         ..docs.add('/// $subtypeName entity (subtype of $parentClassName)')
         ..annotations.add(_subtypeArchetypeAnnotation(parentConfig))
         ..implements.add(refer(parentRef));
+      EntityTemplateGenerator._addTypeParameters(c, parentConfig);
       if (fields.isNotEmpty) _EntityTemplateSpecsB._addFields(c, fields);
     });
   }

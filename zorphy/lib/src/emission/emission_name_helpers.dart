@@ -8,6 +8,21 @@ library;
 
 export '../utils/string_utils.dart' show dartStringContents, dartStringLiteral;
 
+import '../parser/polymorphic_ir.dart';
+
+/// The key [node] is stored and looked up under in the composer's and the
+/// emitters' maps: `qualifiedName` (`libraryUri#ClassName`, unique per
+/// library) when the IR carries one — the resolver always does — and
+/// `className` otherwise, for a hand-built node whose `qualifiedName` is empty.
+///
+/// Every map that can hold two nodes with the same clean name must be keyed by
+/// this, or the two nodes collapse into one entry and the last writer wins
+/// (arrrrny/zorphy#1447). Build and read sites must both use this helper so a
+/// hand-built IR (empty `qualifiedName`) still resolves through the
+/// `className` fallback.
+String nodeMapKey(ZorphyNodeIr node) =>
+    node.qualifiedName.isEmpty ? node.className : node.qualifiedName;
+
 /// Strips the v3 synthesized `$` prefix from a type or class name.
 String concreteTypeName(String type) => type.replaceAll(r'$', '');
 

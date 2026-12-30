@@ -55,6 +55,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import 'emission_name_helpers.dart';
 import '../utils/string_utils.dart';
 import 'polymorphic_class_emitter.dart';
 import 'construct_mode.dart';
@@ -155,6 +156,28 @@ class BoundaryCodecEmitter {
 
   // ── Public API ────────────────────────────────────────────────────
 
+  /// The fields for [node], keyed by `qualifiedName` when present (the #1447
+  /// composer keys node maps by qualifiedName) with a `className` fallback for
+  /// maps still keyed by class name. Prefers the qualifiedName key so a
+  /// cross-library className collision cannot resolve to the wrong node.
+  static List<BoundaryField> _fieldsFor(
+    Map<String, List<BoundaryField>> fields,
+    ZorphyNodeIr node,
+  ) =>
+      fields[nodeMapKey(node)] ??
+      fields[node.className] ??
+      const <BoundaryField>[];
+
+  /// The per-field JSON-pointer constant names for [node], same key fallback
+  /// as [_fieldsFor].
+  static Map<String, String> _pointerConstNamesFor(
+    Map<String, Map<String, String>> pointerConstNames,
+    ZorphyNodeIr node,
+  ) =>
+      pointerConstNames[nodeMapKey(node)] ??
+      pointerConstNames[node.className] ??
+      const <String, String>{};
+
   /// The library-level helpers every emitted codec calls.
   ///
   /// Emit these ONCE per library — they are shared by every hierarchy in it
@@ -223,7 +246,7 @@ class BoundaryCodecEmitter {
           : emitter;
       final known = activeEmitter._known(node, additionalNodes);
       final typeParams = _bareNames(node.typeParameters).toSet();
-      for (final field in fields[node.className] ?? const <BoundaryField>[]) {
+      for (final field in _fieldsFor(fields, node)) {
         final type = activeEmitter._classify(field, known, typeParams);
         shapes.add(type.shape);
         if (type.shape == _Shape.map && type.keyType != 'String') {

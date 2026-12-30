@@ -250,6 +250,12 @@ class EntityConfig {
   /// Emitted as `static final TYPE NAME = VALUE;` in the generated class.
   final List<String> staticMembers;
 
+  /// Generic type-parameter names on the entity, in declaration order
+  /// (issue #1503). Emitted as `class $Name<T, U>` (and on variants/subtypes
+  /// that compose off a generic root) by the template generator. Empty — the
+  /// default — keeps every scaffold byte-identical to the non-generic form.
+  final List<String> typeParams;
+
   const EntityConfig({
     required this.name,
     this.outputDir,
@@ -275,6 +281,7 @@ class EntityConfig {
     this.typeKey,
     this.subtypeWireValue,
     this.staticMembers = const [],
+    this.typeParams = const [],
     this.discriminator,
     this.schemaVersion,
     this.migrateWireName,
@@ -329,6 +336,7 @@ class EntityConfig {
     String? typeKey,
     String? subtypeWireValue,
     List<String>? staticMembers,
+    List<String>? typeParams,
     String? discriminator,
     int? schemaVersion,
     String? migrateWireName,
@@ -360,6 +368,7 @@ class EntityConfig {
       typeKey: typeKey ?? this.typeKey,
       subtypeWireValue: subtypeWireValue ?? this.subtypeWireValue,
       staticMembers: staticMembers ?? this.staticMembers,
+      typeParams: typeParams ?? this.typeParams,
       discriminator: discriminator ?? this.discriminator,
       schemaVersion: schemaVersion ?? this.schemaVersion,
       migrateWireName: migrateWireName ?? this.migrateWireName,

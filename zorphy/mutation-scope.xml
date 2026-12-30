@@ -38,6 +38,8 @@
     <file>../zorphy_annotation/lib/src/map_patch_op.dart</file>
     <file>../zorphy_annotation/lib/src/list_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/map_patch_delta.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>

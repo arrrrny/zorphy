@@ -11,7 +11,9 @@
 // drops the typedef, so the emitted source loses it. These tests pin the
 // typedef through both entry points (`emit` for L51, `emitNode` for L120).
 
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
+import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
@@ -76,6 +78,67 @@ void main() {
       // the scalar identity short-circuit: no record typedef
       expect(code, isNot(contains('typedef OrderKey = (')));
       expect(code, contains('String get principalKey => id;'));
+    });
+  });
+
+  group('extraMethods / extraFields keying (#1447)', () {
+    final root = _entityRoot(principalKeyFields: const ['id']);
+
+    Method extraMethod(String name) => Method((m) {
+      m
+        ..name = name
+        ..returns = refer('int')
+        ..body = const Code('return 1;');
+    });
+
+    Field extraField(String name) => Field((f) {
+      f
+        ..name = name
+        ..static = true
+        ..modifier = FieldModifier.constant
+        ..type = refer('String')
+        ..assignment = const Code("'x'");
+    });
+
+    test('a className-keyed map still lands on a qualified node', () {
+      final code = _emitter.emit(
+        root: root,
+        fields: {
+          root.className: const [PolymorphicField(name: 'id', type: 'String')],
+        },
+        extraMethods: {
+          root.className: [extraMethod('classNameExtraMethod')],
+        },
+        extraFields: {
+          root.className: [extraField('classNameExtraField')],
+        },
+      );
+
+      expect(code, contains('classNameExtraMethod'));
+      expect(code, contains('classNameExtraField'));
+    });
+
+    test('a qualified-keyed entry wins over the className fallback', () {
+      final qualified = nodeMapKey(root);
+      final code = _emitter.emit(
+        root: root,
+        fields: {
+          qualified: const [PolymorphicField(name: 'id', type: 'String')],
+        },
+        extraMethods: {
+          qualified: [extraMethod('qualifiedExtraMethod')],
+          root.className: [extraMethod('classNameExtraMethod')],
+        },
+        extraFields: {
+          qualified: [extraField('qualifiedExtraField')],
+          root.className: [extraField('classNameExtraField')],
+        },
+      );
+
+      expect(code, contains('qualifiedExtraMethod'));
+      expect(code, contains('qualifiedExtraField'));
+      expect(code, isNot(contains('classNameExtraMethod')));
+      expect(code, isNot(contains('classNameExtraField')));
     });
   });
 }

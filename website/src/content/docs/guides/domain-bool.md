@@ -1,5 +1,5 @@
 ---
-title: @ZorphyDomainBool
+title: "@ZorphyDomainBool"
 ---
 
 `@ZorphyDomainBool()` marks a boolean field or getter as a genuine domain

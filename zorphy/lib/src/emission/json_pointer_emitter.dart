@@ -70,8 +70,8 @@ final class JsonPointerEmitter {
   };
 
   /// The `resolvePath` static method for every non-generic node, keyed by
-  /// `className` (`$Product`) — the shape [PolymorphicClassEmitter]'s
-  /// `extraMethods` map takes.
+  /// `nodeMapKey(node)` (`qualifiedName` when present, else `className`) — the
+  /// shape [PolymorphicClassEmitter]'s `extraMethods` map takes.
   Map<String, Method> resolvePathMethods() {
     final result = <String, Method>{};
     for (final node in ir.nodes.values) {
@@ -79,14 +79,15 @@ final class JsonPointerEmitter {
       // A node that declares its own `resolvePath` keeps it; emitting the
       // static would be a duplicate member the analyzer rejects.
       if (_declaresOwnResolver(node)) continue;
-      result[node.className] = _buildResolvePath(node);
+      result[nodeMapKey(node)] = _buildResolvePath(node);
     }
     return result;
   }
 
   /// The per-field JSON-Pointer constants for every node that carries a
-  /// `resolvePath`, keyed by `className` — the shape
-  /// [PolymorphicClassEmitter]'s `extraFields` map takes (arrrrny/zorphy#802).
+  /// `resolvePath`, keyed by `nodeMapKey(node)` (`qualifiedName` when present,
+  /// else `className`) — the shape [PolymorphicClassEmitter]'s `extraFields`
+  /// map takes (arrrrny/zorphy#802).
   ///
   /// One `static const String <field>Pointer = '/<field>';` per visible field,
   /// emitted ONCE on the owning class and referenced from the `resolvePath`
@@ -104,13 +105,13 @@ final class JsonPointerEmitter {
       // static `resolvePath` METHOD is skipped for such a node (see
       // [resolvePathMethods]), because it would conflict with the instance
       // field — the constants do not.
-      final constNames = allocations[node.className];
+      final constNames = allocations[nodeMapKey(node)];
       if (constNames == null) continue;
       final fields = <String, _Field>{
         ..._fields._visibleFields(node),
         ..._fields._subtypeOnlyFields(node),
       };
-      result[node.className] = <Field>[
+      result[nodeMapKey(node)] = <Field>[
         for (final entry in constNames.entries)
           Field((f) {
             f
@@ -130,7 +131,8 @@ final class JsonPointerEmitter {
   }
 
   /// The pointer-constant name each field of every constant-bearing node was
-  /// allocated, keyed by `className` then field name — the allocation
+  /// allocated, keyed by `nodeMapKey(node)` (`qualifiedName` when present,
+  /// else `className`) then field name — the allocation
   /// [pointerConstFields] DECLARES, published so the boundary codec's decode
   /// side references it instead of re-emitting the field's `'/field'` literal
   /// (review finding on arrrrny/zorphy#803).
@@ -146,7 +148,7 @@ final class JsonPointerEmitter {
       final subtypeOnly = _fields._subtypeOnlyFields(node);
       final all = <String, _Field>{...visible, ...subtypeOnly};
       if (all.isEmpty) continue;
-      result[node.className] = allocatePointerConstNames(
+      result[nodeMapKey(node)] = allocatePointerConstNames(
         visible.keys,
         all.keys,
         node.cleanName,

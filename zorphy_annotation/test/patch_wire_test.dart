@@ -64,4 +64,24 @@ void main() {
       expect(violations.single.path, '/tier');
     });
   });
+
+  group('ZorphyPatchWire.setValue strict duplicate detection', () {
+    test(
+      'a strict duplicate reports an RFC 6901 path to the second element',
+      () {
+        final violations = <FieldViolation>[];
+        final result = ZorphyPatchWire.setValue<String>(
+          ['a', 'a'],
+          '/tags',
+          violations,
+          strict: true,
+          decodeElement: (value, path, violations) =>
+              ZorphyPatchWire.as<String>(value, path, violations),
+        );
+        expect(result, isNull);
+        expect(violations.single.code, 'duplicateElement');
+        expect(violations.single.path, '/tags/1');
+      },
+    );
+  });
 }

@@ -7,6 +7,26 @@ import 'zorphy_wire_mode.dart';
 
 part 'zorphy_entity_descriptor/key_and_value_descriptors.dart';
 
+/// The common wire-descriptor contract: every descriptor family — value,
+/// entity, intent, state and union — decodes its wire form through this one
+/// seam, so a registry or a generic algorithm can hold a descriptor of any
+/// archetype without naming its family interface (zorphy#1462).
+///
+/// Only the decode seam is shared here: the name accessor differs per family
+/// ([ZorphyTypeDescriptor.typeName] vs [ZorphyIntentDescriptor.intentName]) and
+/// the identity/patch surface is family-specific, so the contract deliberately
+/// stops at the trust-boundary decode every family must answer.
+abstract interface class ZorphyWireDescriptor<T> {
+  /// Decodes [raw] at the trust boundary, never leaking a raw
+  /// [TypeError]/[CastError].
+  ///
+  /// This is the single decode seam the descriptor families unify on: the
+  /// entity/value interface carries an optional wire mode, the intent seam
+  /// does not, and both satisfy this member — a consumer holding a
+  /// [ZorphyWireDescriptor] decodes regardless of which family produced it.
+  ZorphyBoundaryResult<T> fromWire(Map<String, Object?> raw);
+}
+
 /// The archetype-agnostic descriptor surface: one reflection-free seam over a
 /// generated type's name, fields and wire codec.
 ///
@@ -19,7 +39,13 @@ part 'zorphy_entity_descriptor/key_and_value_descriptors.dart';
 ///
 /// [T] is bounded by [ZorphyPolymorphicBase] rather than one archetype family's
 /// marker: the descriptor describes whatever generated archetype it belongs to.
-abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase> {
+///
+/// **Deprecated for v4 (issue #1462):** the [fields] / [fieldByPath]
+/// members bind the legacy v2 `Field`. They are retained so existing
+/// descriptors keep compiling; the v4 migration moves the descriptor surface
+/// to `ZorphyField`, which carries the full wire metadata and accessors.
+abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase>
+    implements ZorphyWireDescriptor<T> {
   /// The generated type's clean name, e.g. `'Product'`.
   String get typeName;
 
@@ -44,6 +70,7 @@ abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase> {
   /// [mode] to the upcast map after it — an adapter reading a persisted row
   /// relies on that ordering, so it holds the raw row and lets this method
   /// forward it.
+  @override
   ZorphyBoundaryResult<T> fromWire(
     Map<String, Object?> raw, {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
@@ -53,6 +80,32 @@ abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase> {
   /// `null` when no visible field carries that name.
   Field<T, Object?>? fieldByPath(String jsonPointer);
 }
+
+/// A reflection-free, generic runtime seam over a generated `@ZorphyState`.
+///
+/// Strategy for `@ZorphyState` (issue #1462): a state is identity-free and
+/// lifecycle-bearing — it has fields and a wire codec like a value, but no
+/// principal key and no patch algebra, and its transitions are declared on the
+/// annotation rather than derived. The descriptor therefore mirrors
+/// [ZorphyValueDescriptor] for the field/wire surface and implements the
+/// common [ZorphyWireDescriptor] decode seam, and the generator emits one
+/// `static const <State>descriptor` per state following the same const-shape
+/// rule as the entity and intent descriptors. Until the generator emits it,
+/// this interface is the contract a state descriptor is written against.
+abstract interface class ZorphyStateDescriptor<T extends ZorphyStateBase>
+    implements ZorphyWireDescriptor<T> {}
+
+/// A reflection-free, generic runtime seam over a generated `@ZorphyUnion`.
+///
+/// Strategy for `@ZorphyUnion` (issue #1462): a union is polymorphic — it
+/// carries a discriminator and explicit subtypes, so its descriptor dispatches
+/// on that tag the way [ZorphyIntentDescriptor] does for an intent hierarchy,
+/// and it implements the common [ZorphyWireDescriptor] decode seam. The
+/// generator emits one `static const <Union>descriptor` per union with the
+/// same const-shape rule; until then this interface is the contract such a
+/// descriptor is written against.
+abstract interface class ZorphyUnionDescriptor<T extends ZorphyUnionBase>
+    implements ZorphyWireDescriptor<T> {}
 
 /// A reflection-free, generic runtime seam over a generated `@ZorphyEntity`.
 ///
@@ -95,6 +148,10 @@ abstract interface class ZorphyEntityDescriptor<
   /// the annotation declared, because it is the order [encodeKey], [keyDigest]
   /// and [validateKey] walk — an unordered identity could not round-trip a
   /// digest (issue #843).
+  /// The fields the entity's identity is read from, in DECLARATION order.
+  ///
+  /// **Deprecated for v4 (issue #1462):** binds the legacy v2 `Field`; the
+  /// v4 migration returns `ZorphyField`.
   List<Field<T, Object?>> get principalKeyFields;
 
   /// The indexes DECLARED over [T], in declaration order (issue #996).

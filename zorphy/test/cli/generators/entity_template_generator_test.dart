@@ -959,4 +959,115 @@ packages:
       },
     );
   });
+
+  group('generic entity declarations (issue #1503)', () {
+    /// Parses [source] and returns the syntax diagnostics, so a generated
+    /// generic scaffold with a broken declaration fails here, not later.
+    List<String> syntaxErrors(String source) {
+      final result = parseString(content: source, throwIfDiagnostics: false);
+      return result.errors.map((d) => d.toString()).toList();
+    }
+
+    test('a generic root entity emits its type parameters and parses', () {
+      final source = EntityTemplateGenerator.generate(
+        const EntityConfig(
+          name: 'Box',
+          typeParams: ['T'],
+          fields: [FieldDefinition(name: 'value', type: 'T')],
+        ),
+        const [],
+      );
+
+      expect(source, contains(r'class $Box<T>'));
+      expect(source, contains('T get value;'));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test(
+      'a generic union root declares the parameters on root and variants',
+      () {
+        final source = EntityTemplateGenerator.generate(
+          const EntityConfig(
+            name: 'Shape',
+            isSealed: true,
+            typeParams: ['T'],
+            fields: [FieldDefinition(name: 'requestId', type: 'String')],
+            variants: [
+              UnionVariantDefinition(
+                name: 'Circle',
+                fields: [FieldDefinition(name: 'radius', type: 'double')],
+              ),
+            ],
+          ),
+          const [],
+        );
+
+        expect(source, contains(r'class $Shape<T>'));
+        expect(source, contains(r'class $Circle<T>'));
+        expect(source, contains(r'implements $Shape<T>'));
+        expect(syntaxErrors(source), isEmpty);
+      },
+    );
+
+    test('a subtype of a generic parent declares the parameters and implements with args', () {
+      final source = EntityTemplateGenerator.generateSubtype(
+        const EntityConfig(
+          name: 'Box',
+          typeParams: ['T'],
+          fields: [FieldDefinition(name: 'value', type: 'T')],
+        ),
+        const EntityConfig(
+          name: 'Wrapper',
+          typeParams: ['T'],
+          fields: [FieldDefinition(name: 'inner', type: 'T')],
+        ),
+        'Box',
+        false,
+        const [],
+      );
+
+      // generateSubtype emits the subtype file only — the parent $Box<T> is
+      // covered by the generic-root test. The subtype must declare the
+      // inherited type parameter and implement the parent with type args, and
+      // its member may use that parameter.
+      expect(source, contains(r'class $Wrapper<T>'));
+      expect(source, contains(r'implements $Box<T>'));
+      expect(source, contains('T get inner;'));
+      expect(syntaxErrors(source), isEmpty);
+    });
+
+    test(
+      'an inline subtype of a generic sealed root declares the parameters',
+      () {
+        final source = EntityTemplateGenerator.generateInlineSubtype(
+          'Square',
+          'Shape',
+          true,
+          const [FieldDefinition(name: 'side', type: 'num')],
+          const EntityConfig(name: 'Shape', isSealed: true, typeParams: ['T']),
+        );
+
+        expect(source, contains(r'class $Square<T>'));
+        expect(source, contains(r'implements $Shape<T>'));
+        expect(syntaxErrors(source), isEmpty);
+      },
+    );
+
+    test(
+      'absent and explicit-empty type params produce identical default output',
+      () {
+        EntityConfig base() => const EntityConfig(
+          name: 'Todo',
+          fields: [FieldDefinition(name: 'title', type: 'String')],
+        );
+        final without = EntityTemplateGenerator.generate(base(), const []);
+        final withEmpty = EntityTemplateGenerator.generate(
+          base().copyWith(typeParams: const []),
+          const [],
+        );
+        expect(withEmpty, without);
+        expect(without, isNot(contains('<T>')));
+      },
+    );
+  });
 }

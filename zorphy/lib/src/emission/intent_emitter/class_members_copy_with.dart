@@ -15,8 +15,12 @@ extension _IntentCopyWithMembers on IntentEmitter {
   /// explicitly.
   List<Spec> _copyWithCarrierSpecs(
     ZorphyNodeIr node,
-    List<ZorphyFieldIr> fields,
-  ) {
+    List<ZorphyFieldIr> fields, {
+    // A non-leaf cross-library base (#1399) emits its interface but no
+    // carrier impl: an abstract intent cannot be constructed, so the carrier's
+    // rebuild call could never be valid.
+    bool includeCarrierImpl = true,
+  }) {
     final interfaceName = '${node.cleanName}CopyWith';
     final carrierName = '_${node.cleanName}CopyWith';
     final typeArgs = _typeArgumentList(node);
@@ -31,7 +35,7 @@ extension _IntentCopyWithMembers on IntentEmitter {
       return bare == 'dynamic' ? 'dynamic' : '$bare?';
     }
 
-    return [
+    final specs = <Spec>[
       Class((c) {
         c
           ..name = interfaceName
@@ -49,16 +53,42 @@ extension _IntentCopyWithMembers on IntentEmitter {
             for (final field in fields) {
               m.optionalParameters.add(
                 Parameter((p) {
-                  p
-                    ..name = field.name
-                    ..named = true
-                    ..type = refer(paramType(field));
+                  p.name = field.name;
+                  p.named = true;
+                  if (field.isNullable &&
+                      !_isTypeParameterField(node, field) &&
+                      _stripGeneratorPrefix(field.type).trim() != 'dynamic') {
+                    // #1387: widen a concrete NULLABLE field to
+                    // `Object? = _sentinel` in the PUBLIC interface too
+                    // (matching the carrier) so the interface itself expresses
+                    // "omitted keeps / null clears" instead of typing the
+                    // narrowed nullable with no sentinel default. A `dynamic`
+                    // field stays `dynamic` here (the carrier widens it; #1137
+                    // pins the interface as dynamic), a type-parameter field
+                    // (`List<T>?`) keeps its declared generic type so an
+                    // ancestor interface never leaves a generic child's
+                    // `List<T>?` override invalid, and non-nullable fields are
+                    // untouched.
+                    p.type = refer('Object?');
+                    p.defaultTo = Code(sentinel);
+                  } else if (superInterface != null &&
+                      !_isTypeParameterField(node, field) &&
+                      _ancestorWidensField(node, field)) {
+                    // Match the ancestor's `Object?` parameter (no default) so
+                    // the inherited override stays valid.
+                    p.type = refer('Object?');
+                  } else {
+                    p.type = refer(paramType(field));
+                  }
                 }),
               );
             }
           }),
         );
       }),
+    ];
+    if (!includeCarrierImpl) return specs;
+    specs.add(
       Class((c) {
         c
           ..name = carrierName
@@ -129,7 +159,8 @@ extension _IntentCopyWithMembers on IntentEmitter {
           }),
         );
       }),
-    ];
+    );
+    return specs;
   }
 
   /// Whether [field]'s `copyWith` parameter defaults to the sentinel: a
@@ -137,6 +168,29 @@ extension _IntentCopyWithMembers on IntentEmitter {
   /// (which admits null without a source `?`, #433).
   bool _usesSentinel(ZorphyFieldIr field) =>
       field.isNullable || _stripGeneratorPrefix(field.type).trim() == 'dynamic';
+
+  /// Whether an ancestor declares [field]'s name with a sentinel-widened
+  /// parameter (nullable/dynamic, not a type-parameter field), so a child
+  /// interface that implements the foreign ancestor interface must stay at
+  /// least `Object?` for that inherited name to remain a valid override.
+  bool _ancestorWidensField(ZorphyNodeIr node, ZorphyFieldIr field) =>
+      node.superTypes.any(
+        (ancestor) => ancestor.fields.any(
+          (f) =>
+              f.name == field.name &&
+              _usesSentinel(f) &&
+              !_isTypeParameterField(ancestor, f),
+        ),
+      );
+
+  /// Whether [field]'s type references any of [node]'s generic type
+  /// parameters (bare, bounded, or inside a compound type).
+  bool _isTypeParameterField(ZorphyNodeIr node, ZorphyFieldIr field) {
+    final parameters = node.typeParameters.map(_bareTypeName).toList();
+    if (parameters.isEmpty) return false;
+    final alternation = parameters.map(RegExp.escape).join('|');
+    return RegExp(r'\b(?:' + alternation + r')\b').hasMatch(field.type);
+  }
 
   /// Whether [field]'s `==`/`hashCode` must go through the dynamic collection
   /// helpers: a declared `List`/`Set`/`Map`, or a type-parameter-typed field.
@@ -170,8 +224,14 @@ extension _IntentCopyWithMembers on IntentEmitter {
   /// `copyWith` getter the child's getter overrides).
   String? _superCopyWithInterface(ZorphyNodeIr node) {
     for (final candidate in node.superTypes) {
-      if (_isLocalLeaf(candidate)) {
-        // The supertype's `copyWith` getter returns
+      // A superclass exposes a `copyWith` getter when it is a local leaf
+      // (concrete leaf in its own library) OR a cross-library base (an
+      // abstract `copyWith` getter with its `XCopyWith` interface, #1399).
+      // A cross-library base that also carries a same-library subtype is not a
+      // local leaf, so only accepting local leaves left the child's interface
+      // un-implemented and failed `invalid_override` on the inherited
+      // `copyWith` getter.
+      if (_isLocalLeaf(candidate) || _isCrosslibBase(candidate)) {
         // `ParentCopyWith<... parent's own type arguments ...>`, so the
         // child's interface must implement exactly that instantiation. The
         // IR does not record which child type argument was written for each
@@ -206,5 +266,22 @@ extension _IntentCopyWithMembers on IntentEmitter {
       if (_libraryPrefixOf(child) == prefix) return false;
     }
     return true;
+  }
+
+  /// The full-graph node for [node] when a classIr was supplied; the pruned
+  /// emit-tree node otherwise. A cross-library child is only visible on the
+  /// full graph — `_prune` strips it from the emit tree before the walk.
+  ZorphyNodeIr _fullNode(ZorphyNodeIr node) =>
+      _classIr?.nodes[node.qualifiedName] ?? node;
+
+  /// Whether [node] is a non-leaf base with at least one subtype declared in a
+  /// different library — it emits an abstract `copyWith` getter + its
+  /// `XCopyWith` interface (but no concrete carrier, #1399) and is therefore
+  /// a valid super-interface for a child's `CopyWith`, like a local leaf.
+  bool _isCrosslibBase(ZorphyNodeIr node) {
+    final full = _fullNode(node);
+    if (full.isConcreteLeaf) return false;
+    final prefix = _libraryPrefixOf(full);
+    return full.directSubTypes.any((c) => _libraryPrefixOf(c) != prefix);
   }
 }

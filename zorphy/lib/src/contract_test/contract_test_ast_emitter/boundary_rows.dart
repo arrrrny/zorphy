@@ -114,10 +114,7 @@ extension _ContractBoundaryRows on ContractTestAstEmitter {
             .call(<Expression>[_string(removeKey)])
             .statement,
       if (setNull)
-        refer(copyVar)
-            .index(literalString(wireKey))
-            .assign(literalNull)
-            .statement,
+        refer(copyVar).index(_string(wireKey)).assign(literalNull).statement,
       declareFinal(resultVar)
           .assign(
             refer(targetClass)
