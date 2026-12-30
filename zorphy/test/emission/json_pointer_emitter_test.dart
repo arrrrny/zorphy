@@ -7,6 +7,8 @@
 // fallback (the part cannot rebuild a receiver it cannot name), while a
 // fully-local hierarchy stays an exhaustive switch with no fallback.
 
+import 'dart:io';
+
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
@@ -16,6 +18,12 @@ import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 ZorphyFieldIr _fld(String name, String type) =>
     ZorphyFieldIr(name: name, type: type);
+
+/// As [_fld] but with an explicit wire name (`@ZorphyField(wireName:)`),
+/// which the JSON-Pointer emitter must treat as the pointer segment, not
+/// [name] (arrrrny/zorphy#1553).
+ZorphyFieldIr _fldW(String name, String type, {String? wireName}) =>
+    ZorphyFieldIr(name: name, type: type, wireName: wireName);
 
 ZorphyNodeIr _node(
   String className, {
@@ -71,6 +79,120 @@ String _renderWithLocal(PolymorphicIr ir, Set<String> localQualNames) =>
         );
       }),
     ]);
+
+/// Renders a STANDALONE, executable library for [ir]: stub `Doc`/`Address`
+/// leaf entities carrying the EMITTER's own pointer constants ([pointerConstFields])
+/// and [resolvePath] methods, plus a `main` that resolves a nested aliased
+/// pointer end to end. Executing it proves the emitted resolver really resolves
+/// (not just that the text looks right) — arrrrny/zorphy#1553.
+String _executableSource(
+  PolymorphicIr ir,
+  ZorphyNodeIr doc,
+  ZorphyNodeIr address,
+) {
+  final emitter = JsonPointerEmitter(ir);
+  final consts = emitter.pointerConstFields();
+  final methods = emitter.resolvePathMethods();
+  final docKey = doc.qualifiedName;
+  final addressKey = address.qualifiedName;
+
+  Class entity(String cleanName, List<(String, String)> fields, String key) {
+    final clazz = Class((cl) {
+      cl.name = cleanName;
+      for (final f in fields) {
+        cl.fields.add(
+          Field((fd) {
+            fd
+              ..name = f.$1
+              ..type = refer(f.$2)
+              ..modifier = FieldModifier.final$;
+          }),
+        );
+      }
+      // The emitter's own pointer constants (name + escaped value).
+      for (final f in consts[key] ?? const <Field>[]) {
+        cl.fields.add(f);
+      }
+      cl.constructors.add(
+        Constructor((kc) {
+          kc.requiredParameters.addAll([
+            for (final f in fields)
+              Parameter((p) {
+                p..name = f.$1..type = refer(f.$2)..toThis = true;
+              }),
+          ]);
+        }),
+      );
+      cl.methods.add(
+        Method((m) {
+          m
+            ..name = 'copyWith'
+            ..returns = refer(cleanName)
+            ..optionalParameters.addAll([
+              for (final f in fields)
+                Parameter((p) {
+                  p
+                    ..name = f.$1
+                    ..type = refer('${f.$2}?')
+                    ..named = true;
+                }),
+            ])
+            ..body = Code(
+              'return $cleanName('
+              '${fields.map((f) => '${f.$1} ?? this.${f.$1}').join(', ')});',
+            );
+        }),
+      );
+      cl.methods.add(methods[key]!);
+    });
+    return clazz;
+  }
+
+  final lib = Library((l) {
+    l.directives.add(Directive.import('package:zorphy/zorphy.dart')); // ZorphyLens
+    l.body.add(entity('Address', [('street', 'String')], addressKey));
+    l.body.add(entity('Doc', [('id', 'String'), ('addr', 'Address')], docKey));
+    l.body.add(
+      Method((m) {
+        m
+          ..name = 'main'
+          ..body = Code('''
+            final doc = Doc('x', Address('s'));
+            final lens = Doc.resolvePath('/shipping_address/street');
+            if (lens == null) {
+              print('RESULT_NULL');
+            } else {
+              final got = lens.get(doc);
+              final setDoc = lens.set(doc, 't');
+              if (got == 's' && setDoc.addr.street == 't') {
+                print('BEHAVIOR_OK');
+              } else {
+                print('BEHAVIOR_FAIL got=' + got.toString() + ' setStreet=' + setDoc.addr.street);
+              }
+            }
+          ''');
+      }),
+    );
+  });
+  return ZorphyEmitter().emitSpecs([lib]);
+}
+
+/// The package root (the directory holding `pubspec.yaml` +
+/// `.dart_tool/package_config.json`), found from the working directory and
+/// walking up — so a generated scratch file placed there still resolves
+/// `package:zorphy` when it is run.
+String _packageRoot() {
+  var dir = Directory.current;
+  while (dir.existsSync()) {
+    if (File('${dir.path}/pubspec.yaml').existsSync() &&
+        File('${dir.path}/.dart_tool/package_config.json').existsSync()) {
+      return dir.path;
+    }
+    if (dir.parent.path == dir.path) break;
+    dir = dir.parent;
+  }
+  throw StateError('could not locate the package root from ${Directory.current}');
+}
 
 void main() {
   test('a pruned generic leaf keeps the subtype read/write fallbacks', () {
@@ -214,5 +336,86 @@ void main() {
 
     expect(code, contains('Dog _node => _node.copyWith(pet: value as Dog?)'));
     expect(code, isNot(contains('value as Animal?')));
+  });
+
+  test('nested delegation matches the aliased wireName, not the field name (#1553)', () {
+    final address = _node(r'$Address', fields: [_fld('street', 'String')]);
+    final doc = _node(
+      r'$Doc',
+      fields: [
+        _fld('id', 'String'),
+        _fldW('addr', 'Address', wireName: 'shipping_address'),
+      ],
+    );
+    final code = _render(_ir([doc, address]));
+
+    // The bug: the emitted startsWith used the Dart field name `/addr/`, so
+    // `/shipping_address/street` fell through to `_ => null`. It must use the
+    // wire name (the same segment the pointer constant carries).
+    expect(code, contains("pointer.startsWith('/shipping_address/')"));
+    expect(code, isNot(contains("pointer.startsWith('/addr/')")));
+  });
+
+  test('nested delegation escapes a wireName with / and ~ per RFC 6901 (#1553)', () {
+    final address = _node(r'$Address', fields: [_fld('street', 'String')]);
+    final doc = _node(
+      r'$Doc',
+      fields: [_fldW('addr', 'Address', wireName: 'a/b~c')],
+    );
+    final ir = _ir([doc, address]);
+    final code = _render(ir);
+
+    // RFC 6901: `~` -> `~0`, `/` -> `~1`, so the delegation matches the
+    // escaped pointer segment instead of the raw wire name.
+    expect(code, contains("pointer.startsWith('/a~1b~0c/')"));
+    expect(code, isNot(contains("pointer.startsWith('/addr/')")));
+
+    // The pointer constant must be escaped too, so the lens `path:` and the
+    // switch arm agree with the escaped delegation.
+    final consts = JsonPointerEmitter(ir).pointerConstFields();
+    final docConsts = consts[doc.qualifiedName]!;
+    final addrConst = docConsts.firstWhere((f) => f.name == 'addrPointer');
+    final constSource = ZorphyEmitter().emitSpecs([
+      Class((c) {
+        c.name = '_ConstProbe';
+        c.fields.addAll([addrConst]);
+      }),
+    ]);
+    expect(constSource, contains("addrPointer = '/a~1b~0c'"));
+  });
+
+  test('executed: resolvePath resolves an aliased nested wireName end to end (#1553)', () {
+    final address = _node(r'$Address', fields: [_fld('street', 'String')]);
+    final doc = _node(
+      r'$Doc',
+      fields: [
+        _fld('id', 'String'),
+        _fldW('addr', 'Address', wireName: 'shipping_address'),
+      ],
+    );
+    final source = _executableSource(_ir([doc, address]), doc, address);
+
+    // The generated file must live INSIDE the package so `package:zorphy`
+    // resolves when it is run.
+    final pkgRoot = _packageRoot();
+    final file = File('$pkgRoot/.tmp_1553_behavior_${DateTime.now().microsecondsSinceEpoch}.dart');
+    file.writeAsStringSync(source);
+    try {
+      final result = Process.runSync(
+        Platform.resolvedExecutable,
+        ['run', '--enable-asserts', file.path],
+        includeParentEnvironment: true,
+      );
+      expect(
+        result.exitCode,
+        0,
+        reason: 'generated resolver failed to run:\n${result.stdout}\n'
+            '${result.stderr}',
+      );
+      expect(result.stdout, contains('BEHAVIOR_OK'));
+      expect(result.stdout, isNot(contains('RESULT_NULL')));
+    } finally {
+      file.deleteSync();
+    }
   });
 }
