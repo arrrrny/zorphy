@@ -131,6 +131,57 @@ void main() {
     });
   });
 
+  group('issue #1558 — reject "/" and ".." in entity name and explicitSubtypes', () {
+    // `_validateConfig` runs before any write, so a clean rejection here means
+    // nothing reached the filesystem — the traversal never lands outside the
+    // output root.
+    test('an entity name containing "/" is rejected', () async {
+      final r = await creator().create(
+        const EntityConfig(
+          name: 'a/b',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid entity name'));
+    });
+
+    test('an entity name containing ".." is rejected', () async {
+      final r = await creator().create(
+        const EntityConfig(
+          name: '../../../../escape_probe',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid entity name'));
+    });
+
+    test('an explicitSubtype containing ".." is rejected', () async {
+      final r = await creator().create(
+        const EntityConfig(
+          name: 'Parent',
+          explicitSubtypes: const ['../../../../escape_sub'],
+          generateSubtypes: true,
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+      );
+      expect(r.isSuccess, isFalse);
+      expect(r.error, contains('Invalid subtype name'));
+    });
+
+    test('a dashed name still formats and creates (no over-rejection)', () async {
+      final r = await creator().create(
+        const EntityConfig(
+          name: 'my-class',
+          fields: [FieldDefinition(name: 'id', type: 'String')],
+        ),
+      );
+      expect(r.isSuccess, isTrue, reason: r.error);
+      expect(r.filePath, endsWith('my_class.dart'));
+    });
+  });
+
   group('remove-field (issue #1456)', () {
     test('removes the field and prunes the now-unused sibling import', () async {
       writeEntity('Bar', entitySrc('Bar', 'String get id;'));
