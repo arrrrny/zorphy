@@ -1,5 +1,5 @@
 ---
-title: @ZorphyState
+title: "@ZorphyState"
 ---
 
 A `@ZorphyState` is the root of a sealed state hierarchy — a set of concrete

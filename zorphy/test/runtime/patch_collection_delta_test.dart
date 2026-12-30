@@ -157,7 +157,8 @@ void main() {
       final next = _withSet({PatchProbeStatus.active, PatchProbeStatus.paused});
 
       final patch = PatchProbePatch.diff(previous, next);
-      final delta = patch.statusSet.deltaOrNull! as SetPatchDelta<PatchProbeStatus>;
+      final delta =
+          patch.statusSet.deltaOrNull! as SetPatchDelta<PatchProbeStatus>;
       expect(delta.ops, hasLength(1));
       expect(delta.ops.single, isA<SetAdd<PatchProbeStatus>>());
       // apply reproduces the next entity exactly
