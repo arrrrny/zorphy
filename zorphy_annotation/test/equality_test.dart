@@ -501,8 +501,12 @@ void main() {
       // (Dart List `==` is identity), so the old shallow `containsKey` said
       // false while `_deepHashValue` hashed both keys deeply and reported
       // equal hashes — an equals/hashCode contract violation.
-      final a = <List<int>, String>{[1]: 'a'};
-      final b = <List<int>, String>{[1]: 'a'};
+      final a = <List<int>, String>{
+        [1]: 'a',
+      };
+      final b = <List<int>, String>{
+        [1]: 'a',
+      };
       expect(identical(a.keys.first, b.keys.first), isFalse);
       expect(ZorphyCollections.equals(a, b), isTrue);
       expect(ZorphyCollections.equals(b, a), isTrue);
@@ -510,15 +514,23 @@ void main() {
     });
 
     test('maps with list keys still distinguish different keys', () {
-      final a = <List<int>, String>{[1]: 'a'};
-      final b = <List<int>, String>{[1, 2]: 'a'};
+      final a = <List<int>, String>{
+        [1]: 'a',
+      };
+      final b = <List<int>, String>{
+        [1, 2]: 'a',
+      };
       expect(ZorphyCollections.equals(a, b), isFalse);
       expect(ZorphyCollections.equals(b, a), isFalse);
     });
 
     test('maps with map keys compare equal when the keys deep-equal', () {
-      final a = <Map<String, int>, String>{{'k': 1}: 'v'};
-      final b = <Map<String, int>, String>{{'k': 1}: 'v'};
+      final a = <Map<String, int>, String>{
+        {'k': 1}: 'v',
+      };
+      final b = <Map<String, int>, String>{
+        {'k': 1}: 'v',
+      };
       expect(identical(a.keys.first, b.keys.first), isFalse);
       expect(ZorphyCollections.equals(a, b), isTrue);
       expect(ZorphyCollections.equals(b, a), isTrue);
@@ -526,8 +538,16 @@ void main() {
     });
 
     test('nested collection keys (map keyed by map keyed by list)', () {
-      final a = <Map<List<int>, int>, String>{<List<int>, int>{[1]: 1}: 'v'};
-      final b = <Map<List<int>, int>, String>{<List<int>, int>{[1]: 1}: 'v'};
+      final a = <Map<List<int>, int>, String>{
+        <List<int>, int>{
+          [1]: 1,
+        }: 'v',
+      };
+      final b = <Map<List<int>, int>, String>{
+        <List<int>, int>{
+          [1]: 1,
+        }: 'v',
+      };
       expect(ZorphyCollections.equals(a, b), isTrue);
       expect(ZorphyCollections.equals(b, a), isTrue);
       expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
@@ -535,14 +555,20 @@ void main() {
 
     test('a collection key is not confused with a scalar key', () {
       final a = <Object?, Object?>{1: 'int'};
-      final b = <Object?, Object?>{[1]: 'int'};
+      final b = <Object?, Object?>{
+        [1]: 'int',
+      };
       expect(ZorphyCollections.equals(a, b), isFalse);
       expect(ZorphyCollections.equals(b, a), isFalse);
     });
 
     test('same collection keys with different values differ', () {
-      final a = <List<int>, String>{[1]: 'a'};
-      final b = <List<int>, String>{[1]: 'b'};
+      final a = <List<int>, String>{
+        [1]: 'a',
+      };
+      final b = <List<int>, String>{
+        [1]: 'b',
+      };
       expect(ZorphyCollections.equals(a, b), isFalse);
       expect(ZorphyCollections.equals(b, a), isFalse);
     });
@@ -575,7 +601,10 @@ void main() {
       expect(ZorphyCollections.equals(a, b), isTrue);
       expect(ZorphyCollections.equals(b, a), isTrue);
       expect(ZorphyCollections.hash(a), ZorphyCollections.hash(b));
-      expect(ZorphyCollections.equals(a, <String, int>{'x': 1, 'y': 3}), isFalse);
+      expect(
+        ZorphyCollections.equals(a, <String, int>{'x': 1, 'y': 3}),
+        isFalse,
+      );
       expect(ZorphyCollections.equals(a, <String, int>{'x': 1}), isFalse);
     });
 
