@@ -583,10 +583,9 @@ void main() {
       expect(source, isNot(contains('URLRequest get empty()')));
     });
 
-    // RED for #1588: a malformed (truncated) static factory makes
-    // _parseStaticFactory take `.first` on an empty method list and throw
-    // StateError:No element, aborting the whole render. After the fix the
-    // malformed one is skipped with a diagnostic and the valid one survives.
+    // A malformed (truncated) static factory parses to a holder with no
+    // method declaration: the fix skips it with a diagnostic instead of
+    // throwing StateError, while a valid factory still renders.
     test('a malformed static factory is skipped without throwing and valid'
         ' ones survive', () {
       final source = ZorphyRenderer().render(
@@ -606,8 +605,8 @@ void main() {
       expect(source, isNot(contains('static URLRequest truncated')));
     });
 
-    // GREEN counterpart (needs the fix): the malformed/empty factories are
-    // skipped AND recorded as structured diagnostics; the valid one renders.
+    // The malformed and empty factories are skipped and recorded as
+    // structured diagnostics; the valid one still renders.
     test('a skipped static factory records a structured diagnostic', () {
       final renderer = ZorphyRenderer();
       final source = renderer.render(
