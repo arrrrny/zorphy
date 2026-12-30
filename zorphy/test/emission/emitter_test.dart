@@ -8,13 +8,21 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 
-Library buildLib() => Library((b) => b.body.add(
-      Class((c) => c
+Library buildLib() => Library(
+  (b) => b.body.add(
+    Class(
+      (c) => c
         ..name = 'Foo'
         ..fields.addAll([
-          Field((f) => f..name = 'x'..type = refer('int')),
-        ])),
-    ));
+          Field(
+            (f) => f
+              ..name = 'x'
+              ..type = refer('int'),
+          ),
+        ]),
+    ),
+  ),
+);
 
 void main() {
   group('ZorphyEmitter', () {
@@ -28,11 +36,17 @@ void main() {
     });
 
     test('emitStrict agrees with emit for a plain library', () {
-      expect(ZorphyEmitter().emitStrict(buildLib()), ZorphyEmitter().emit(buildLib()));
+      expect(
+        ZorphyEmitter().emitStrict(buildLib()),
+        ZorphyEmitter().emit(buildLib()),
+      );
     });
 
     test('a custom page width is accepted and still emits', () {
-      expect(() => ZorphyEmitter.withPageWidth(40).emit(buildLib()), returnsNormally);
+      expect(
+        () => ZorphyEmitter.withPageWidth(40).emit(buildLib()),
+        returnsNormally,
+      );
     });
   });
 }
