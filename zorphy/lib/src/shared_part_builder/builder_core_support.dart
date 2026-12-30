@@ -19,12 +19,4 @@ class _BuilderCoreSupport {
     final Object retained = session ?? root;
     return retained == previous;
   }
-
-
-
-
-
-
-
-
 }
