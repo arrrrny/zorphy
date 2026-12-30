@@ -61,6 +61,15 @@ jobs:
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
 
+      # TDD backfill completeness (issue #392, scope B): every `specs/*/`
+      # feature directory must carry `tdd/test-list.md`. Runs in this fast job
+      # so a post-merge push fails here before the long sweep starts; the
+      # non-cancelling version-sync.yaml carries the same gate for the master
+      # head, where a rapid merge train cancels this workflow's runs.
+      - name: TDD backfill completeness (every specs/*/ carries tdd/test-list.md)
+        run: dart test -j 2 test/release/tdd_backfill_completeness_test.dart
+        working-directory: zorphy
+
   analyze_and_test:
     runs-on: ubuntu-latest
     needs: version_sync
