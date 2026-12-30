@@ -19,6 +19,8 @@ permissions:
 jobs:
   version_sync:
     runs-on: ubuntu-latest
+    env:
+      BEFORE_SHA: ${{ github.event.before }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -43,7 +45,7 @@ jobs:
         # branch's first push, or a force-push that disowns the old tip) falls
         # back to the single-commit range so the gate still runs.
         run: |
-          before="${{ github.event.before }}"
+          before="$BEFORE_SHA"
           after="${{ github.sha }}"
           if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
             || ! git rev-parse --verify -q "$before" >/dev/null; then
@@ -148,6 +150,8 @@ jobs:
   mutation_gate:
     runs-on: ubuntu-latest
     needs: version_sync
+    env:
+      BEFORE_SHA: ${{ github.event.before }}
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -177,7 +181,7 @@ jobs:
         id: slice
         run: |
           set -euo pipefail
-          before="${{ github.event.before }}"
+          before="$BEFORE_SHA"
           after="${{ github.sha }}"
           if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
             || ! git rev-parse --verify -q "$before" >/dev/null; then
@@ -231,7 +235,7 @@ jobs:
         id: migrator_slice
         run: |
           set -euo pipefail
-          before="${{ github.event.before }}"
+          before="$BEFORE_SHA"
           after="${{ github.sha }}"
           if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] \
             || ! git rev-parse --verify -q "$before" >/dev/null; then
