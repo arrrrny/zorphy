@@ -180,6 +180,13 @@ Future<String> _validate(Map<String, Object?> arguments) async {
   // Parity with the CLI `validate --source` (default: lib).
   final List<String> scannedDirs = _stringList(arguments, 'sourceDirs');
   final effectiveSourceDirs = scannedDirs.isEmpty ? const ['lib'] : scannedDirs;
+  // Confine every scanned dir to the workspace root before the scanner runs:
+  // an absolute entry, a `../` traversal, or a symlink escape must not reach
+  // past the root (issue #1557). `p.join` resets on an absolute entry, so the
+  // confined path stays absolute-and-outside and is refused.
+  for (final dir in effectiveSourceDirs) {
+    confineWorkspacePath(p.join(directory, dir), argument: 'sourceDirs');
+  }
   final result = ProjectValidator(
     projectDir: directory,
     sourceDirs: effectiveSourceDirs,
