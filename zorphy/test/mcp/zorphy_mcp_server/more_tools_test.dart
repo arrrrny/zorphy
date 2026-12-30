@@ -96,7 +96,7 @@ void main() {
       // child that would write a marker after the timeout must be killed before
       // it can, and the call must report "was killed".
       final marker =
-          '/tmp/zorphy_mt_marker_${DateTime.now().microsecondsSinceEpoch}';
+          '/tmp/zorphy_mt_marker_${DateTime.utc(2026, 1, 15, 12, 0, 0).microsecondsSinceEpoch}';
       await expectLater(
         server.runProcessCapturingOutput('python3', [
           '-c',
@@ -397,7 +397,7 @@ dependencies:
       final sample = File('${workdir.path}/PersonSample.json')
         ..writeAsStringSync('{"name":"Ada","address":{"city":"London"}}');
       final outDir = Directory(
-        '${workdir.path}/out_${DateTime.now().microsecondsSinceEpoch}',
+        '${workdir.path}/out_${DateTime.utc(2026, 1, 15, 12, 0, 0).microsecondsSinceEpoch}',
       )..createSync();
       final response = await _callTool('create_entity_from_json', {
         'path': sample.path,

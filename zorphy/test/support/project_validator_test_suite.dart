@@ -286,9 +286,9 @@ $body
         );
         File('$tempPath/lib/item.zorphy.dart').createSync();
         File('$tempPath/lib/item.g.dart').createSync();
-        File(
-          sourcePath,
-        ).setLastModifiedSync(DateTime.now().add(const Duration(minutes: 1)));
+        File(sourcePath).setLastModifiedSync(
+          DateTime.utc(2026, 1, 15, 12, 0, 0).add(const Duration(minutes: 1)),
+        );
 
         final stale = validate().findings
             .where((f) => f.message.contains('stale'))
@@ -313,7 +313,14 @@ $body
           ),
         );
         File(sourcePath).setLastModifiedSync(
-          DateTime.now().subtract(const Duration(minutes: 5)),
+          DateTime.utc(
+            2026,
+            1,
+            15,
+            12,
+            0,
+            0,
+          ).subtract(const Duration(minutes: 5)),
         );
         File('$tempPath/lib/item.zorphy.dart').createSync();
         File('$tempPath/lib/item.g.dart').createSync();

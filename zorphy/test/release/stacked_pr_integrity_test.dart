@@ -406,10 +406,15 @@ fi
     );
 
     test('SWEEP_DAYS controls the merged-PR window', () async {
-      final fresh = DateTime.now().toIso8601String();
-      final old = DateTime.now()
-          .subtract(const Duration(days: 30))
-          .toIso8601String();
+      final fresh = DateTime.utc(2026, 1, 15, 12, 0, 0).toIso8601String();
+      final old = DateTime.utc(
+        2026,
+        1,
+        15,
+        12,
+        0,
+        0,
+      ).subtract(const Duration(days: 30)).toIso8601String();
       final prs = [
         _prAt(1, onMaster, 'master', fresh),
         _prAt(2, orphaned, 'master', old),
