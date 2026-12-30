@@ -5,6 +5,10 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
+/// Caches the parsed [CompilationUnit] per [LibraryFragment] so repeated
+/// [declaredTypeText] calls on one library re-parse it once (issue #1593).
+final _unitCache = Expando<CompilationUnit>();
+
 String declaredTypeText(
   DartType type,
   Fragment fragment, {
@@ -28,7 +32,7 @@ String declaredTypeText(
   }
   if (library == null) return display;
   final source = library.source;
-  final parsed = (parse ?? _parseUnit)(
+  final parsed = _unitCache[library] ??= (parse ?? _parseUnit)(
     source.contents.data,
     source.uri.toString(),
   );

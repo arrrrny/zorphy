@@ -182,23 +182,20 @@ void main() {
         (library) async {
           final holder = library.classes.singleWhere((c) => c.name == 'Holder');
           var parses = 0;
-          final countingParse = (String content, String path) {
+          countingParse(String content, String path) {
             parses++;
             return parseString(
               content: content,
               path: path,
               throwIfDiagnostics: false,
             ).unit;
-          };
+          }
+
           // Every field needs recovery (imported only under `p`, so the display
           // string is not unprefixed-visible) — all five share one fragment.
           for (final f in holder.fields) {
             expect(
-              declaredTypeText(
-                f.type,
-                f.firstFragment,
-                parse: countingParse,
-              ),
+              declaredTypeText(f.type, f.firstFragment, parse: countingParse),
               'p.CommandData?',
             );
           }
@@ -229,21 +226,18 @@ void main() {
       },
       (library) async {
         final holder = library.classes.singleWhere((c) => c.name == 'Holder');
-        final countingParse = (String content, String path) {
+        countingParse(String content, String path) {
           aParses++;
           return parseString(
             content: content,
             path: path,
             throwIfDiagnostics: false,
           ).unit;
-        };
+        }
+
         for (final f in holder.fields) {
           expect(
-            declaredTypeText(
-              f.type,
-              f.firstFragment,
-              parse: countingParse,
-            ),
+            declaredTypeText(f.type, f.firstFragment, parse: countingParse),
             'p.CommandData?',
           );
         }
@@ -263,21 +257,18 @@ void main() {
       },
       (library) async {
         final holder = library.classes.singleWhere((c) => c.name == 'Holder');
-        final countingParse = (String content, String path) {
+        countingParse(String content, String path) {
           bParses++;
           return parseString(
             content: content,
             path: path,
             throwIfDiagnostics: false,
           ).unit;
-        };
+        }
+
         for (final f in holder.fields) {
           expect(
-            declaredTypeText(
-              f.type,
-              f.firstFragment,
-              parse: countingParse,
-            ),
+            declaredTypeText(f.type, f.firstFragment, parse: countingParse),
             'o.Other?',
           );
         }
