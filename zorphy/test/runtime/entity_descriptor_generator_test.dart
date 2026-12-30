@@ -217,7 +217,7 @@ void main() {
         fields: [_fld('id', 'String'), _fld('note', 'String', nullable: true)],
       );
       final code = _render(_ir([product]));
-      expect(code, contains('Field<Product, Object?>('));
+      expect(code, contains('ZorphyDescriptorField<Product, Object?>('));
       expect(code, contains('(entity) => entity.id'));
       expect(
         code,
