@@ -90,12 +90,12 @@ void main() {
     });
 
     test('toString names the index and its fields when defined', () {
-      expect(const ZorphyIndex(#price).toString(), contains('declared: Symbol("price")'));
       expect(
-        ZorphyIndex.define(
-          name: 'priceIndex',
-          fields: [_all[1]],
-        ).toString(),
+        const ZorphyIndex(#price).toString(),
+        contains('declared: Symbol("price")'),
+      );
+      expect(
+        ZorphyIndex.define(name: 'priceIndex', fields: [_all[1]]).toString(),
         contains('priceIndex: [price]'),
       );
     });
