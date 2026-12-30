@@ -126,6 +126,7 @@ class _KeyCounter {
     hc++;
     return id.hashCode;
   }
+
   @override
   bool operator ==(Object other) => other is _KeyCounter && other.id == id;
   @override

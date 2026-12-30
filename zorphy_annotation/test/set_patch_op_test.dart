@@ -96,22 +96,28 @@ void main() {
   });
 
   group('SetReplaceAll.== is O(N) for scalar sets (#1591)', () {
-    test('equal sets enumerated in opposite orders compare in O(N) membership', () {
-      const n = 2000;
-      final forward = <_EqCounter>[for (var i = 0; i < n; i++) _EqCounter(i)];
-      final reversed = <_EqCounter>[for (var i = n - 1; i >= 0; i--) _EqCounter(i)];
-      final a = SetReplaceAll<_EqCounter>(_OrderedSet(forward));
-      final b = SetReplaceAll<_EqCounter>(_OrderedSet(reversed));
-      _EqCounter.calls = 0;
-      final equal = a == b;
-      final calls = _EqCounter.calls;
-      expect(equal, isTrue);
-      expect(
-        calls,
-        lessThan(20 * n),
-        reason: 'one membership pass; the O(N^2) scan fails this on unfixed code',
-      );
-    });
+    test(
+      'equal sets enumerated in opposite orders compare in O(N) membership',
+      () {
+        const n = 2000;
+        final forward = <_EqCounter>[for (var i = 0; i < n; i++) _EqCounter(i)];
+        final reversed = <_EqCounter>[
+          for (var i = n - 1; i >= 0; i--) _EqCounter(i),
+        ];
+        final a = SetReplaceAll<_EqCounter>(_OrderedSet(forward));
+        final b = SetReplaceAll<_EqCounter>(_OrderedSet(reversed));
+        _EqCounter.calls = 0;
+        final equal = a == b;
+        final calls = _EqCounter.calls;
+        expect(equal, isTrue);
+        expect(
+          calls,
+          lessThan(20 * n),
+          reason:
+              'one membership pass; the O(N^2) scan fails this on unfixed code',
+        );
+      },
+    );
   });
 }
 
@@ -129,6 +135,7 @@ class _EqCounter {
     calls++;
     return other.id == id;
   }
+
   @override
   int get hashCode => id;
   @override
@@ -143,8 +150,8 @@ class _OrderedSet<E> extends SetBase<E> {
   final List<E> _order;
   final Set<E> _backing;
   _OrderedSet(List<E> order, {bool reverse = false})
-      : _order = List<E>.of(reverse ? order.reversed.toList() : order),
-        _backing = <E>{...order} {
+    : _order = List<E>.of(reverse ? order.reversed.toList() : order),
+      _backing = <E>{...order} {
     assert(_order.length == _backing.length);
   }
   @override
@@ -162,12 +169,14 @@ class _OrderedSet<E> extends SetBase<E> {
     _order.add(value);
     return true;
   }
+
   @override
   bool remove(Object? value) {
     if (!_backing.remove(value)) return false;
     _order.remove(value);
     return true;
   }
+
   @override
   Set<E> toSet() => _backing;
 }

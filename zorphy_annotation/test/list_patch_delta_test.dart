@@ -261,6 +261,36 @@ void main() {
       expect((delta.ops.single as ListUpdateAt<_EqCounter>).index, p);
     });
   });
+
+  group('ListPatchDelta.apply folds into one working list (#1591)', () {
+    test('the fold matches per-op apply for every op kind and does not mutate the target', () {
+      final target = <int>[10, 20, 30, 40];
+      final ops = <ListPatchOp<int>>[
+        ListPatchOp<int>.updateAt(1, 21), // replace index 1
+        ListPatchOp<int>.append(50), // append
+        ListPatchOp<int>.removeAt(0), // remove index 0
+        ListPatchOp<int>.upsert(99, 60), // upsert past end -> append
+        ListPatchOp<int>.upsert(2, 25), // upsert in range -> replace
+        ListPatchOp<int>.remove(3, key: 'k'), // remove index 3 (positional)
+        ListPatchOp<int>.replaceAll(<int>[7, 8, 9]), // replace all
+        ListPatchOp<int>.append(100),
+      ];
+      final delta = ListPatchDelta<int>(ops);
+
+      // Reference: fold the ops one at a time through the unchanged per-op
+      // apply — the semantics the working-copy fold must reproduce exactly,
+      // including upsert appending past the end vs replacing in range.
+      var ref = <int>[...target];
+      for (final op in ops) {
+        ref = op.apply(ref);
+      }
+
+      final result = delta.apply(target);
+      expect(result, ref);
+      expect(result, isNot(same(target)));
+      expect(target, <int>[10, 20, 30, 40]); // target unmutated
+    });
+  });
 }
 
 // --- helper for the #1591 prefix-scan test ---
@@ -278,6 +308,7 @@ class _EqCounter {
     calls++;
     return other.id == id;
   }
+
   @override
   int get hashCode => id;
   @override

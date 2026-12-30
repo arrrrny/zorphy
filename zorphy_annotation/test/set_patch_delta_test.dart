@@ -267,6 +267,7 @@ class _HashCounter {
     hc++;
     return id.hashCode;
   }
+
   @override
   bool operator ==(Object other) => other is _HashCounter && other.id == id;
   @override
