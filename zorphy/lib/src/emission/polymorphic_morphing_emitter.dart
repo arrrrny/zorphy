@@ -47,6 +47,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../ast/type_ref.dart';
 import '../parser/polymorphic_ir.dart';
+import 'emission_name_helpers.dart';
 import 'emitter.dart';
 import 'polymorphic_class_emitter.dart';
 
@@ -59,13 +60,39 @@ final class PolymorphicMorphingEmitter {
   /// The injected formatter, or the shared default when none was injected.
   final ZorphyEmitter? _emitterOverride;
 
-  /// Creates the morphing emitter with the default pipeline.
-  const PolymorphicMorphingEmitter() : _emitterOverride = null;
+  /// The locally-declared `qualifiedName`s morphing may link, when scoped to one
+  /// library (arrrrny/zorphy#1447). `null` means "every node is local".
+  final Set<String>? _localQualNames;
 
-  /// Creates the morphing emitter that formats through [emitter], so a composer
-  /// can thread the consumer's formatter policy (arrrrny/zorphy#1372).
-  PolymorphicMorphingEmitter.withEmitter(ZorphyEmitter emitter)
-    : _emitterOverride = emitter;
+  /// The full same-package graph, so the root's complete leaf set can be
+  /// filtered for cross-library members (arrrrny/zorphy#1447).
+  final PolymorphicIr? _classIr;
+
+  /// Creates the morphing emitter with the default pipeline.
+  const PolymorphicMorphingEmitter()
+    : _emitterOverride = null,
+      _localQualNames = null,
+      _classIr = null;
+
+  /// Creates the morphing emitter that formats through [emitter] and is scoped
+  /// to [localQualNames] against the full graph [classIr]: extensions whose
+  /// source or target is declared in another library are skipped (the foreign
+  /// side emits in its own part) (arrrrny/zorphy#1447).
+  PolymorphicMorphingEmitter.withEmitter(
+    ZorphyEmitter emitter, {
+    Set<String>? localQualNames,
+    PolymorphicIr? classIr,
+  }) : this._raw(
+         formatter: emitter,
+         localQualNames: localQualNames,
+         classIr: classIr,
+       );
+
+  PolymorphicMorphingEmitter._raw({
+    ZorphyEmitter? formatter,
+    this._localQualNames,
+    this._classIr,
+  }) : _emitterOverride = formatter;
 
   /// The formatter every morphing fragment is formatted with.
   ZorphyEmitter get _emitter => _emitterOverride ?? _sharedEmitter;
@@ -75,17 +102,26 @@ final class PolymorphicMorphingEmitter {
   /// than two emittable concrete leaves — a single leaf has no sibling to
   /// become.
   ///
-  /// [fields] is keyed by a node's `className`, matching
-  /// [ZorphyNodeIr.className] — the same map the class emitter takes.
+  /// [fields] is keyed by a node's `qualifiedName` (with the `className`
+  /// fallback for a hand-built node with an empty `qualifiedName`), matching
+  /// the composer's maps (arrrrny/zorphy#1447).
   String emit({
     required ZorphyNodeIr root,
     required Map<String, List<PolymorphicField>> fields,
   }) {
-    final leaves = PolymorphicClassEmitter.emittableLeaves(root);
+    final effectiveRoot = _classIr?.nodes[root.qualifiedName] ?? root;
+    final leaves = PolymorphicClassEmitter.emittableLeaves(effectiveRoot);
     if (leaves.length < 2) return '';
+
+    // A local source morphs to its local targets only: a foreign source emits
+    // in its own part and a foreign target cannot be constructed from here
+    // (arrrrny/zorphy#1447).
+    bool isLocal(ZorphyNodeIr node) =>
+        _localQualNames == null || _localQualNames.contains(node.qualifiedName);
 
     final extensions = <Extension>[];
     for (final source in leaves) {
+      if (!isLocal(source)) continue;
       final sourcePayload = _payload(
         source,
         fields,
@@ -96,6 +132,7 @@ final class PolymorphicMorphingEmitter {
       final methods = <Method>[];
       for (final target in leaves) {
         if (target.className == source.className) continue;
+        if (!isLocal(target)) continue;
         final method = _morph(
           source: source,
           sourcePayload: sourcePayload,
@@ -249,7 +286,7 @@ final class PolymorphicMorphingEmitter {
         owner.typeParameters,
       );
       for (final field
-          in fields[owner.className] ?? const <PolymorphicField>[]) {
+          in fields[nodeMapKey(owner)] ?? const <PolymorphicField>[]) {
         if (node.isComputedMember(field.name)) continue;
         payload.putIfAbsent(
           field.name,

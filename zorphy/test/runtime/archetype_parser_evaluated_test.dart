@@ -627,13 +627,18 @@ class \$AlsoUntrusted {
 ''';
 
       await _withLibrary({'nodes.dart': source}, (library) async {
+        final untrusted = _classNamed(library, r'$$Untrusted');
+        final alsoUntrusted = _classNamed(library, r'$AlsoUntrusted');
         final names = ArchetypeParser.unionVariantsWithoutFromTrusted([
           _classNamed(library, r'$Trusted'),
-          _classNamed(library, r'$$Untrusted'),
-          _classNamed(library, r'$AlsoUntrusted'),
+          untrusted,
+          alsoUntrusted,
         ]);
 
-        expect(names, {'Untrusted', 'AlsoUntrusted'});
+        expect(names, {
+          '${untrusted.library.uri}#${untrusted.name}',
+          '${alsoUntrusted.library.uri}#${alsoUntrusted.name}',
+        });
       });
     });
   });

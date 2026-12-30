@@ -226,13 +226,13 @@ extension _ArchetypeComposeStages on ArchetypeComposer {
         final effectiveFields = <String, PolymorphicField>{};
         for (final owner in leaf.superTypes.reversed) {
           for (final field
-              in ownFields[owner.className] ?? const <PolymorphicField>[]) {
+              in ownFields[nodeMapKey(owner)] ?? const <PolymorphicField>[]) {
             if (leaf.isComputedMember(field.name)) continue;
             effectiveFields[field.name] = field;
           }
         }
         for (final field
-            in ownFields[leaf.className] ?? const <PolymorphicField>[]) {
+            in ownFields[nodeMapKey(leaf)] ?? const <PolymorphicField>[]) {
           effectiveFields[field.name] = field;
         }
         // A plain `dynamic` field also backs the sentinel: it admits null

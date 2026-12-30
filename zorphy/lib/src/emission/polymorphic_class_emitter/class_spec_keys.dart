@@ -56,7 +56,9 @@ extension _PolymorphicClassSpecKeys on PolymorphicClassEmitter {
         ancestor.typeParameters,
       );
       for (final field
-          in fields[ancestor.className] ?? const <PolymorphicField>[]) {
+          in fields[nodeMapKey(ancestor)] ??
+              fields[ancestor.className] ??
+              const <PolymorphicField>[]) {
         // A member this leaf (or an ancestor between it and the declaration)
         // computes as a getter is not stored here (issue #972): the generated
         // getter satisfies the ancestor's abstract declaration instead.
@@ -144,7 +146,9 @@ extension _PolymorphicClassSpecKeys on PolymorphicClassEmitter {
   }) {
     for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
       for (final field
-          in fields[owner.className] ?? const <PolymorphicField>[]) {
+          in fields[nodeMapKey(owner)] ??
+              fields[owner.className] ??
+              const <PolymorphicField>[]) {
         if (field.name == key) {
           return _lowerType(
             includeNullability ? field.emittedType : field.type,

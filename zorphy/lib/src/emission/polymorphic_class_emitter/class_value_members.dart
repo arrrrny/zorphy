@@ -70,7 +70,14 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
     // standalone (`null`).
     ZorphyNodeIr? parent;
     for (final candidate in superTypes) {
-      if (_isLocalLeaf(candidate)) {
+      // A superclass exposes a `copyWith` getter when it is a local leaf
+      // (concrete leaf in its own library) OR a cross-library base (an
+      // abstract `copyWith` getter with its `XCopyWith` interface, #1399).
+      // A cross-library base that also carries a same-library subtype (a local
+      // root with a foreign variant) is not a local leaf, so only accepting
+      // local leaves left the child's interface un-implemented and failed
+      // `invalid_override` on the inherited `copyWith` getter (#1447 coverage).
+      if (_isLocalLeaf(candidate) || _isCrosslibBase(candidate)) {
         parent = candidate;
         break;
       }
@@ -183,7 +190,8 @@ extension PolymorphicClassValueMembers on PolymorphicClassEmitter {
       if (ownFieldsByClass == null) return false;
       for (final ancestor in node.superTypes) {
         for (final ancestorField
-            in ownFieldsByClass[ancestor.className] ??
+            in ownFieldsByClass[nodeMapKey(ancestor)] ??
+                ownFieldsByClass[ancestor.className] ??
                 const <PolymorphicField>[]) {
           if (ancestorField.name != field.name) continue;
           if (usesSentinel(ancestorField) &&

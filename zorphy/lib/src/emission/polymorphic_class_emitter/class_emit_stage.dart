@@ -6,20 +6,21 @@ part of '../polymorphic_class_emitter.dart';
 extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
   /// Emits the whole hierarchy under [root] as one formatted source string.
   ///
-  /// [fields] is keyed by a node's `className` (`$UiNode`), matching
-  /// [ZorphyNodeIr.className] — the declared identifier, prefixes included.
-  /// A node absent from [fields] is emitted with no fields of its own; nodes
-  /// with no fields at all (a marker root) are still emitted as valid sealed
-  /// classes.
+  /// [fields] is keyed by a node's `nodeMapKey` (the qualified name when the
+  /// IR carries one, the `className` for a hand-built IR) — and a legacy
+  /// `className` key is still honoured as a fallback. A node absent from
+  /// [fields] is emitted with no fields of its own; nodes with no fields at
+  /// all (a marker root) are still emitted as valid sealed classes.
   ///
   /// Every node of the hierarchy is emitted in depth-first pre-order: the root
   /// first, then each subtree — the order a reader expects and the order a
   /// deterministic golden test needs.
   ///
-  /// [extraMethods] is keyed by `className` too: members another emitter owns
-  /// (the boundary codec's `fromWire`/`toWire`, #223) that must live INSIDE
-  /// the emitted classes. They are appended after the value methods, on both
-  /// the leaf and the dispatch branches.
+  /// [extraMethods] is keyed the same way (qualified name first, `className`
+  /// fallback): members another emitter owns (the boundary codec's
+  /// `fromWire`/`toWire`, #223) that must live INSIDE the emitted classes.
+  /// They are appended after the value methods, on both the leaf and the
+  /// dispatch branches.
   ///
   /// [includeSentinelDeclarations] prepends the library-private [_sentinel]
   /// declarations. They are ONE-per-library: a caller composing SEVERAL
@@ -78,7 +79,9 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
       final allFields = node.isConcreteLeaf
           ? _withInheritedFields(
               node,
-              fields[node.className] ?? const <PolymorphicField>[],
+              fields[nodeMapKey(node)] ??
+                  fields[node.className] ??
+                  const <PolymorphicField>[],
               fields,
             )
           : null;
@@ -109,8 +112,14 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
             node,
             fields,
             ancestors,
-            extraMethods: extraMethods[node.className] ?? const [],
-            extraFields: extraFields[node.className] ?? const [],
+            extraMethods:
+                extraMethods[nodeMapKey(node)] ??
+                extraMethods[node.className] ??
+                const [],
+            extraFields:
+                extraFields[nodeMapKey(node)] ??
+                extraFields[node.className] ??
+                const [],
             allFields: allFields,
             abstractCopyWith: crosslibBase,
             copyWithOverride: copyWithOverride,
@@ -129,7 +138,9 @@ extension PolymorphicClassEmitStage on PolymorphicClassEmitter {
               allFields ??
               _withInheritedFields(
                 node,
-                fields[node.className] ?? const <PolymorphicField>[],
+                fields[nodeMapKey(node)] ??
+                    fields[node.className] ??
+                    const <PolymorphicField>[],
                 fields,
               );
           specs.addAll(

@@ -67,31 +67,25 @@ extension _PolymorphicVariantFields on PolymorphicClassEmitter {
     return (required, optional);
   }
 
-  /// The variant leaf named [variantClassName] (`$NetworkFailure`) at or below
-  /// [node], or `null` when the IR does not carry it (a cross-library target
-  /// the resolver pruned) — the factory is then emitted with no parameters,
-  /// which is still a legal redirect to a no-arg `fromTrusted`.
-  ZorphyNodeIr? _variantNode(ZorphyNodeIr node, String variantClassName) {
-    // `allConcreteLeaves` is itself derived from `directSubTypes`, so one
-    // recursive walk visits every candidate exactly once (review nit #281).
-    for (final child in node.directSubTypes) {
-      if (child.className == variantClassName) return child;
-      final nested = _variantNode(child, variantClassName);
-      if (nested != null) return nested;
-    }
-    return null;
-  }
-
-  /// The fields a variant's generated `fromTrusted` accepts, in declaration
-  /// order with inherited fields included — the shape a `$Variant(...)` call
-  /// in a forwarded body is retargeted to (#291).
-  List<PolymorphicField> _variantFieldsFor(
+  /// The variant leaf [factory] targets at or below [node], or `null` when the
+  /// IR does not carry it (a cross-library target the resolver pruned) — the
+  /// factory is then emitted with no parameters, which is still a legal
+  /// redirect to a no-arg `fromTrusted`.
+  ///
+  /// The target's qualified identity is matched first so a same-named variant
+  /// from another library is never selected; the bare className is the
+  /// fallback only for hand-built IR without a qualified identity
+  /// (arrrrny/zorphy#1447).
+  ZorphyNodeIr? _variantNode(
     ZorphyNodeIr node,
-    String cleanName,
-    Map<String, List<PolymorphicField>> fields,
+    ZorphyVariantFactoryIr factory,
   ) {
+    final qualified = factory.variantQualifiedName;
     ZorphyNodeIr? find(ZorphyNodeIr current) {
-      if (current.cleanName == cleanName) return current;
+      final matches = qualified.isNotEmpty && current.qualifiedName.isNotEmpty
+          ? current.qualifiedName == qualified
+          : current.className == factory.variantClassName;
+      if (matches) return current;
       for (final child in current.directSubTypes) {
         final hit = find(child);
         if (hit != null) return hit;
@@ -99,19 +93,120 @@ extension _PolymorphicVariantFields on PolymorphicClassEmitter {
       return null;
     }
 
-    final variant = find(node);
+    // `allConcreteLeaves` is itself derived from `directSubTypes`, so one
+    // recursive walk visits every candidate exactly once (review nit #281).
+    return find(node);
+  }
+
+  /// The variant leaf named [variantIdentity] at or below [node].
+  ///
+  /// [variantIdentity] is the qualified name (`libraryUri#ClassName`) the
+  /// resolver records, or a legacy bare clean name for hand-built IR
+  /// (arrrrny/zorphy#1447).
+  ZorphyNodeIr? _findVariantNode(ZorphyNodeIr node, String variantIdentity) {
+    final qualified = variantIdentity.contains('#');
+    ZorphyNodeIr? find(ZorphyNodeIr current) {
+      final matches = qualified
+          ? current.qualifiedName == variantIdentity
+          : current.cleanName == variantIdentity;
+      if (matches) return current;
+      for (final child in current.directSubTypes) {
+        final hit = find(child);
+        if (hit != null) return hit;
+      }
+      return null;
+    }
+
+    return find(node);
+  }
+
+  /// The `$Variant` token name the forwarded-body rewriter keys [variantShapes]
+  /// by: the variant's clean class name, derived from the resolved node or —
+  /// when the variant is absent from the hierarchy — the final `#`-separated
+  /// segment of [variantIdentity].
+  String _variantTokenName(ZorphyNodeIr node, String variantIdentity) {
+    final variant = _findVariantNode(node, variantIdentity);
+    if (variant != null) return variant.cleanName;
+    final hash = variantIdentity.lastIndexOf('#');
+    final tail = hash < 0
+        ? variantIdentity
+        : variantIdentity.substring(hash + 1);
+    return concreteTypeName(tail);
+  }
+
+  /// Whether [a] and [b] belong to the same declaring library (their qualified
+  /// names share the `libraryUri` prefix). `false` when either identity is not
+  /// qualified.
+  bool _sameLibrary(ZorphyNodeIr a, ZorphyNodeIr b) {
+    final ai = a.qualifiedName.lastIndexOf('#');
+    final bi = b.qualifiedName.lastIndexOf('#');
+    if (ai <= 0 || bi <= 0) return false;
+    return a.qualifiedName.substring(0, ai) == b.qualifiedName.substring(0, bi);
+  }
+
+  /// The fields a variant's generated `fromTrusted` accepts, in declaration
+  /// order with inherited fields included — the shape a `$Variant(...)` call
+  /// in a forwarded body is retargeted to (#291).
+  List<PolymorphicField> _variantFieldsFor(
+    ZorphyNodeIr node,
+    String variantIdentity,
+    Map<String, List<PolymorphicField>> fields,
+  ) {
+    final variant = _findVariantNode(node, variantIdentity);
     if (variant != null) {
       return _withInheritedFields(
         variant,
-        fields[variant.className] ?? const [],
+        fields[nodeMapKey(variant)] ?? fields[variant.className] ?? const [],
         fields,
       );
     }
     // A cross-library variant may be absent from this hierarchy's walk; fall
-    // back to the fields map keyed by its declared (prefixed) name.
-    for (final entry in fields.entries) {
-      if (entry.key.replaceAll(r'$', '') == cleanName) return entry.value;
+    // back to the fields map keyed by its qualified identity, or by its
+    // declared (prefixed) name for legacy hand-built IR (#1447).
+    final hash = variantIdentity.lastIndexOf('#');
+    final qualified = hash >= 0;
+    final cleanTail = concreteTypeName(
+      qualified ? variantIdentity.substring(hash + 1) : variantIdentity,
+    );
+    if (qualified) {
+      final wanted = variantIdentity.replaceAll(r'$', '');
+      var sameNamedQualifiedExists = false;
+      for (final entry in fields.entries) {
+        final key = entry.key;
+        if (key.contains('#')) {
+          if (key.replaceAll(r'$', '') == wanted) return entry.value;
+          if (concreteTypeName(key.substring(key.lastIndexOf('#') + 1)) ==
+              cleanTail) {
+            sameNamedQualifiedExists = true;
+          }
+        }
+      }
+      // Only a single-library map that carries no qualified same-named key may
+      // fall back to the legacy bare key; never pick another library's entry.
+      if (sameNamedQualifiedExists) return const <PolymorphicField>[];
+      for (final entry in fields.entries) {
+        if (!entry.key.contains('#') &&
+            concreteTypeName(entry.key) == cleanTail) {
+          return entry.value;
+        }
+      }
+      return const <PolymorphicField>[];
     }
+    final qualifiedMatches = <List<PolymorphicField>>[];
+    for (final entry in fields.entries) {
+      final key = entry.key;
+      if (key.contains('#')) {
+        if (concreteTypeName(key.substring(key.lastIndexOf('#') + 1)) ==
+            cleanTail) {
+          qualifiedMatches.add(entry.value);
+        }
+      } else if (concreteTypeName(key) == cleanTail) {
+        return entry.value;
+      }
+    }
+    // Resolve a unique qualified key for a legacy bare entry; more than one
+    // library declaring the same variant name is ambiguous, so fail closed.
+    if (qualifiedMatches.length == 1) return qualifiedMatches.single;
     return const <PolymorphicField>[];
   }
 }
