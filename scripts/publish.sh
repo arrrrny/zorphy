@@ -8,6 +8,32 @@
 # no file is rewritten or removed, and nothing is committed, pushed, tagged or
 # published. Every side effect in this script goes through `run` below.
 
+# Stage exactly the explicit release-touched paths and abort if the worktree
+# carries any other dirty/untracked file, so a release commit can never sweep
+# in scratch or local changes (issue #1569: never a blanket worktree add).
+# Usage: stage_release_paths <repo> <path>...
+stage_release_paths() {
+    local repo="${1:-.}"
+    shift
+    local -a paths=("$@")
+    local -a existing=()
+    local p unexpected
+    for p in "${paths[@]}"; do
+        [ -e "$repo/$p" ] && existing+=("$p")
+    done
+    unexpected="$(git -C "$repo" status --porcelain --untracked-files=all | cut -c4- | grep -vxF -f <(for e in "${existing[@]}"; do echo "$e"; done) | grep -v '^$' || true)"
+    if [ -n "$unexpected" ]; then
+        echo "❌ Aborting release commit: unexpected dirty/untracked files:" >&2
+        echo "$unexpected" | sed 's/^/   /' >&2
+        echo "   A release commit may only carry the explicit release-touched paths." >&2
+        echo "   Commit or stash them deliberately first (issue #1569)." >&2
+        return 1
+    fi
+    for p in "${existing[@]}"; do
+        git -C "$repo" add -- "$p"
+    done
+}
+
 set -e
 
 # Every temp path this script mints is registered here and removed on exit,
@@ -499,9 +525,25 @@ post_publish_verify() {
     #    refresh (a re-run, or locks already current) so `set -e` cannot abort
     #    the release AFTER publishing but BEFORE the tag.
     echo "  == commit + push lock refresh + constraint bump"
-    run git -C "$REPO_ROOT" add .
-    run git -C "$REPO_ROOT" commit -m "chore: refresh lockfiles + internal constraints for v$VERSION" \
-        || echo "  ⚠️ No lock/constraint changes to commit"
+    # Stage only the copied locks/constraints (never a blanket worktree add,
+    # #1569); abort if the tree carries anything unexpected before committing.
+    POST_PUBLISH_PATHS=(
+        "zorphy_annotation/pubspec.lock"
+        "zorphy/pubspec.lock"
+        "zorphy_migrator/pubspec.lock"
+        "zorphy/example/pubspec.lock"
+        "zorphy/pubspec.yaml"
+        "zorphy_migrator/pubspec.yaml"
+        "zorphy/api.txt"
+        "zorphy/test/release/dependency_constraints_unchanged_test.dart"
+    )
+    if $DRY_RUN; then
+        echo "  [dry-run] would stage: ${POST_PUBLISH_PATHS[*]}"
+        echo "  [dry-run] git commit -m \"chore: refresh lockfiles + internal constraints for v$VERSION\""
+    else
+        stage_release_paths "$REPO_ROOT" "${POST_PUBLISH_PATHS[@]}"
+        run git -C "$REPO_ROOT" commit -m "chore: refresh lockfiles + internal constraints for v$VERSION" || echo "  ⚠️ No lock/constraint changes to commit"
+    fi
     if $DRY_RUN; then
         echo "  [dry-run] git -C $REPO_ROOT push origin <current branch>"
     else
@@ -635,10 +677,33 @@ for p in zorphy zorphy_migrator; do
 done
 safe_sed "s/'zorphy_annotation': '[^']*'/'zorphy_annotation': '^$VERSION'/" "$CONSTRAINT_SNAPSHOT"
 
-# 5. Commit changes
+# 5. Commit changes — stage only the explicit release-touched paths and abort
+#    if anything else is dirty/untracked (never a blanket worktree add, #1569).
 echo "🔨 Committing changes..."
-run git add .
-run git commit -m "chore: release v$VERSION" || echo "  ⚠️ No changes to commit"
+RELEASE_PATHS=(
+    "CHANGELOG.md"
+    "README.md"
+    "zorphy/README.md"
+    "zorphy_annotation/README.md"
+    "zorphy_migrator/README.md"
+    "website/src/content/docs/guides/intro.md"
+    "zorphy_annotation/pubspec.yaml"
+    "zorphy_annotation/CHANGELOG.md"
+    "zorphy/pubspec.yaml"
+    "zorphy/lib/src/version.dart"
+    "zorphy/CHANGELOG.md"
+    "zorphy_migrator/pubspec.yaml"
+    "zorphy_migrator/lib/src/version.dart"
+    "zorphy_migrator/CHANGELOG.md"
+    "zorphy/test/release/dependency_constraints_unchanged_test.dart"
+)
+if $DRY_RUN; then
+    echo "  [dry-run] would stage: ${RELEASE_PATHS[*]}"
+    echo "  [dry-run] git commit -m \"chore: release v$VERSION\""
+else
+    stage_release_paths "$REPO_ROOT" "${RELEASE_PATHS[@]}"
+    run git commit -m "chore: release v$VERSION" || echo "  ⚠️ No changes to commit"
+fi
 
 # 5b. Pre-publish gate — abort BEFORE any push or publish unless the release
 # commit's constraints are satisfiable against published versions (issue #325).
