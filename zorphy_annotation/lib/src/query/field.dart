@@ -35,3 +35,17 @@ TValue readField<TEntity, TValue>(Field<TEntity, TValue> field, TEntity item) {
   }
   return getValue(item);
 }
+
+/// The descriptor-facing name for [Field] that generated code emits.
+///
+/// A generated `.zorphy.dart` part is directive-free: it can only name symbols
+/// its owning library imports. When that library imports only
+/// `package:zuraffa_core/zuraffa_core.dart`, the `Field` name is not in scope —
+/// zuraffa_core 8.0.0-dev.72 re-exports zorphy_annotation with `hide Field`
+/// (issue #2618, avoiding a `code_builder.Field` collision) — so an emitter
+/// that spelled bare `Field` failed to compile (issue #1667). This alias has a
+/// different name, so it survives that `hide`, and it is the SAME type as
+/// [Field] (a typedef), so interfaces, `List<Field<…>>` uses and runtime
+/// behaviour are unchanged. Emitters emit [ZorphyDescriptorField] instead of
+/// bare [Field]; consumers holding a descriptor see the identical type.
+typedef ZorphyDescriptorField<TEntity, TValue> = Field<TEntity, TValue>;
