@@ -10,6 +10,12 @@ Future<String> _compose(String source) async {
   final root = Directory('test/.issue_1451_tmp').absolute.path;
   Directory(root).createSync(recursive: true);
   final fixture = Directory(root).createTempSync('fixture_');
+  addTearDown(() {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+    if (Directory(root).existsSync()) {
+      Directory(root).deleteSync(recursive: true);
+    }
+  });
   final path = '${fixture.path}/probe.dart';
   File(path).writeAsStringSync(source);
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
