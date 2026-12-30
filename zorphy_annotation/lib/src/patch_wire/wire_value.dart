@@ -118,7 +118,26 @@ Uint8List? _asUint8List(
   List<FieldViolation> violations,
 ) {
   if (value is Uint8List) return value;
-  if (value is List<int>) return Uint8List.fromList(value);
+  if (value is List<int>) {
+    // `Uint8List.fromList` masks out-of-range elements with `& 0xFF`, so
+    // [-1, 300] would decode as [255, 44] with zero violations; a corrupt
+    // wire value must be a violation, never a silent wrap (#1561). A real
+    // Uint8List is fast-pathed above and cannot hold an out-of-range element,
+    // so it needs no per-element check.
+    for (final byte in value) {
+      if (byte < 0 || byte > 255) {
+        violations.add(
+          FieldViolation(
+            path: path,
+            expected: 'Uint8List (List<int> bytes 0-255)',
+            actual: _describe(value),
+          ),
+        );
+        return null;
+      }
+    }
+    return Uint8List.fromList(value);
+  }
   if (value is String) {
     try {
       return base64Decode(value);
