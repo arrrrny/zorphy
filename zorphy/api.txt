@@ -408,7 +408,6 @@ package:zorphy/zorphy.dart:
     isNotEmpty (getter: bool)
     patchMap (getter: Map<TEnum, Object?>)
     composePatches (method: ZorphyPatch<TEntity> Function(ZorphyPatch<TEntity>))
-    conflictingPaths (method: Set<String> Function(PatchBase<TEntity, TEnum>))
     toPatch (method: Map<TEnum, Object?> Function())
     toWire (method: Map<String, Object?> Function())
     wireNameFor (method: String Function(TEnum))
