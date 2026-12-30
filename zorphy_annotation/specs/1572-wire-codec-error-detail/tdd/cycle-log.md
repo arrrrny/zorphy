@@ -37,9 +37,9 @@ spelling it like the string `"null"`; doc updates in `wire_codec_table.dart`,
 Commands + results:
 ```
 dart test -j 2 test/wire_codec_table_test.dart test/patch_wire/wire_value_test.dart
-  → 00:00 +45: All tests passed!
+  → 00:00 +46: All tests passed!
 dart test -j 2 test/patch_wire_test.dart test/patch_collections_test.dart test/wire_codec_table_test.dart
-  → 00:00 +59: All tests passed!
+  → 00:00 +60: All tests passed!
 dart test -j 2 test/patch_wire/
   → 00:00 +36: All tests passed!
 dart analyze --fatal-warnings            # zorphy_annotation package

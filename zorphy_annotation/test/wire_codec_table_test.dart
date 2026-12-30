@@ -235,21 +235,27 @@ void main() {
   });
 
   group('#1572 — decodeWireResult surfaces the decoder diagnostic, never silent (AC1)', () {
-    test('an Exception from a value-only decode carries its type and message', () {
-      final table = ZorphyWireCodecTable<Object?>([
-        ZorphyWireCodecEntry<Object?>(
-          typeName: 'boom',
-          matches: (value) => value is _Cat,
-          encode: (value) => <String, Object?>{},
-          decode: (wire) => throw Exception('bad payload'),
-        ),
-      ]);
-      final result = table.decodeWireResult('boom', const <String, Object?>{});
-      expect(result, isA<BoundaryErr<Object?>>());
-      final err = result as BoundaryErr<Object?>;
-      expect(err.violations.single.actual, contains('Exception'));
-      expect(err.violations.single.actual, contains('bad payload'));
-    });
+    test(
+      'an Exception from a value-only decode carries its type and message',
+      () {
+        final table = ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'boom',
+            matches: (value) => value is _Cat,
+            encode: (value) => <String, Object?>{},
+            decode: (wire) => throw Exception('bad payload'),
+          ),
+        ]);
+        final result = table.decodeWireResult(
+          'boom',
+          const <String, Object?>{},
+        );
+        expect(result, isA<BoundaryErr<Object?>>());
+        final err = result as BoundaryErr<Object?>;
+        expect(err.violations.single.actual, contains('Exception'));
+        expect(err.violations.single.actual, contains('bad payload'));
+      },
+    );
 
     test('an Exception from decodeResult carries its type and message', () {
       final table = ZorphyWireCodecTable<Object?>([
@@ -289,29 +295,65 @@ void main() {
       expect(err.violations.single.actual, contains('programmer bug'));
     });
 
-    test('an Error from decodeResult is captured with its type and message (AC1)', () {
-      final table = ZorphyWireCodecTable<Object?>([
-        ZorphyWireCodecEntry<Object?>(
-          typeName: 'boom',
-          matches: (value) => value is _Cat,
-          encode: (value) => <String, Object?>{},
-          decode: (wire) => null,
-          decodeResult: (wire, {ZorphyWireMode? mode, int? maxDepth}) {
-            throw StateError('result bug');
-          },
-        ),
-      ]);
-      final result = table.decodeWireResult('boom', const <String, Object?>{});
-      expect(result, isA<BoundaryErr<Object?>>());
-      final err = result as BoundaryErr<Object?>;
-      expect(err.violations.single.actual, contains('StateError'));
-      expect(err.violations.single.actual, contains('result bug'));
-    });
+    test(
+      'an Error from decodeResult is captured with its type and message (AC1)',
+      () {
+        final table = ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'boom',
+            matches: (value) => value is _Cat,
+            encode: (value) => <String, Object?>{},
+            decode: (wire) => null,
+            decodeResult: (wire, {ZorphyWireMode? mode, int? maxDepth}) {
+              throw StateError('result bug');
+            },
+          ),
+        ]);
+        final result = table.decodeWireResult(
+          'boom',
+          const <String, Object?>{},
+        );
+        expect(result, isA<BoundaryErr<Object?>>());
+        final err = result as BoundaryErr<Object?>;
+        expect(err.violations.single.actual, contains('StateError'));
+        expect(err.violations.single.actual, contains('result bug'));
+      },
+    );
+
+    test(
+      'a pathological decoder message is clipped in the diagnostic (AC1)',
+      () {
+        final pathological = 'x' * 300;
+        final table = ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'boom',
+            matches: (value) => value is _Cat,
+            encode: (value) => <String, Object?>{},
+            decode: (wire) => throw Exception(pathological),
+          ),
+        ]);
+        final result = table.decodeWireResult(
+          'boom',
+          const <String, Object?>{},
+        );
+        expect(result, isA<BoundaryErr<Object?>>());
+        final actual =
+            (result as BoundaryErr<Object?>).violations.single.actual;
+        expect(actual, contains('Exception'));
+        // Clipped to the 200-char budget + the ellipsis marker, not the full 300-char message.
+        expect(actual.length, 201);
+        expect(actual.endsWith('…'), isTrue);
+        expect(actual.contains('Exception: '), isTrue);
+        expect(actual.contains(pathological.substring(0, 100)), isTrue);
+      },
+    );
 
     test('negative control: a good wire decodes and a null-returning decoder still reports rejected', () {
       final good = ZorphyWireCodecTable<Object?>([_catEntry()]);
-      expect(good.decodeWireResult('cat', {'name': 'Tom'}),
-          isA<BoundaryOk<Object?>>());
+      expect(
+        good.decodeWireResult('cat', {'name': 'Tom'}),
+        isA<BoundaryOk<Object?>>(),
+      );
       final nullReturning = ZorphyWireCodecTable<Object?>([
         ZorphyWireCodecEntry<Object?>(
           typeName: 'nullish',
