@@ -40,8 +40,10 @@ Directory _packageRoot() {
     }
     final parent = dir.parent;
     if (parent.path == dir.path) {
-      fail('could not locate the zorphy package root above '
-          '${Directory.current.path}');
+      fail(
+        'could not locate the zorphy package root above '
+        '${Directory.current.path}',
+      );
     }
     dir = parent;
   }
@@ -91,35 +93,37 @@ int _countDir(String dirPath) {
 int _countEmissionTree() =>
     _countDir('${_packageRoot().path}/lib/src/emission');
 
-int _countFile(String relativePath) => _countRawCodeFile(
-      '${_packageRoot().path}/lib/src/emission/$relativePath',
-    );
-
 int _countNonDefaultToFile(String relativePath) => _countNonDefaultToCode(
-      '${_packageRoot().path}/lib/src/emission/$relativePath',
-    );
+  '${_packageRoot().path}/lib/src/emission/$relativePath',
+);
 
 void main() {
   group('raw Code( ratchet (#1580)', () {
-    test('emit_stage.dart non-defaultTo templates are typed (0 raw Code())',
-        () {
-      final count = _countNonDefaultToFile('boundary_codec_emitter/emit_stage.dart');
-      expect(
-        count,
-        0,
-        reason: 'emit_stage.dart return bodies must build via typed code_builder '
-            'AST, not raw Code(...) string templates (#1580). The '
-            'Parameter.defaultTo values are an API-irreducible Code? gap and '
-            'excluded. Found $count non-defaultTo raw Code(.',
-      );
-    });
+    test(
+      'emit_stage.dart non-defaultTo templates are typed (0 raw Code())',
+      () {
+        final count = _countNonDefaultToFile(
+          'boundary_codec_emitter/emit_stage.dart',
+        );
+        expect(
+          count,
+          0,
+          reason:
+              'emit_stage.dart return bodies must build via typed code_builder '
+              'AST, not raw Code(...) string templates (#1580). The '
+              'Parameter.defaultTo values are an API-irreducible Code? gap and '
+              'excluded. Found $count non-defaultTo raw Code(.',
+        );
+      },
+    );
 
     test('emission tree raw Code( count is ratcheted (<= baseline)', () {
       final total = _countEmissionTree();
       expect(
         total,
         lessThanOrEqualTo(_baselineTotalCode),
-        reason: 'raw Code( in lib/src/emission/** is $total, above the '
+        reason:
+            'raw Code( in lib/src/emission/** is $total, above the '
             'ratcheted baseline $_baselineTotalCode. Migrate the new templates '
             'to typed code_builder AST (#1580) — do not add raw Code( templates.',
       );

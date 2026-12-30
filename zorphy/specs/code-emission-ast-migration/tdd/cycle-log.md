@@ -3,18 +3,20 @@
 Chore: migrate raw `Code(...)` string templates in `zorphy/lib/src/emission/**`
 to typed `code_builder` AST, and ratchet the count in CI. Issue #1580.
 
-## RED → GREEN 1: emit_stage.dart return bodies (prior commit 76f1d470)
+## RED → GREEN 1: emit_stage.dart return bodies (commit 76f1d470)
 
-- RED (committed in f93cb137, the test-first commit): the new
-  `test/emission/raw_code_ratchet_test.dart` Test A failed on the committed
-  `emit_stage.dart`, which had 2 non-`defaultTo` raw `Code(` return-body
-  templates. Command:
-  `dart test test/emission/raw_code_ratchet_test.dart` → Test A red.
-- GREEN (76f1d470): `emit_stage.dart` return bodies rebuilt as typed
-  `code_builder` nodes (`Method`/`Block`/`refer(...).call(...).returned.statement`,
-  `declareFinal`); Test A green (0 non-`defaultTo` raw `Code(`). No output
-  drift: `test/emission/boundary_codec_emitter/emit_stage_test.dart` and
-  `test/golden/boundary_codec_golden_test.dart` green.
+**RED evidence** — `dart test test/emission/raw_code_ratchet_test.dart` with the
+pre-conversion `emit_stage.dart` checked out (commit 76f1d470~1):
+```
+00:00 +0 -1: raw Code( ratchet (#1580) emit_stage.dart non-defaultTo templates are typed (0 raw Code()) [E]
+  Expected: <0>
+    Actual: <2>
+  emit_stage.dart return bodies must build via typed code_builder AST ... Found 2 non-defaultTo raw Code(.
+00:00 +0 -2: Some tests failed.
+```
+(GREEN — 76f1d470: restored converted `emit_stage.dart`, same command →
+`00:00 +2: All tests passed!`.) No output drift: `emit_stage_test.dart` and
+`boundary_codec_golden_test.dart` green.
 
 ## RED → GREEN 2: entity_descriptor_generator sections_a/sections_b (this PR)
 
@@ -24,20 +26,18 @@ Converting the single-return bodies to typed nodes (`literalString`/`literalNum`
 reduces the tree count; the ratchet baseline is tightened to the measured count
 in the same change.
 
-- RED — baseline tightened to 276 with the ORIGINAL (unconverted) sections:
-  command `dart test test/emission/raw_code_ratchet_test.dart` →
+- **RED evidence** — baseline tightened to 276 with the ORIGINAL
+  (unconverted) sections; `dart test test/emission/raw_code_ratchet_test.dart`:
   ```
-  Expected: a value less than or equal to <276>
-    Actual: <291>
-  raw Code( in lib/src/emission/** is 291, above the ratcheted baseline 276.
+  00:00 +1 -1: raw Code( ratchet (#1580) emission tree raw Code( count is ratcheted (<= baseline) [E]
+    Expected: a value less than or equal to <276>
+      Actual: <291>
+    raw Code( in lib/src/emission/** is 291, above the ratcheted baseline 276. ...
+  00:00 +1 -1: Some tests failed.
   ```
-  (Test B fails; Test A green.)
-- GREEN — with `sections_a.dart`/`sections_b.dart` converted to typed nodes:
-  command `dart test test/emission/raw_code_ratchet_test.dart` →
-  ```
-  00:00 +2: All tests passed!
-  ```
-  Count 291 → 276 (sections_a 14 → 5, sections_b 11 → 5).
+- **GREEN** — with `sections_a.dart`/`sections_b.dart` converted to typed nodes,
+  same command → `00:00 +2: All tests passed!`. Count 291 → 276
+  (sections_a 14 → 5, sections_b 11 → 5).
 - Zero-drift proof: the converted emitters produce byte-identical generated
   output — `dart test test/emission/entity_descriptor_generator_test.dart
   test/emission/entity_descriptor_test.dart test/emission/entity_descriptor_generator/`

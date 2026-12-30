@@ -98,7 +98,8 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     ];
     final key = node.discriminatorKey;
     final body = <Code>[
-      if (leaves.isNotEmpty) declareFinal('value').assign(refer('this')).statement,
+      if (leaves.isNotEmpty)
+        declareFinal('value').assign(refer('this')).statement,
     ];
     // `is` promotion, not an `as` cast: the dispatch is total and the
     // promotion is what hands the leaf's own `toWire` the call.
