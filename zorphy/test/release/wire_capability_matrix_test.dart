@@ -835,24 +835,26 @@ void main() {
   });
 
   group('num collection widening (#1565)', () {
-    test('List<num>/Map<String,num> widen to double on encode and round-trip',
-        () {
-      final node = _valueNode(r'$NumCollections');
-      final fields = <String, List<BoundaryField>>{
-        r'$NumCollections': [
-          BoundaryField(name: 'nums', type: 'List<num>'),
-          BoundaryField(name: 'numScores', type: 'Map<String, num>'),
-          BoundaryField(name: 'intList', type: 'List<int>'),
-          BoundaryField(name: 'intScores', type: 'Map<String, int>'),
-          BoundaryField(name: 'doubleList', type: 'List<double>'),
-        ],
-      };
-      final output = _runProgram(
-        _buildNumCollectionsProgram(node, fields),
-        'zorphy_1565_num_collections',
-      );
-      expect(output, contains('NUM COLLECTIONS ROUND-TRIP OK'));
-    });
+    test(
+      'List<num>/Map<String,num> widen to double on encode and round-trip',
+      () {
+        final node = _valueNode(r'$NumCollections');
+        final fields = <String, List<BoundaryField>>{
+          r'$NumCollections': [
+            BoundaryField(name: 'nums', type: 'List<num>'),
+            BoundaryField(name: 'numScores', type: 'Map<String, num>'),
+            BoundaryField(name: 'intList', type: 'List<int>'),
+            BoundaryField(name: 'intScores', type: 'Map<String, int>'),
+            BoundaryField(name: 'doubleList', type: 'List<double>'),
+          ],
+        };
+        final output = _runProgram(
+          _buildNumCollectionsProgram(node, fields),
+          'zorphy_1565_num_collections',
+        );
+        expect(output, contains('NUM COLLECTIONS ROUND-TRIP OK'));
+      },
+    );
   });
 
   group('constructor defaults honor the matrix (#1018)', () {
