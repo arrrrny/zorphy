@@ -240,6 +240,13 @@ int _minimalPeriod(List<Object> seq) {
   return n;
 }
 
+/// Whether [key] compares by intrinsic `==`/`hashCode` rather than content, so
+/// a map's own `containsKey` implements it exactly and the O(1) fast path is
+/// safe. Per #1551: `null`, `num`, `String`, `bool`, `Enum` are scalar; every
+/// other key (List/Map/Set or a custom object) needs DEEP key matching.
+bool _isScalarKey(Object? key) =>
+    key == null || key is num || key is String || key is bool || key is Enum;
+
 bool _compareCollections(Object a, Object b, _EqMemo memo, int depth) {
   bool elementEquals(Object? left, Object? right) =>
       _deepCollections(left, right, memo, depth + 1);
@@ -253,9 +260,38 @@ bool _compareCollections(Object a, Object b, _EqMemo memo, int depth) {
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) return false;
+    // Scalar keys (null/num/String/bool/Enum) compare by intrinsic ==/hashCode
+    // that the map's own key lookup implements exactly, so keep the O(1)
+    // containsKey fast path for them (#1551). Any other key (List/Map/Set or a
+    // custom object) needs DEEP key matching: its ==/hashCode are not
+    // content-based, so containsKey rejects keys that _deepHashValue treats as
+    // equal — the equals/hashCode contract violation (#1551). The consumed-index
+    // scan mirrors _setEqualsIn: a candidate is consumed once, so one `b` key
+    // cannot be claimed by two `a` keys (a false positive that disagreed with
+    // [_deepHash]).
+    final deepKeys = <Object?>[];
     for (final key in a.keys) {
-      if (!b.containsKey(key)) return false;
-      if (!elementEquals(a[key], b[key])) return false;
+      if (_isScalarKey(key)) {
+        if (!b.containsKey(key)) return false;
+        if (!elementEquals(a[key], b[key])) return false;
+      } else {
+        deepKeys.add(key);
+      }
+    }
+    if (deepKeys.isEmpty) return true;
+    final candidates = b.keys.toList(growable: false);
+    final consumed = <int>{};
+    for (final key in deepKeys) {
+      var matched = -1;
+      for (var i = 0; i < candidates.length; i++) {
+        if (consumed.contains(i)) continue;
+        if (!_deepCollections(key, candidates[i], memo, depth + 1)) continue;
+        matched = i;
+        break;
+      }
+      if (matched == -1) return false;
+      if (!elementEquals(a[key], b[candidates[matched]])) return false;
+      consumed.add(matched);
     }
     return true;
   }
