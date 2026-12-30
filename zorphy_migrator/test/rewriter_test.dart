@@ -366,29 +366,32 @@ void main() {
       );
     });
 
-    test('a 1k-line document with a middle change splices prefix and suffix', () {
-      // Fast unit pin of the trim splice: long common prefix AND suffix,
-      // one change in the middle — the diff must equal the untrimmed result.
-      final original = lines(1000);
-      final revised = replace(original, 'line500', 'LINE500');
+    test(
+      'a 1k-line document with a middle change splices prefix and suffix',
+      () {
+        // Fast unit pin of the trim splice: long common prefix AND suffix,
+        // one change in the middle — the diff must equal the untrimmed result.
+        final original = lines(1000);
+        final revised = replace(original, 'line500', 'LINE500');
 
-      expect(
-        Rewriter().unifiedDiff(original, revised, 'lib/x.dart'),
-        doc([
-          ..._headers,
-          '@@ -497,7 +497,7 @@',
-          ' line497',
-          ' line498',
-          ' line499',
-          '-line500',
-          '+LINE500',
-          ' line501',
-          ' line502',
-          ' line503',
-          '',
-        ]),
-      );
-    });
+        expect(
+          Rewriter().unifiedDiff(original, revised, 'lib/x.dart'),
+          doc([
+            ..._headers,
+            '@@ -497,7 +497,7 @@',
+            ' line497',
+            ' line498',
+            ' line499',
+            '-line500',
+            '+LINE500',
+            ' line501',
+            ' line502',
+            ' line503',
+            '',
+          ]),
+        );
+      },
+    );
   });
 
   group('Rewriter.ensureJsonAnnotationImport', () {
