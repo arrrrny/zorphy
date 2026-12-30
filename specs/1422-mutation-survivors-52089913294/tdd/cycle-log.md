@@ -51,8 +51,9 @@ Failing tests:
 ## Fix
 
 The mechanism in the previous draft of this entry was wrong. The fix that
-resolved the RED is commit `64131bb9` ("fix(validator): recognize
-prefixed/qualified @ZorphyIndex.path and 3-segment index types", fixes #1453):
+resolved the RED is commit `64131bb9` (fixes #1453), which makes the
+validator recognize prefixed/qualified index-path forms and
+3-segment index types:
 `_annotationTypeOf` reads the full annotation source and cuts it at the
 argument list's first `(`, so `@z.ZorphyIndex.path` keeps its `.path` segment
 and a three-segment qualified name is not truncated to a two-part prefix. It
