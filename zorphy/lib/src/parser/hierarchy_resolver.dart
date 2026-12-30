@@ -332,6 +332,21 @@ final class HierarchyResolver {
     // identity and payload, wire keys, bool flags, refused parents.
     _runResolvedChecks(resolvedRoots, parents, refusedParents, diagnostics);
 
+    // Dedup E007: the same nested index component is reported by both the
+    // resolve validation pass (_resolveIndexPathSegments, resolve_phases.dart)
+    // and the value-descriptor pass (resolver_value_helpers.dart). Keep one
+    // E007 per (node, component) so consumers expecting a single diagnostic
+    // (e.g. the tests' singleWhere) see one.
+    final seenE007 = <String>{};
+    diagnostics.removeWhere((d) {
+      if (d.code != ZorphyDiagnosticCode.e007InvalidIndex) return false;
+      final m = RegExp(r'"([^"]*\.[^"]*)"').firstMatch(d.message);
+      final key = '${m?.group(1) ?? d.message}';
+      if (seenE007.contains(key)) return true;
+      seenE007.add(key);
+      return false;
+    });
+
     // `nodes` is keyed by qualified name so two libraries may declare
     // same-named classes without one silently winning (finding: keying by
     // `className` collapsed them).
