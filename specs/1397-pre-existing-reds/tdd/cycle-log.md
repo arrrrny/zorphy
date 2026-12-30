@@ -817,3 +817,44 @@ Formatted 1 file (0 changed) in 0.03 seconds.
   noted inline), keeping the `ZORPHY_E004` diagnostic covered; REQ-14 asserts
   the plain `pending`/`paid` members and the absence of `JsonValue` /
   `json_annotation` per #1455.
+
+## 15. PRISTINE BASE GREEN repair (task 6ea51c6c): restore the public API surface and strict Set-decode parity
+
+The base gate on `6c519ab9` was red in several layers: `zorphy/tool/api_summary_regenerate.sh --check` exited 1 because the public `EntityCreator` constructor/field names `UmbrellaConfig` from `lib/src/` (a non-public type, #1113's leak rule), and #1462's new Set-delta decode arm read a bare List through `listValue(...).toSet()`, losing the #1451/#1024 strict `duplicateElement` parity. The format gate (3 unformatted files), the website docs YAML titles, and the tracked `prepared-workspace.tar.gz` (bsdtar refuses to overwrite the archive on restore) are reconciled in the same base-fix PR.
+
+**RED evidence** (public-surface test before the barrel export):
+
+```
+$ dart test -j 2 test/api/public_surface_test.dart
+00:00 +0 -1: loading test/api/public_surface_test.dart [E]
+  test/api/public_surface_test.dart:29:22: Error: Method not found: 'UmbrellaConfig'.
+00:00 +0 -1: Some tests failed.
+```
+
+**RED evidence** (Set-delta wire stage before the emitter fix):
+
+```
+$ dart test -j 2 test/emission/polymorphic_patch_emitter/wire_stage_test.dart test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart
+  Expected: contains 'strict:'
+    Actual: '... ZorphyPatchWire.listValue<String>(...)?.toSet() ...'
+→ 00:02 +48 -2: Some tests failed.
+```
+
+**GREEN evidence**
+
+```
+$ dart test -j 2 test/emission/polymorphic_patch_emitter/wire_stage_test.dart test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart test/emission/polymorphic_patch_emitter/method_helpers_test.dart test/runtime/polymorphic_patch_emitter_evaluated_test.dart test/golden/patch_golden_test.dart test/golden/polymorphic_patch_golden_test.dart test/runtime/patch_collection_delta_test.dart test/runtime/patch_wire_evaluated_test.dart
+00:15 +215: All tests passed!
+
+$ tool/api_summary_regenerate.sh --check
+(exit 0)
+
+$ dart test -j 2 test/api/public_surface_test.dart test/api/api_summary_golden_test.dart
+00:26 +5: All tests passed!
+```
+
+**What changed:**
+
+- `zorphy/lib/zorphy.dart`, `zorphy/lib/zorphy_cli.dart` — export `UmbrellaConfig` (`show UmbrellaConfig`) from both public barrels; `zorphy/api.txt` regenerated (`UmbrellaConfig` moves from `non-public` to the public surface).
+- `zorphy/lib/src/emission/polymorphic_patch_emitter/method_helpers.dart` — the `_setDeltaDecode` whole-value Set branch reads through `ZorphyPatchWire.setValue<E>(..., strict: mode == ZorphyWireMode.strict, decodeElement: ...)`, keeping the strict duplicate violation alongside the #1462 set-delta map branch; `zorphy/test/runtime/fixtures/patch_contract.dart` regenerated via `dart run tool/regen_patch_contract_fixture.dart`.
+- Tests pin the new shape: `method_helpers_test.dart` (paired, new set-delta arm tests), `wire_stage_encode_test.dart`, `polymorphic_patch_emitter_evaluated_test.dart`, `public_surface_test.dart`.

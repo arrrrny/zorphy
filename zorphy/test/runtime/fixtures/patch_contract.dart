@@ -1583,11 +1583,12 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
       );
       statusSetValue = (() {
         if (rawValue is List) {
-          final decoded = ZorphyPatchWire.listValue<PatchProbeStatus>(
+          final decoded = ZorphyPatchWire.setValue<PatchProbeStatus>(
             rawValue,
             '$prefix/statusSet',
             violations,
-            (element, elementPath, violations) =>
+            strict: mode == ZorphyWireMode.strict,
+            decodeElement: (element, elementPath, violations) =>
                 ZorphyPatchWire.enumByName<PatchProbeStatus>(
                   PatchProbeStatus.values,
                   element,
@@ -1595,7 +1596,7 @@ final class PatchProbePatch implements ZorphyPatch<PatchProbe> {
                   violations,
                   mode: mode,
                 ),
-          )?.toSet();
+          );
           return decoded == null
               ? null
               : PatchValue<Set<PatchProbeStatus>>.set(decoded);

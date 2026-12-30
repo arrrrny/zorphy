@@ -135,4 +135,64 @@ void main() {
       );
     });
   });
+
+  group('set delta decode arm (#1462, #1451 strict parity)', () {
+    test('the whole-value Set branch decodes through setValue with strict '
+        'duplicate detection', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('tags', 'Set<String>')],
+      );
+      expect(
+        has(
+          src,
+          'if (rawValue is List) { final decoded = '
+          'ZorphyPatchWire.setValue<String>(rawValue, '
+          "'\$prefix/tags', violations, "
+          'strict: mode == ZorphyWireMode.strict, '
+          'decodeElement: (element, elementPath, violations) => '
+          'ZorphyPatchWire.as<String>(element, elementPath, violations)); '
+          'return decoded == null ? null : '
+          'PatchValue<Set<String>>.set(decoded); }',
+        ),
+        isTrue,
+      );
+    });
+
+    test('the delta branch reads a SetPatchDelta through setDelta', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('tags', 'Set<String>')],
+      );
+      expect(
+        has(
+          src,
+          'if (rawValue is Map) { final decoded = '
+          'ZorphyPatchWire.setDelta<String>(rawValue, '
+          "'\$prefix/tags', violations, "
+          '(element, elementPath, violations) => '
+          'ZorphyPatchWire.as<String>(element, elementPath, violations)); '
+          'return decoded == null ? null : '
+          'PatchValue<Set<String>>.delta(decoded); }',
+        ),
+        isTrue,
+      );
+    });
+
+    test('an unknown Set wire shape records a violation', () {
+      final src = _emitter.emitStandalone(
+        name: 'Doc',
+        fields: [field('tags', 'Set<String>')],
+      );
+      expect(
+        has(
+          src,
+          "violations.add(FieldViolation(path: '\$prefix/tags', "
+          "expected: 'Set<Object?> or a set delta', "
+          'actual: ZorphyPatchWire.describe(rawValue)));',
+        ),
+        isTrue,
+      );
+    });
+  });
 }

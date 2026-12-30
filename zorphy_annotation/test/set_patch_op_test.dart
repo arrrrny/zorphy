@@ -6,13 +6,17 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 void main() {
   group('SetPatchOp.apply', () {
-    test('replaceAll returns a fresh equal set and leaves the target untouched', () {
-      final target = <String>{'a', 'b'};
-      final result = SetPatchOp<String>.replaceAll(<String>{'c'}).apply(target);
-      expect(result, <String>{'c'});
-      expect(identical(result, target), isFalse);
-      expect(target, <String>{'a', 'b'});
-    });
+    test(
+      'replaceAll returns a fresh equal set and leaves the target untouched',
+      () {
+        final target = <String>{'a', 'b'};
+        final result = SetPatchOp<String>.replaceAll(<String>{'c'})
+            .apply(target);
+        expect(result, <String>{'c'});
+        expect(identical(result, target), isFalse);
+        expect(target, <String>{'a', 'b'});
+      },
+    );
 
     test('add inserts and remove drops, neither mutating the target', () {
       final addTarget = <String>{'a'};
@@ -44,12 +48,15 @@ void main() {
       expect(a == b, isFalse);
     });
 
-    test('same length but different content is unequal (kills a flipped match)', () {
-      final a = SetReplaceAll<String>(<String>{'x', 'y'});
-      final b = SetReplaceAll<String>(<String>{'x', 'z'});
-      expect(a == b, isFalse);
-      expect(b == a, isFalse);
-    });
+    test(
+      'same length but different content is unequal (kills a flipped match)',
+      () {
+        final a = SetReplaceAll<String>(<String>{'x', 'y'});
+        final b = SetReplaceAll<String>(<String>{'x', 'z'});
+        expect(a == b, isFalse);
+        expect(b == a, isFalse);
+      },
+    );
 
     test('a different length is unequal even with overlapping contents', () {
       final a = SetReplaceAll<String>(<String>{'x', 'y'});
@@ -60,24 +67,29 @@ void main() {
 
     test('a different op kind is unequal', () {
       final replace = SetReplaceAll<String>(<String>{'x'});
-      final add = SetAdd<String>('x');
+      final Object add = SetAdd<String>('x');
       expect(replace == add, isFalse);
       expect(add == replace, isFalse);
     });
 
     test('a non-SetPatchOp is unequal', () {
-      expect(SetReplaceAll<String>(<String>{'x'}) == <String>{'x'}, isFalse);
+      final Object plainSet = <String>{'x'};
+      expect(SetReplaceAll<String>(<String>{'x'}) == plainSet, isFalse);
       expect(SetReplaceAll<String>(<String>{'x'}) == Object(), isFalse);
     });
   });
 
   group('SetAdd / SetRemove equality and apply', () {
-    test('equal values compare equal; a value is applied additively/removed', () {
-      expect(SetAdd<String>('a'), SetAdd<String>('a'));
-      expect(SetRemove<String>('a'), SetRemove<String>('a'));
-      expect(SetAdd<String>('a') == SetAdd<int>(1), isFalse);
-      expect(SetAdd<String>('a').apply(<String>{}), <String>{'a'});
-      expect(SetRemove<String>('a').apply(<String>{'a', 'b'}), <String>{'b'});
-    });
+    test(
+      'equal values compare equal; a value is applied additively/removed',
+      () {
+        expect(SetAdd<String>('a'), SetAdd<String>('a'));
+        expect(SetRemove<String>('a'), SetRemove<String>('a'));
+        final Object intAdd = SetAdd<int>(1);
+        expect(SetAdd<String>('a') == intAdd, isFalse);
+        expect(SetAdd<String>('a').apply(<String>{}), <String>{'a'});
+        expect(SetRemove<String>('a').apply(<String>{'a', 'b'}), <String>{'b'});
+      },
+    );
   });
 }

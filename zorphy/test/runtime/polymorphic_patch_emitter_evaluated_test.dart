@@ -2382,7 +2382,10 @@ void main() {
         ],
       );
       expect(has(src, 'ListPatchDelta.diffKeyed('), isFalse);
-      expect(has(src, 'PatchValue<Set<int>>.set(next.tags)'), isTrue);
+      // #1462: a non-nullable Set<int> diffs through SetPatchDelta, never a
+      // keyed-list delta, even when elementKey is set.
+      expect(has(src, 'PatchValue<Set<int>>.delta('), isTrue);
+      expect(has(src, 'SetPatchDelta.diff(previous.tags, next.tags)'), isTrue);
     });
 
     test('a non-Map 2-argument generic is not a map delta '

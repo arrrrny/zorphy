@@ -262,11 +262,11 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
   }
 
   /// The shape-discriminated decode for a delta-capable `Set` field (#1462):
-  /// a bare array is a whole set (one [SetReplaceAll]), the wrapped
-  /// `{'ops': [...]}` map a [SetPatchDelta] of element-level steps. Mirrors
-  /// [_listDeltaDecode]; the whole-value branch reuses the list decoder and
-  /// folds to a `Set` (a set replacement is an array on the wire), and the
-  /// delta branch reads through `ZorphyPatchWire.setDelta`.
+  /// a bare array is a whole set decoded through `setValue` with strict-mode
+  /// duplicate detection (one [SetReplaceAll]), the wrapped `{'ops': [...]}`
+  /// map a [SetPatchDelta] of element-level steps. Mirrors [_listDeltaDecode];
+  /// the whole-value branch keeps the #1451/#1024 strict `duplicateElement`
+  /// parity, and the delta branch reads through `ZorphyPatchWire.setDelta`.
   String _setDeltaDecode(
     NameTypeClassComment field,
     String value,
@@ -293,9 +293,10 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     );
     return '(() { '
         'if ($value is List) { '
-        'final decoded = ZorphyPatchWire.listValue<$element>('
+        'final decoded = ZorphyPatchWire.setValue<$element>('
         '$value, $path, violations, '
-        '(element, elementPath, violations) => $read)?.toSet(); '
+        'strict: $mode == ZorphyWireMode.strict, '
+        'decodeElement: (element, elementPath, violations) => $read); '
         'return decoded == null '
         '? null '
         ': PatchValue<$declared>.set(decoded); '

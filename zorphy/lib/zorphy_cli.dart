@@ -6,6 +6,7 @@ library;
 
 export 'src/cli/entity_creator.dart';
 export 'src/cli/models/entity_config.dart';
+export 'src/cli/services/import_resolver.dart' show UmbrellaConfig;
 export 'src/cli/models/update_result.dart';
 export 'src/cli/models/validation_result.dart';
 export 'src/cli/models/doctor_result.dart';

@@ -562,6 +562,13 @@ package:zorphy/zorphy.dart:
     content (getter: String)
     fields (getter: List<FieldDefinition>)
     filePath (getter: String)
+  UmbrellaConfig (class extends Object):
+    zuraffaCore (static const getter: UmbrellaConfig = UmbrellaConfig())
+    new (const constructor: UmbrellaConfig Function({String? barrelUri, String packageName = 'zuraffa_core', Set<String>? types}))
+    barrelUri (getter: String?)
+    effectiveBarrelUri (getter: String)
+    packageName (getter: String)
+    types (getter: Set<String>?)
   UnionVariantDefinition (class extends Object):
     new (const constructor: UnionVariantDefinition Function({List<FieldDefinition> fields = [], required String name}))
     className (getter: String)
@@ -1106,6 +1113,7 @@ package:zorphy/zorphy_cli.dart:
     sourceDirs (getter: List<String>)
     validate (method: ValidationResult Function())
   SubtypeResult (see above)
+  UmbrellaConfig (see above)
   UnionVariantDefinition (see above)
   UpdateCheckResult (class extends Object):
     new (const constructor: UpdateCheckResult Function({required String currentVersion, String? latestVersion, required String message, String? stackTrace, int? statusCode, required bool updateAvailable}))
@@ -1171,8 +1179,6 @@ package:zorphy/zorphy_cli.dart:
   FindGeneratedFilesFunction (type alias for List<String> Function(String, {List<String> sourceDirs}))
   ReadFileFunction (type alias for String Function(String))
   RunProcessFunction (type alias for Future<ProcessResult> Function(String, List<String>))
-package:zorphy/src/cli/services/import_resolver.dart:
-  UmbrellaConfig (non-public)
 dart:async:
   Future (referenced)
 dart:core:
