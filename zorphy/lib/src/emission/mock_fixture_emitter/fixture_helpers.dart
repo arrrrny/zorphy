@@ -17,7 +17,12 @@ String _capitalize(String value) =>
 
 bool _supportsWireFixtures(ZorphyNodeIr node) =>
     node.archetype == ArchetypeKind.entity ||
-    node.archetype == ArchetypeKind.intent;
+    node.archetype == ArchetypeKind.intent ||
+    // #1451: state/value (and a @ZorphyUnion, which lowers to `value`) must
+    // also emit `<Name>WireFixtures` — the boundary-capability matrix covers
+    // every archetype, so the mock fixture emitter must too.
+    node.archetype == ArchetypeKind.state ||
+    node.archetype == ArchetypeKind.value;
 
 Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
   final leaves = [
@@ -36,15 +41,20 @@ Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
 
   final rootCorruptions = <Code>[];
   if (isPolymorphicRoot && node.discriminatorKey.isNotEmpty) {
-    final key = node.discriminatorKey;
+    // The discriminator key is a WIRE key: emit it through dartStringLiteral
+    // so a key with quotes/backslashes stays one valid Dart string literal
+    // (issue #1451 — a raw '$key' would break the generated literal).
+    final keyLit = dartStringLiteral(node.discriminatorKey);
     rootCorruptions.add(
       Code(
-        "maps.add(Map<String, Object?>.of(base)..remove('$key')); // missing discriminator",
+        'maps.add(Map<String, Object?>.of(base)..remove($keyLit));'
+        ' // missing discriminator',
       ),
     );
     rootCorruptions.add(
       Code(
-        "maps.add(Map<String, Object?>.of(base)..[ '$key' ] = '__unknown_discriminator__'); // unknown discriminator",
+        'maps.add(Map<String, Object?>.of(base)..[ $keyLit ] ='
+        " '__unknown_discriminator__'); // unknown discriminator",
       ),
     );
   }
@@ -67,11 +77,20 @@ Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
     for (final field in MockFixtureEmitter.payloadFields(
       targets[targetIndex],
     )) {
-      if (!field.isNullable) {
+      // An ignored field is omitted from `validMap()` and never read by the
+      // tolerant decoder, so corrupting its (absent) key would still decode as
+      // `BoundaryOk` instead of the `BoundaryErr` the gate expects.
+      if (field.isIgnored) continue;
+      // The corruption keys the WIRE map by the field's WIRE name
+      // (`@ZorphyField(wireName: …)` / `@JsonKey`), not the Dart field name
+      // (issue #1451 — corruptMaps must corrupt the key the wire actually
+      // carries, or a renamed field slips through uncorrupted).
+      final wireKey = field.wireName ?? field.name;
+      if (!field.isNullable && field.constructorDefault == null) {
         corruptions.add(
           Code(
             'maps.add(Map<String, Object?>.of($baseName)'
-            '..remove(${dartStringLiteral(field.name)}));',
+            '..remove(${dartStringLiteral(wireKey)}));',
           ),
         );
       }
@@ -84,7 +103,7 @@ Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
         corruptions.add(
           Code(
             'maps.add(Map<String, Object?>.of($baseName)'
-            '..[ ${dartStringLiteral(field.name)} ] = $corruptVal);',
+            '..[ ${dartStringLiteral(wireKey)} ] = $corruptVal);',
           ),
         );
       }

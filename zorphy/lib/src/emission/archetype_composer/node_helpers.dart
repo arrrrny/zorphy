@@ -56,6 +56,8 @@ extension _ArchetypeNodeHelpers on ArchetypeComposer {
         elementKey: _elementKeyFor(field, ir),
         wireName: field.wireName,
         ignore: field.isIgnored,
+        unknownEnumValue: field.unknownEnumValue,
+        includeIfNull: field.includeIfNull ?? true,
       ),
   ];
 

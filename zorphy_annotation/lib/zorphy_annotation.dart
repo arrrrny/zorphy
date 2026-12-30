@@ -33,12 +33,11 @@ library;
 // `generate*` surface after the v3 migration gate).
 // `zorphy.dart` already exports the core v3 surface (archetypes, archetype
 // bases, the v3 patch contract and wire helpers, lenses, descriptors and the
-// query types). Re-exporting those libraries here was redundant and made the
-// barrel list drift from the real surface (#1024), so only the libraries NOT
-// reachable through `zorphy.dart` are exported directly.
+// query types) — including `ZorphyField` and `ZorphyWireMode`, which used to
+// be exported directly here, a duplicate path that drifted from the real
+// surface (#1024, #1462). Re-exporting them again here was the cross-barrel
+// leakage; they now resolve through the single documented barrel.
 export 'zorphy.dart';
 export 'src/intent.dart';
 export 'src/wire_codec_table.dart';
-export 'src/zorphy_wire_mode.dart';
-export 'src/zorphy_field.dart';
 export 'src/zorphy_query_predicates.dart';

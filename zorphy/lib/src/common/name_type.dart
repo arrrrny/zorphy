@@ -81,6 +81,16 @@ class NameTypeClassComment {
   /// or an unkeyed element keeps the wholesale replacement.
   final String? elementKey;
 
+  /// The declared `@ZorphyField(unknownEnumValue: …)` enum constant, kept as
+  /// its raw source expression (`null` when the field declares none). The
+  /// patch wire decode threads it to every enum element (#1451).
+  final String? unknownEnumValue;
+
+  /// Whether the field is omitted from `toWire()` when its whole value is
+  /// `null` (`@ZorphyField(includeIfNull: false)`); defaults to `true`
+  /// (include). The patch wire encode honours it (#1451).
+  final bool includeIfNull;
+
   /// Creates a name/type pair with optional class and annotation metadata.
   NameTypeClassComment(
     this.name,
@@ -98,6 +108,8 @@ class NameTypeClassComment {
     this.elementKey,
     this.wireName,
     this.ignore = false,
+    this.unknownEnumValue,
+    this.includeIfNull = true,
   });
 
   @override

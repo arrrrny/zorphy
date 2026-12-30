@@ -178,7 +178,14 @@ void main() {
       );
 
       expect(source, contains('final map = ZorphyPatchWire.asObject('));
-      expect(source, contains('Address.fromWire(map).fold<Address?>('));
+      // #1451 item 4: the nested node decode forwards the recursion policy.
+      expect(
+        source,
+        contains(
+          'Address.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<Address?>',
+        ),
+      );
       // The nested decode's violations are re-pathed under the field pointer.
       expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
       // The atomic-instance read it replaces must be gone for node fields.
@@ -207,7 +214,13 @@ void main() {
       );
 
       expect(source, contains('ZorphyPatchWire.listValue<Tag>('));
-      expect(source, contains('Tag.fromWire(map).fold<Tag?>('));
+      expect(
+        source,
+        contains(
+          'Tag.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<Tag?>',
+        ),
+      );
     });
 
     test('without a node set the scalar is-test read stays', () {
@@ -264,7 +277,13 @@ void main() {
         emitter.emitStandalone(name: 'Doc', fields: wireFields()),
       );
 
-      expect(source, contains('PriceWire.fromWire(map).fold<PriceWire?>('));
+      expect(
+        source,
+        contains(
+          'PriceWire.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<PriceWire?>',
+        ),
+      );
       expect(source, contains('ZorphyPatchWire.prefix(error.violations, '));
       expect(
         source,
@@ -295,7 +314,13 @@ void main() {
       );
 
       expect(source, contains('ZorphyPatchWire.listValue<PriceWire>('));
-      expect(source, contains('PriceWire.fromWire(map).fold<PriceWire?>('));
+      expect(
+        source,
+        contains(
+          'PriceWire.fromWire( map, mode: mode, maxDepth: maxDepth, '
+          'depth: (depth) + 1, ).fold<PriceWire?>',
+        ),
+      );
     });
 
     test('a map value of a wire type decodes entry-wise', () {
@@ -304,7 +329,21 @@ void main() {
       );
 
       expect(source, contains('ZorphyPatchWire.mapValue<String, PriceWire>('));
-      expect(source, contains('decodeValue: (entry, entryPath, violations)'));
+      expect(
+        source,
+        contains(
+          'decodeKey: (key, keyPath, violations) => '
+          'ZorphyPatchWire.as<String>(key, keyPath, violations)',
+        ),
+      );
+      expect(
+        source,
+        contains(
+          'decodeValue: (entry, entryPath, violations) => (() { '
+          'final map = ZorphyPatchWire.asObject( entry, entryPath, '
+          'violations, )',
+        ),
+      );
     });
   });
 }

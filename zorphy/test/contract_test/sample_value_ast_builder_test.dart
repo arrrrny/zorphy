@@ -123,6 +123,34 @@ void main() {
       expect(mutated(field, salt: 4), "'value-beta-5'");
     });
 
+    test(r'a string field whose Dart name contains $ emits a clean sample, not a bare interpolation (zorphy#1518)', () {
+      // Regression: the sample went through raw-less literalString, so a field
+      // name with $ was emitted as a live interpolation and the generated
+      // test did not compile. The fix emits a raw/escaped literal.
+      final field = ZorphyContractFieldSpec(
+        name: r'price$cents',
+        dartTypeSource: 'String',
+        typeKind: ContractFieldTypeKind.string,
+      );
+      final pair = builder.buildPair(field);
+      expect(
+        _source(pair.baseline),
+        anyOf(
+          contains(r"r'price$cents-alpha-0'"),
+          contains(r"'price\$cents-alpha-0'"),
+        ),
+        reason: r'the alpha sample must be a clean literal, not a bare $ interpolation',
+      );
+      expect(
+        _source(pair.mutated),
+        anyOf(
+          contains(r"r'price$cents-beta-1'"),
+          contains(r"'price\$cents-beta-1'"),
+        ),
+        reason: r'the beta sample must be a clean literal, not a bare $ interpolation',
+      );
+    });
+
     test('object is a string-shaped sample', () {
       final field = spec(ContractFieldTypeKind.object);
       expect(baseline(field), "'value-alpha-0'");

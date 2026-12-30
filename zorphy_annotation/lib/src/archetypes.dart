@@ -82,7 +82,21 @@ final class ZorphyEntity {
     final key = principalKey;
     if (key == null) return const <Symbol>[];
     if (key is Symbol) return <Symbol>[key];
-    if (key is List<Symbol>) return List<Symbol>.unmodifiable(key);
+    if (key is List<Symbol>) {
+      // An explicitly empty list is a malformed identity: it names no component
+      // while claiming to be a key. `null` (no key declared) stays the empty
+      // list; `[]` is rejected rather than silently reading as no identity
+      // (#1462).
+      if (key.isEmpty) {
+        throw ArgumentError.value(
+          key,
+          'principalKey',
+          'must not be an empty list — an entity identity needs at least one '
+              'component; omit principalKey for no identity',
+        );
+      }
+      return List<Symbol>.unmodifiable(key);
+    }
     throw ArgumentError.value(
       key,
       'principalKey',

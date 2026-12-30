@@ -77,22 +77,27 @@ class FromJsonPipeline {
       collectNested(child);
     }
 
-    EntityConfig configFor(JsonEntitySchema entity) => EntityConfig(
-      name: entity.name,
-      outputDir: outputDir,
-      fields: [
-        for (final f in entity.fields)
-          FieldDefinition(
-            name: f.dartName,
-            type: f.type,
-            nullable: f.nullable,
-            jsonName: f.jsonName,
-          ),
-      ],
-      generateFilter: generateFilter,
-      prefixNested: prefixNested,
-      dryRun: dryRun,
-    );
+    EntityConfig configFor(JsonEntitySchema entity, {required bool nested}) =>
+        EntityConfig(
+          name: entity.name,
+          outputDir: outputDir,
+          fields: [
+            for (final f in entity.fields)
+              FieldDefinition(
+                name: f.dartName,
+                type: f.type,
+                nullable: f.nullable,
+                jsonName: f.jsonName,
+              ),
+          ],
+          // #1455: from-json nested objects are data, not entities — emit them
+          // as @ZorphyValue() with no principalKey/phantom id, so fromWire
+          // does not demand a JSON key the input does not carry.
+          archetype: nested ? ZorphyArchetype.value : ZorphyArchetype.entity,
+          generateFilter: generateFilter,
+          prefixNested: prefixNested,
+          dryRun: dryRun,
+        );
 
     void confine(JsonEntitySchema entity) {
       if (confineDerived == null || outputDir == null) return;
@@ -107,7 +112,7 @@ class FromJsonPipeline {
 
     for (final entity in nestedOrder) {
       confine(entity);
-      final result = await creator.create(configFor(entity));
+      final result = await creator.create(configFor(entity, nested: true));
       if (!result.isSuccess) {
         return FromJsonResult(
           isSuccess: false,
@@ -117,7 +122,7 @@ class FromJsonPipeline {
     }
 
     confine(schema);
-    final root = await creator.create(configFor(schema));
+    final root = await creator.create(configFor(schema, nested: false));
     if (!root.isSuccess) {
       return FromJsonResult(
         isSuccess: false,
