@@ -61,19 +61,29 @@ void _finalizeNode(
   resolved[element] = _Declaration(element, finalNode, declaration.declaration);
 }
 
-/// The element whose resolved node is [child], found by className.
+/// The element whose resolved node is [child], found by `qualifiedName`.
 ///
-/// Total by construction: every node that reaches a `directSubTypes` list
-/// was produced from a declaration of [resolved], so a miss is a resolver
-/// bug rather than a runtime shape — the old nullable lookup made its
-/// caller's null branch unreachable, and unkillable, for every fixture
-/// (specs/440 row 27).
+/// The IR is keyed by `qualifiedName` (`libraryUri#ClassName`), which is the
+/// only identity unique across libraries: two nodes can share a `className`
+/// (arrrrny/zorphy#1447), and matching on the bare name would resolve [child]
+/// to the WRONG declaration and finalize the hierarchy against it. The
+/// `className` fallback applies only to a hand-built IR whose nodes carry an
+/// empty `qualifiedName` (the resolver always fills it).
 ClassElement _elementForChild(
   ZorphyNodeIr child,
   Map<ClassElement, _Declaration> resolved,
-) => resolved.values
-    .firstWhere((d) => d.node.className == child.className)
-    .element;
+) {
+  final byQualified = child.qualifiedName.isEmpty ? null : child.qualifiedName;
+  if (byQualified != null) {
+    return resolved.values
+        .firstWhere((d) => d.node.qualifiedName == byQualified)
+        .element;
+  }
+  // Hand-built IR with an empty `qualifiedName`: fall back to the bare name.
+  return resolved.values
+      .firstWhere((d) => d.node.className == child.className)
+      .element;
+}
 
 /// The reason [key] does not name a usable identity field, or `null`.
 ///

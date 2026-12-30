@@ -4,6 +4,33 @@
 part of '../boundary_codec_emitter.dart';
 
 extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
+  /// The enum type named by an `unknownEnumValue` fallback expression
+  /// (`E.unknown`, or a prefixed `prefix.E.unknown`), or `null` when it cannot
+  /// be named. An `unknownValue:` argument is only assignable to `E?`, so a
+  /// fallback must match the reader's COMPLETE resolved enum identity before
+  /// it is forwarded: `p.E.unknown` matches `p.E` only, never a local `E`, and
+  /// a `Map<KeyEnum, ValueEnum>` field's fallback must not reach a key reader
+  /// of another enum type.
+  String? _fallbackForEnumType(String? unknownEnumValue, String enumType) {
+    if (unknownEnumValue == null) return null;
+    final memberDot = unknownEnumValue.lastIndexOf('.');
+    if (memberDot <= 0) return null;
+    final qualifier = unknownEnumValue.substring(0, memberDot).trim();
+    return qualifier == _stripNullable(enumType).trim()
+        ? unknownEnumValue
+        : null;
+  }
+
+  /// The named `enumByName` arguments for a collection element decode: the
+  /// field's `@ZorphyField(unknownEnumValue: …)` fallback when set AND its enum
+  /// type matches [enumType] (always threading the decode `mode` separately —
+  /// issue #1451). Returns `''` when there is no matching fallback so the
+  /// emitted call keeps the default `unknownValue`.
+  String _enumByNameArgs(String? unknownEnumValue, String enumType) {
+    final fallback = _fallbackForEnumType(unknownEnumValue, enumType);
+    return fallback == null ? '' : 'unknownValue: $fallback, ';
+  }
+
   /// The per-element decode statements shared by the list and map loops.
   ///
   /// [elementShape] is resolved by [_classify] with the hierarchy's known node
@@ -20,6 +47,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     required Set<String> typeParams,
     Set<String> enumTypes = const {},
     Map<String, String> wireCodecs = const {},
+    String? unknownEnumValue,
   }) {
     final variable = 'element_$suffix';
     // A nullable element (`List<T?>`) is a genuine `null` OR a `T`: the static
@@ -168,6 +196,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           variable: variable,
           typeParams: typeParams,
           enumTypes: enumTypes,
+          unknownEnumValue: unknownEnumValue,
         );
       case _Shape.list:
       case _Shape.map:
@@ -183,12 +212,16 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         ];
       case _Shape.enumValue:
         // A collection element that is an enum decodes by name, mirroring the
-        // scalar enum field (issue #313).
+        // scalar enum field (issue #313). #1451: honor the field's
+        // @ZorphyField(unknownEnumValue: …) fallback and the decode mode, so an
+        // unrecognized member falls back instead of failing the whole collection.
         body = [
           Code(
             '    final $variable = '
             'ZorphyPatchWire.enumByName<$elementType>('
-            '$elementType.values, $element, $pathVar, violations);',
+            '$elementType.values, $element, $pathVar, violations, '
+            '${_enumByNameArgs(unknownEnumValue, elementType)}'
+            'mode: mode);',
           ),
           Code('    if ($variable != null) { $assign }'),
         ];
@@ -234,6 +267,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     required String variable,
     required Set<String> typeParams,
     required Set<String> enumTypes,
+    String? unknownEnumValue,
   }) {
     final trimmed = _strip(elementType);
     final bare = trimmed.endsWith('?')
@@ -243,11 +277,19 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         ? _strip(bare.substring(4, bare.length - 1))
         : 'Object?';
     final nullable = inner.endsWith('?');
-    final shape = _shapeOfType(
-      inner,
-      typeParams: typeParams,
-      enumTypes: enumTypes,
-    );
+    // The enumByName type argument and `.values` must use the BARE enum type
+    // (not the nullable `MyEnum?` — `E extends Enum` can't be nullable), so
+    // the nullable arm null-short-circuits and decodes the bare enum by name.
+    final enumBare = inner.endsWith('?')
+        ? inner.substring(0, inner.length - 1).trim()
+        : inner;
+    // #1451: classify the BARE inner as an enum so a NULLABLE enum element
+    // (`MyEnum?`) takes the enum path (the nullable arm below) instead of
+    // falling through to a reified `_boundaryAs<MyEnum?>` that fails on a JSON
+    // string. Non-enums keep the original shape classification.
+    final shape = enumTypes.contains(enumBare)
+        ? _Shape.enumValue
+        : _shapeOfType(inner, typeParams: typeParams, enumTypes: enumTypes);
     final listVar = 'nestedList_$suffix';
     final sourceVar = 'nestedSource_$suffix';
     final setVar = 'nestedSet_$suffix';
@@ -256,9 +298,18 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     final valueVar = 'nestedValue_$suffix';
     final raw = '$listVar[$indexVar]';
     final decode = switch (shape) {
-      _Shape.enumValue when !nullable =>
-        'ZorphyPatchWire.enumByName<$inner>('
-            '$inner.values, $raw, $pathVarI, violations)',
+      // #1451: a NULLABLE enum element decodes by NAME too (not only when
+      // non-nullable) — a JSON string must resolve, and a genuine null stays
+      // null instead of falling through to a reified `as` that fails.
+      _Shape.enumValue when nullable =>
+        '$raw == null ? null : '
+            'ZorphyPatchWire.enumByName<$enumBare>('
+            '$enumBare.values, $raw, $pathVarI, violations, '
+            '${_enumByNameArgs(unknownEnumValue, enumBare)}mode: mode)',
+      _Shape.enumValue =>
+        'ZorphyPatchWire.enumByName<$enumBare>('
+            '$enumBare.values, $raw, $pathVarI, violations, '
+            '${_enumByNameArgs(unknownEnumValue, enumBare)}mode: mode)',
       _Shape.dateTime => '_boundaryDateTime($raw, $pathVarI, violations)',
       _Shape.duration =>
         'ZorphyPatchWire.asDuration($raw, $pathVarI, violations)',

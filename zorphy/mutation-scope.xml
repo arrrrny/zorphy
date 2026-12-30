@@ -38,6 +38,8 @@
     <file>../zorphy_annotation/lib/src/map_patch_op.dart</file>
     <file>../zorphy_annotation/lib/src/list_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/map_patch_delta.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_op.dart</file>
+    <file>../zorphy_annotation/lib/src/set_patch_delta.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_value.dart</file>
     <file>../zorphy_annotation/lib/src/patch_wire/wire_member.dart</file>
@@ -318,9 +320,11 @@
     <!-- The boundary codec's decode_collections and fromwire_body parts emit
          collection decode arms and `fromWire` bodies that only the golden and
          boundary-field suites assert: the paired decode/encode tests left 56
-         survivors there in CI run 52089913294. These six pure suites killed
-         all 117 mutants of both scoped files (0 undetected). -->
-    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/golden/boundary_codec_golden_test.dart test/emission/generic_boundary_codec_test.dart test/emission/boundary_codec_emitter/helper_specs_test.dart test/emission/boundary_codec_emitter/boundary_field_test.dart test/emission/boundary_codec_emitter/emit_stage_test.dart test/emission/boundary_codec_emitter/encode_test.dart</command>
+         survivors there in CI run 52089913294. The sweep that killed all 117
+         mutants of both scoped files (0 undetected) ran these six suites;
+         encode/emit_stage/decode are graded by the rung above, so this command
+         carries the four additional suites only. -->
+    <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/golden/boundary_codec_golden_test.dart test/emission/generic_boundary_codec_test.dart test/emission/boundary_codec_emitter/helper_specs_test.dart test/emission/boundary_codec_emitter/boundary_field_test.dart</command>
     <command group="test" expected-return="0" working-directory="." timeout="300">dart test -j 1 test/emission/polymorphic_patch_emitter_test.dart test/emission/polymorphic_patch_emitter/wire_stage_encode_test.dart test/emission/polymorphic_patch_emitter/member_stage_test.dart test/emission/polymorphic_patch_emitter/method_helpers_test.dart</command>
     <!-- The paired test for lib/src/emission/wire_codec_table_emitter.dart
          (AGENTS.md rule 9). No rung above reaches this file, so its mutants

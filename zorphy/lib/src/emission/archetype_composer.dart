@@ -69,6 +69,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart' show ZorphyMock;
 
 import '../common/name_type.dart';
 import '../parser/polymorphic_ir.dart';
+import 'emission_name_helpers.dart';
 import '../plugin/plugin_context.dart';
 import '../plugin/plugin_context_from_node.dart';
 import '../plugin/zorphy_plugin.dart';
@@ -309,9 +310,18 @@ final class ArchetypeComposer {
       resolvePaths: resolvePaths,
       lensRegistries: lensRegistries,
       pointerConsts: pointerConsts,
+      localQualNames: onlyNodeQualNames,
+      classIr: classIr,
       emitter: emitter,
     );
-    _addUnionContractFragments(fragments, ir, ownFields, emitter: emitter);
+    _addUnionContractFragments(
+      fragments,
+      ir,
+      ownFields,
+      localQualNames: onlyNodeQualNames,
+      classIr: classIr,
+      emitter: emitter,
+    );
     _addWireCodecTableFragments(
       fragments,
       ir,

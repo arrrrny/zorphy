@@ -74,7 +74,10 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
     // abstract getter, so its concrete getter carries `@override`.
     bool copyWithOverride = false,
   }) {
-    final ownFields = fields[node.className] ?? const <PolymorphicField>[];
+    final ownFields =
+        fields[nodeMapKey(node)] ??
+        fields[node.className] ??
+        const <PolymorphicField>[];
     // A leaf redeclares its inherited fields (`@override final String id;`),
     // so its field list is the union of its own and every ancestor's, nearest
     // last. The root has no ancestors and keeps just its own. A caller that
@@ -158,7 +161,9 @@ extension _PolymorphicClassSpecStage on PolymorphicClassEmitter {
       final inheritedNames = {
         for (final ancestor in ancestors)
           for (final field
-              in fields[ancestor.className] ?? const <PolymorphicField>[])
+              in fields[nodeMapKey(ancestor)] ??
+                  fields[ancestor.className] ??
+                  const <PolymorphicField>[])
             field.name,
       };
       if (node.isConcreteLeaf) {

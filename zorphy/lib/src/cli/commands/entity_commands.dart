@@ -70,6 +70,14 @@ class CreateCommand extends Command<int> {
           '--index sellerId,sku:unique); repeatable',
     );
     argParser.addMultiOption(
+      'type-param',
+      splitCommas: false,
+      help:
+          'Generic type-parameter name on the entity, emitted on the '
+          'generated class declaration (repeatable, e.g. --type-param T '
+          '--type-param U)',
+    );
+    argParser.addMultiOption(
       'index-path',
       splitCommas: false,
       help:
@@ -146,6 +154,7 @@ class CreateCommand extends Command<int> {
       explicitSubtypes: argResults!['subtypes'] as List<String>,
       generateSubtypes: argResults!['generate-subs'] as bool,
       dryRun: argResults!['dry-run'] as bool,
+      typeParams: _parseTypeParams(argResults!['type-param'] as List<String>),
       discriminator: argResults!['discriminator'] as String?,
       schemaVersion: _parseSchemaVersion(
         argResults!['schema-version'] as String?,
@@ -202,6 +211,109 @@ class CreateCommand extends Command<int> {
     }
     return parsed;
   }
+
+  /// Parses and validates `--type-param` values into the entity's
+  /// type-parameter list (issue #1503). Each name must be a non-empty Dart
+  /// identifier that is not a reserved word; a repeat preserves order.
+  List<String> _parseTypeParams(List<String> inputs) {
+    final parsed = <String>[];
+    final seen = <String>{};
+    for (final raw in inputs) {
+      final name = raw.trim();
+      if (!_isTypeName(name)) {
+        throw ArgumentError(
+          'Invalid --type-param "$raw": expected a Dart identifier that is '
+          'not a reserved word (e.g. T, U, Item).',
+        );
+      }
+      if (!seen.add(name)) {
+        throw ArgumentError(
+          'Duplicate --type-param "$name" — declare each type parameter once.',
+        );
+      }
+      parsed.add(name);
+    }
+    return parsed;
+  }
+
+  /// Whether [name] is a usable type-parameter name: a Dart identifier that
+  /// is not a reserved word.
+  bool _isTypeName(String name) {
+    if (name.isEmpty) return false;
+    if (!RegExp(r'^[a-zA-Z_$][a-zA-Z0-9_$]*$').hasMatch(name)) return false;
+    return !_reservedWords.contains(name);
+  }
+
+  static const _reservedWords = <String>{
+    'abstract',
+    'as',
+    'assert',
+    'async',
+    'await',
+    'break',
+    'case',
+    'catch',
+    'class',
+    'const',
+    'continue',
+    'covariant',
+    'default',
+    'deferred',
+    'do',
+    'double',
+    'else',
+    'enum',
+    'export',
+    'extends',
+    'extension',
+    'external',
+    'factory',
+    'false',
+    'final',
+    'finally',
+    'float',
+    'for',
+    'Function',
+    'get',
+    'if',
+    'implements',
+    'import',
+    'in',
+    'int',
+    'interface',
+    'is',
+    'late',
+    'library',
+    'long',
+    'main',
+    'mixin',
+    'new',
+    'null',
+    'on',
+    'operator',
+    'part',
+    'required',
+    'rethrow',
+    'return',
+    'run',
+    'sealed',
+    'set',
+    'show',
+    'static',
+    'super',
+    'switch',
+    'sync',
+    'this',
+    'throw',
+    'true',
+    'try',
+    'typedef',
+    'var',
+    'void',
+    'while',
+    'with',
+    'yield',
+  };
 
   List<UnionVariantDefinition> _parseVariants(List<String> inputs) {
     return inputs.map((input) {

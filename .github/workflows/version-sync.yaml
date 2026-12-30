@@ -15,11 +15,15 @@ on:
   push:
     branches: [master]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: [master]
 
 concurrency:
-  group: version-sync-${{ github.ref }}
-  cancel-in-progress: false
+  group: version-sync-${{ github.event.pull_request.number || github.ref }}
+  # Cancel only on PR close: a closed run cancels the queued/running run in
+  # this PR's group (see #1541 review), while push/synchronize/reopened
+  # never cancel — a cancelled version check is not a green one.
+  cancel-in-progress: ${{ github.event.action == 'closed' }}
 
 # Least privilege: these jobs only read the repository. No token is
 # passed to a step, so nothing needs write scope (issue #1111).
@@ -28,6 +32,7 @@ permissions:
 
 jobs:
   version_sync:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

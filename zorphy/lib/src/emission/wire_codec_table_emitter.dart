@@ -197,7 +197,50 @@ final class WireCodecTableEmitter {
         'Map<String, Object?>',
         '$name.fromWire(wire).valueOrNull',
       ),
+      // #1451 item 6: the violation-preserving decode. It returns the leaf's
+      // `ZorphyBoundaryResult` (so a rejected wire keeps its FieldViolations
+      // instead of collapsing to null) and forwards the optional recursion
+      // policy (mode/maxDepth) to the leaf's generated fromWire, which
+      // accepts them (issue #384).
+      'decodeResult': _decodeResultClosure(name),
     });
+  }
+
+  /// The `decodeResult` closure: `(wire, {mode, maxDepth}) =>
+  /// Leaf.fromWire(wire, mode: mode ?? tolerant, maxDepth: maxDepth ?? 64)`,
+  /// returning the leaf's boundary result with its violations intact.
+  Expression _decodeResultClosure(String name) {
+    return Method((m) {
+      m
+        ..lambda = true
+        ..requiredParameters.add(
+          Parameter((p) {
+            p
+              ..name = 'wire'
+              ..type = refer('Map<String, Object?>');
+          }),
+        )
+        ..optionalParameters.addAll([
+          Parameter((p) {
+            p
+              ..name = 'mode'
+              ..type = refer('ZorphyWireMode?')
+              ..named = true;
+          }),
+          Parameter((p) {
+            p
+              ..name = 'maxDepth'
+              ..type = refer('int?')
+              ..named = true;
+          }),
+        ]);
+      m.body = Code(
+        '$name.fromWire('
+        'wire, '
+        'mode: mode ?? ZorphyWireMode.tolerant, '
+        'maxDepth: maxDepth ?? 64)',
+      );
+    }).closure;
   }
 
   /// A single-parameter lambda closure, e.g.

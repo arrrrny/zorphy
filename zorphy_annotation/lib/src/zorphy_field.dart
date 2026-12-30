@@ -89,13 +89,39 @@ final class ZorphyField<T extends Object?, V extends Object?> {
 
   /// Reads the field value out of [instance].
   ///
-  /// Non-null on every RUNTIME descriptor the generator emits; an annotation
+  /// Non-null on every RUNTIME descriptor the generator emits. An annotation
   /// usage (`@ZorphyField(wireName: 'id')`) carries no accessors, so reading
-  /// this on one is a programming error.
-  V Function(T instance) get get => _get!;
+  /// this on one is a programming error — reported as a descriptive
+  /// [StateError] rather than a raw null-check [TypeError] (#1462).
+  V Function(T instance) get get {
+    final getter = _get;
+    if (getter == null) {
+      throw StateError(
+        'ZorphyField<$T, $V> "$name" has no runtime getter: it was declared in '
+        'annotation form (a bare @ZorphyField metadata) with no accessor, so '
+        'its value cannot be read. Use a generated <Entity>Fields member, which '
+        'carries the runtime accessors.',
+      );
+    }
+    return getter;
+  }
 
   /// Returns a copy of [instance] with only this field replaced by [value].
-  T Function(T instance, V value) get set => _set!;
+  ///
+  /// Throws a descriptive [StateError] when the field was declared in annotation
+  /// form with no write accessor, same as [get] (#1462).
+  T Function(T instance, V value) get set {
+    final setter = _set;
+    if (setter == null) {
+      throw StateError(
+        'ZorphyField<$T, $V> "$name" has no runtime setter: it was declared in '
+        'annotation form (a bare @ZorphyField metadata) with no accessor, so '
+        'its value cannot be written. Use a generated <Entity>Fields member, '
+        'which carries the runtime accessors.',
+      );
+    }
+    return setter;
+  }
 
   /// Creates a field descriptor (runtime form) or declares field wire
   /// metadata (annotation form).

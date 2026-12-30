@@ -266,7 +266,7 @@ extension BoundaryEmitStage on BoundaryCodecEmitter {
   }) => [
     fromWire(node, fields, additionalNodes: additionalNodes, fullIr: fullIr),
     toWire(node, fields, additionalNodes: additionalNodes, maxDepth: maxDepth),
-    ..._defaultMethods(node, fields[node.className] ?? const <BoundaryField>[]),
+    ..._defaultMethods(node, BoundaryCodecEmitter._fieldsFor(fields, node)),
   ];
 
   /// The `dart:convert` / ecosystem-compat `toJson` alias over [toWire] (#310).

@@ -15,6 +15,9 @@
 /// nothing here names a consumer's concepts.
 library;
 
+import 'boundary.dart';
+import 'zorphy_wire_mode.dart';
+
 /// One codec entry of a [ZorphyWireCodecTable]: a stable wire type name plus
 /// the encode/decode pair and the runtime-type predicate that selects it.
 ///
@@ -22,6 +25,17 @@ library;
 /// declaration order and the first entry whose predicate accepts the value owns
 /// it. [encode] then receives that same value typed as [T], and [decode] turns
 /// its wire map back into a [T].
+///
+/// # Optional schema-evolution and violation-preserving decode (#1451)
+///
+/// [mode]/[maxDepth] are optional recursion-policy overrides forwarded to
+/// [decodeResult] when the entry supplies one. [decodeResult] is the
+/// violation-preserving decode: it returns the [ZorphyBoundaryResult] (so a
+/// rejected wire carries its [FieldViolation]s instead of collapsing to `null`)
+/// and forwards the recursion policy to the leaf's generated `fromWire`, which
+/// accepts `mode`/`maxDepth` (issue #384). An entry built without
+/// [decodeResult] keeps the original value-only [decode] contract, so
+/// hand-written entries and existing tables are unchanged.
 final class ZorphyWireCodecEntry<T> {
   /// The stable wire type name this entry answers to.
   ///
@@ -41,13 +55,41 @@ final class ZorphyWireCodecEntry<T> {
 
   /// Decodes a wire map into a [T], or `null` when the wire does not carry
   /// that shape.
+  ///
+  /// The value-only contract: a rejected map answers `null` and the violations
+  /// are not surfaced. For the violation-preserving form use [decodeResult].
   final T? Function(Map<String, Object?> wire) decode;
+
+  /// The recursion policy this entry decodes with when the caller does not
+  /// override it. Optional; defaults to the leaf codec's own default
+  /// (`tolerant`) when `null`.
+  final ZorphyWireMode? mode;
+
+  /// The recursion-depth bound this entry decodes with when the caller does not
+  /// override it. Optional; `null` means the leaf codec's default (`64`).
+  final int? maxDepth;
+
+  /// The violation-preserving decode, or `null` when this entry only carries
+  /// the value-only [decode].
+  ///
+  /// Returns the leaf's `ZorphyBoundaryResult`, so a rejected wire keeps its
+  /// `FieldViolation` list, and forwards [mode]/[maxDepth] to the leaf's
+  /// `fromWire` (issue #384 / #1451 item 6).
+  final ZorphyBoundaryResult<T> Function(
+    Map<String, Object?> wire, {
+    ZorphyWireMode? mode,
+    int? maxDepth,
+  })?
+  decodeResult;
 
   const ZorphyWireCodecEntry({
     required this.typeName,
     required this.matches,
     required this.encode,
     required this.decode,
+    this.mode,
+    this.maxDepth,
+    this.decodeResult,
   });
 }
 
@@ -58,6 +100,11 @@ final class ZorphyWireCodecEntry<T> {
 /// value, a matched value that is not a [Base], and a wire map the owning
 /// decoder rejects all answer `null` instead of falling back to a dynamic
 /// guess.
+///
+/// [decodeWireResult] is the violation-preserving sibling of [decodeWire]: it
+/// returns the [ZorphyBoundaryResult], so a rejected wire carries its
+/// `FieldViolation` list, and forwards the optional `mode`/`maxDepth` to the
+/// entry's [ZorphyWireCodecEntry.decodeResult] when present.
 ///
 /// A table is emitted by the library that declares the family root and maps
 /// only the concrete archetypes that library declares. When a family's leaves
@@ -73,16 +120,12 @@ final class ZorphyWireCodecTable<Base> {
 
   /// Builds the table from [entries], keyed by [ZorphyWireCodecEntry.typeName].
   ///
-  /// A duplicated type name keeps the last entry, exactly like the map literal
-  /// it is built from; the generated tables never produce one.
+  /// A type name must be unique across the table: a duplicate is a programming
+  /// error ([StateError]) because the silent last-entry-wins the map literal
+  /// used to perform would corrupt which codec a wire name resolves to, and the
+  /// generated tables never emit a duplicate (#1462).
   ZorphyWireCodecTable(Iterable<ZorphyWireCodecEntry<Base>> entries)
-    : _entries = Map<String, ZorphyWireCodecEntry<Base>>.unmodifiable(
-        <String, ZorphyWireCodecEntry<Base>>{
-          for (final entry in entries) entry.typeName: entry,
-        },
-      );
-
-  /// Every registered type name, in declaration order.
+    : _entries = _buildCodecTable(entries);
   Iterable<String> get typeNames => _entries.keys;
 
   /// The entry registered under [typeName], or `null` when none is.
@@ -116,15 +159,117 @@ final class ZorphyWireCodecTable<Base> {
   /// Decodes [wire] as [typeName]'s entry, or `null` when the name is unknown
   /// or the entry's decoder rejects the map.
   ///
-  /// The decoder's own failure is part of the contract: a malformed map is a
-  /// clean `null`, never a leaked cast error at the boundary.
-  Base? decodeWire(String typeName, Map<String, Object?> wire) {
+  /// The value-only contract: a rejected map is a clean `null`, never a leaked
+  /// cast error at the boundary. When the entry carries a [decodeResult], the
+  /// optional [mode]/[maxDepth] are forwarded to it; otherwise the entry's
+  /// value-only [ZorphyWireCodecEntry.decode] is used unchanged.
+  Base? decodeWire(
+    String typeName,
+    Map<String, Object?> wire, {
+    ZorphyWireMode? mode,
+    int? maxDepth,
+  }) {
+    final result = decodeWireResult(
+      typeName,
+      wire,
+      mode: mode,
+      maxDepth: maxDepth,
+    );
+    return result is BoundaryOk<Base> ? result.value : null;
+  }
+
+  /// The violation-preserving decode of [wire] as [typeName]'s entry.
+  ///
+  /// Returns a [BoundaryOk] carrying the value, or a [BoundaryErr] carrying the
+  /// `FieldViolation` list (unknown type name, or the entry's rejection), never
+  /// a thrown error. When the entry has a [ZorphyWireCodecEntry.decodeResult],
+  /// the optional [mode]/[maxDepth] are forwarded to it; otherwise the entry's
+  /// value-only [ZorphyWireCodecEntry.decode] is wrapped into the same result.
+  ZorphyBoundaryResult<Base> decodeWireResult(
+    String typeName,
+    Map<String, Object?> wire, {
+    ZorphyWireMode? mode,
+    int? maxDepth,
+  }) {
     final entry = _entries[typeName];
-    if (entry == null) return null;
+    if (entry == null) {
+      return BoundaryErr<Base>(
+        targetType: typeName,
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'a registered type name',
+            actual: 'unknown',
+          ),
+        ],
+      );
+    }
+    final resolvedMode = mode ?? entry.mode;
+    final resolvedMaxDepth = maxDepth ?? entry.maxDepth;
+    final result = entry.decodeResult;
+    if (result != null) {
+      try {
+        return result(wire, mode: resolvedMode, maxDepth: resolvedMaxDepth);
+      } on Object {
+        return BoundaryErr<Base>(
+          targetType: entry.typeName,
+          violations: <FieldViolation>[
+            FieldViolation(
+              path: '',
+              expected: 'a decodable wire map',
+              actual: 'decoder threw',
+            ),
+          ],
+        );
+      }
+    }
+    // Fall back to the value-only contract, wrapped into the same result.
     try {
-      return entry.decode(wire);
+      final value = entry.decode(wire);
+      return value == null
+          ? BoundaryErr<Base>(
+              targetType: entry.typeName,
+              violations: <FieldViolation>[
+                FieldViolation(
+                  path: '',
+                  expected: 'a decodable wire map',
+                  actual: 'rejected',
+                ),
+              ],
+            )
+          : BoundaryOk<Base>(value);
     } on Object {
-      return null;
+      return BoundaryErr<Base>(
+        targetType: entry.typeName,
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'a decodable wire map',
+            actual: 'decoder threw',
+          ),
+        ],
+      );
     }
   }
+}
+
+/// Builds the name→entry map, refusing a duplicate
+/// [ZorphyWireCodecEntry.typeName] with a [StateError] instead of the silent
+/// last-entry-wins a map literal would perform (#1462). A top-level generic
+/// helper (not a static method) so it can carry the type parameter.
+Map<String, ZorphyWireCodecEntry<T>> _buildCodecTable<T>(
+  Iterable<ZorphyWireCodecEntry<T>> entries,
+) {
+  final byName = <String, ZorphyWireCodecEntry<T>>{};
+  for (final entry in entries) {
+    if (byName.containsKey(entry.typeName)) {
+      throw StateError(
+        'ZorphyWireCodecTable: duplicate typeName "${entry.typeName}" — a '
+        'wire type name must be unique across the table; the generated tables '
+        'never emit one and a silent last-wins would corrupt codec resolution.',
+      );
+    }
+    byName[entry.typeName] = entry;
+  }
+  return Map<String, ZorphyWireCodecEntry<T>>.unmodifiable(byName);
 }

@@ -61,6 +61,11 @@ mutation-test-report.*
 mutation-test.junit.xml
 mutation-test.xunit.xml
 
+# Per-run mutation manifests (`issue-<n>-<sha>-{abs,min}-mut.xml` scratch
+# output from a local sweep, e.g. referencing a deleted scratch clone) are
+# never committed: a tracked scratch manifest masks the next sweep's provenance.
+issue-*-mut.xml
+
 # Flutter/Dart/Pub related
 **/doc/api/
 **/ios/Flutter/.last_build_id
@@ -155,3 +160,6 @@ hooks/_/
 
 # Tracked Spec Kit extensions & workaround records
 !.workarounds/
+
+# Prepared-workspace archive (CI artifact, never committed)
+prepared-workspace.tar.gz

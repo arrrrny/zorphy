@@ -48,6 +48,17 @@ void main() {
       );
       final root = File('${tmp.path}/order/order.dart').readAsStringSync();
       expect(root, contains('Object? get note;'));
+      expect(root, contains('@ZorphyEntity(principalKey: #id)'));
+      // #1455: nested objects are values without a phantom principal key.
+      final address = File('${tmp.path}/order_address/order_address.dart')
+          .readAsStringSync();
+      expect(address, contains('@ZorphyValue()'));
+      expect(address, isNot(contains('principalKey')));
+      expect(address, isNot(contains('String get id')));
+      final item = File('${tmp.path}/order_item/order_item.dart')
+          .readAsStringSync();
+      expect(item, contains('@ZorphyValue()'));
+      expect(item, isNot(contains('String get id')));
     },
   );
 

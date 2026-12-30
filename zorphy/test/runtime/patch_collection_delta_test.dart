@@ -139,4 +139,37 @@ void main() {
       expect(a.conflictingPaths(same), {'/scores/a'});
     });
   });
+
+  group('set deltas (#1462)', () {
+    test('a set element change diffs to a SetPatchDelta and round-trips', () {
+      PatchProbe _withSet(Set<PatchProbeStatus> set) => PatchProbe(
+        id: 'p1',
+        title: 'ada',
+        tags: const ['a'],
+        scores: const {'a': 1},
+        counts: const {1: 1},
+        status: PatchProbeStatus.active,
+        address: const ProbeAddress(street: 'Main', city: 'Springfield'),
+        offers: const <ProbeOffer>[],
+        statusSet: set,
+      );
+      final previous = _withSet({PatchProbeStatus.active});
+      final next = _withSet({PatchProbeStatus.active, PatchProbeStatus.paused});
+
+      final patch = PatchProbePatch.diff(previous, next);
+      final delta =
+          patch.statusSet.deltaOrNull! as SetPatchDelta<PatchProbeStatus>;
+      expect(delta.ops, hasLength(1));
+      expect(delta.ops.single, isA<SetAdd<PatchProbeStatus>>());
+      // apply reproduces the next entity exactly
+      expect(patch.apply(previous), next);
+      // element-level changedPaths under the field, not the collection root
+      expect(patch.changedPaths, hasLength(1));
+      expect(patch.changedPaths.single, startsWith('/statusSet/'));
+      expect(patch.changedPaths, isNot(contains('/statusSet')));
+      // the emitted patch round-trips through the wire and still applies
+      final decoded = PatchProbePatch.fromWire(patch.toWire()).getOrThrow();
+      expect(decoded.apply(previous), next);
+    });
+  });
 }
