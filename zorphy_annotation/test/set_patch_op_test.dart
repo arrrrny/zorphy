@@ -92,4 +92,35 @@ void main() {
       },
     );
   });
+
+  // Issue #1563 (G16): SetAdd/SetRemove compare carried values by deep
+  // equality. Two distinct [1] lists (the issue's literal AC) stand in for
+  // wire-round-tripped values.
+  group('SetAdd / SetRemove compare values by deep equality (#1563)', () {
+    test('SetAdd: two distinct [1] values are equal, hashCode matches', () {
+      final a = SetAdd<List<int>>(<int>[1]);
+      final b = SetAdd<List<int>>(<int>[1]);
+      expect(a == b, isTrue); // was: false — shallow == on the value
+      expect(b == a, isTrue);
+      expect(a.hashCode, b.hashCode); // was: different — shallow value hash
+    });
+
+    test('SetRemove: two distinct [1] values are equal, hashCode matches', () {
+      final a = SetRemove<List<int>>(<int>[1]);
+      final b = SetRemove<List<int>>(<int>[1]);
+      expect(a == b, isTrue);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('negative control: deeply unequal values are not equal', () {
+      expect(
+        SetAdd<List<int>>(<int>[1]) == SetAdd<List<int>>(<int>[2]),
+        isFalse,
+      );
+      expect(
+        SetRemove<List<int>>(<int>[1]) == SetRemove<List<int>>(<int>[2]),
+        isFalse,
+      );
+    });
+  });
 }
