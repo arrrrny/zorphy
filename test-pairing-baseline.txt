@@ -21,7 +21,6 @@ zorphy/lib/src/cli/entity_creator/enum_helpers.dart
 zorphy/lib/src/cli/models/doctor_result.dart
 zorphy/lib/src/cli/models/update_result.dart
 zorphy/lib/src/cli/models/validation_result.dart
-zorphy/lib/src/cli/services/doctor_service.dart
 zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
 zorphy/lib/src/cli/services/project_validator/checks_legacy_key.dart
@@ -53,8 +52,6 @@ zorphy/lib/src/emission/polymorphic_class_emitter/variant_scanner.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/variant_source_scan.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/class_builders.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/emit_stage.dart
-zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart
-zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_envelope.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart
 zorphy/lib/src/helpers.dart
 zorphy/lib/src/helpers/enum_names.dart
@@ -62,8 +59,6 @@ zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart
 zorphy/lib/src/migration/v3_codemod/codemod_ast.dart
 zorphy/lib/src/migration/v3_codemod/codemod_class_scan.dart
-zorphy/lib/src/migration/v3_codemod/codemod_codecs.dart
-zorphy/lib/src/migration/v3_codemod/codemod_entity_scan.dart
 zorphy/lib/src/migration/v3_codemod/codemod_helpers.dart
 zorphy/lib/src/migration/v3_codemod/codemod_nullability.dart
 zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart
