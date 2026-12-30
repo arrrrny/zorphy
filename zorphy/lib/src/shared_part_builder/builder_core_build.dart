@@ -1,5 +1,61 @@
 part of '../shared_part_builder.dart';
 
+final class _CachedIr {
+  const _CachedIr(this.ir, this.libraries);
+
+  final PolymorphicIr ir;
+  final List<LibraryElement> libraries;
+}
+
+class _ZorphySharedPartBuilder extends Builder {
+  /// The plugin pipeline wired into every composed part (#1461), or `null`
+  /// for the plain emission (the default — `zorphyBuilder`).
+  final PluginRegistry? registry;
+
+  _ZorphySharedPartBuilder({this.registry});
+
+  @override
+  Map<String, List<String>> get buildExtensions => const {
+    '.dart': ['.zorphy.dart'],
+  };
+
+  @override
+  Future<void> build(BuildStep buildStep) async {
+    final pendingForwards = <Future<void>>[];
+    final logSubscription = Logger.root.onRecord
+        .where((record) => record.loggerName.startsWith('zorphy.'))
+        .listen((record) {
+          pendingForwards.add(
+            Future.microtask(
+              () => log.log(
+                record.level,
+                record.message,
+                record.error,
+                record.stackTrace,
+              ),
+            ),
+          );
+        });
+    try {
+      await _build(buildStep);
+    } finally {
+      await logSubscription.cancel();
+      await Future.wait(pendingForwards);
+    }
+  }
+
+  static Expando<Map<String, _PkgGraph>> _packageGraphCache = Expando();
+
+  static final Map<String, _CachedIr> _irCache = {};
+  static final Map<String, ArchetypeLibraryIr> _libraryIrCache = {};
+  static Object? _irCacheKey;
+
+  @visibleForTesting
+  static int irCacheLimit = 128;
+  @visibleForTesting
+  static int libraryIrCacheLimit = 512;
+}
+
 extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
   Future<void> _build(BuildStep buildStep) async {
     final resolver = buildStep.resolver;
@@ -267,8 +323,9 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
     );
     if (key != null) {
       if (_ZorphySharedPartBuilder._irCache.length >=
-          _ZorphySharedPartBuilder.irCacheLimit)
+          _ZorphySharedPartBuilder.irCacheLimit) {
         _ZorphySharedPartBuilder._irCache.clear();
+      }
       _ZorphySharedPartBuilder._irCache[key] = _CachedIr(
         ir,
         List.unmodifiable(libraries),
