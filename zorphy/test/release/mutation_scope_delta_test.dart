@@ -396,6 +396,39 @@ void main() {
       expect((result.stdout as String).trim(), 'required=true');
     });
 
+    test('editing the annotation suite script requires the sweep (#1441 AC5)',
+        () {
+      // The annotation suite is a ladder step (issue #1441): editing it changes
+      // what the fast phase runs, so it must re-prove the sweep.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'scripts/mutation_annotation_suite.sh': '#!/usr/bin/env bash\n'
+            'exec dart test -j 2\n',
+      }, 'annotation suite edit');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0);
+      expect((result.stdout as String).trim(), 'required=true');
+    });
+
+    test('the deleted mutation_tree_guard.sh is no longer gated (#1441 AC5)',
+        () {
+      // The repo-side tree guard was deleted (the gate moved into
+      // zmutation_gate tree-guard); it must not sit in the delta's gate-script
+      // alternation any more, or the list would name a file that does not exist.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      commit({
+        'scripts/mutation_tree_guard.sh': '#!/usr/bin/env bash\n',
+      }, 'deleted tree guard');
+
+      final result = delta(base);
+
+      expect(result.exitCode, 0);
+      expect((result.stdout as String).trim(), 'required=false',
+          reason: 'the deleted tree_guard.sh is not a gate script any more');
+    });
+
     test('--gated-prefix keeps a sibling package\'s change out of this gate', () {
       // zorphy runs two gates over one diff: the package and the migrator. A
       // change under `zorphy_migrator/lib/` must not fire the zorphy sweep —
