@@ -646,6 +646,167 @@ abstract class \$BrokenIntent {
     });
   });
 
+  group('issue #1450 resolver fixes', () {
+    /// Resolves [source] the way the generator sees it.
+    Future<PolymorphicIr> resolve1450(String source) async {
+      final root = Directory('test/.resolver_1450_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final fixture = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        final rootDir = fixture.parent;
+        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
+      });
+      final path = '${fixture.path}/nodes.dart';
+      File(path).writeAsStringSync(source);
+      final collection = AnalysisContextCollection(
+        includedPaths: [fixture.path],
+      );
+      final resolved =
+          await collection
+                  .contextFor(path)
+                  .currentSession
+                  .getResolvedLibrary(path)
+              as ResolvedLibraryResult;
+      final ir = HierarchyResolver.resolveLibrary(resolved.element);
+      await collection.dispose();
+      return ir;
+    }
+
+    test('reads a migrateWireName symbol into the resolver (issue #1450)', () async {
+      // Fix 3: the supported `migrateWireName` (Symbol) form is parsed into a
+      // resolvable upcaster name so the emitter returns a BOUND reference. The
+      // function-tear-off form (`migrateWire:`) is deprecated in favor of this
+      // symbol form (the parser cannot always extract a tear-off's qualified
+      // name, and the emitter must never emit an unbound bare identifier).
+      final ir = await resolve1450('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(migrateWireName: #upcastProduct, principalKey: #id)
+abstract class \$Product {
+  String get id;
+}
+''');
+      final product = ir.nodeFor(r'$Product')!;
+      expect(product.migrateWireName, 'upcastProduct');
+    });
+
+    test('an index path through an inherited field resolves '
+        '(allSupertypes walk)', () async {
+      // Fix 4d: `_instanceFieldType` must walk `allSupertypes`, so a dotted
+      // index path whose first hop is an inherited field resolves instead of
+      // reporting "has no instance getter".
+      final ir = await resolve1450('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+class \$Inner {
+  final String v;
+  const \$Inner(this.v);
+}
+
+@ZorphyValue()
+class \$Outer {
+  final \$Inner inner;
+  const \$Outer(this.inner);
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['inner.v'])
+class \$Thing extends \$Outer {
+  final String id;
+  final String marker;
+  const \$Thing({required \$Inner inner, required this.id, this.marker = ''})
+      : super(inner);
+}
+''');
+      final thing = ir.nodeFor(r'$Thing')!;
+      final index = thing.indexes.single;
+      final segments = index.pathSegments['inner.v'];
+      expect(
+        segments,
+        isNotNull,
+        reason: 'inherited hop "inner" must resolve through allSupertypes',
+      );
+      expect(segments!.map((s) => s.name), ['inner', 'v']);
+    });
+
+    test('a nested index through a concrete value type resolves', () async {
+      // Fix 4b: a concrete generated @ZorphyValue used as a path container is
+      // valid and must resolve, not be rejected as an unknown/sibling type.
+      final ir = await resolve1450('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+class \$PriceCurrent {
+  final String amount;
+  const \$PriceCurrent(this.amount);
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['current.amount'])
+class \$Thing {
+  final \$PriceCurrent current;
+  final String id;
+  final String marker;
+  const \$Thing(this.current, this.id, this.marker);
+}
+''');
+      final thing = ir.nodeFor(r'$Thing')!;
+      final index = thing.indexes.single;
+      final segments = index.pathSegments['current.amount'];
+      expect(
+        segments,
+        isNotNull,
+        reason: 'concrete value container must resolve',
+      );
+      expect(segments!.map((s) => s.name), ['current', 'amount']);
+    });
+
+    test('a nested index through a sealed non-copyable intermediate is '
+        'rejected, not emitted as .copyWith', () async {
+      // Fix 4c: a sealed @ZorphyValue intermediate with no copyWith cannot be
+      // rebuilt through, so the path must be rejected with a clear diagnostic
+      // rather than accepted and emitted as a broken `.copyWith`.
+      final ir = await resolve1450('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+sealed class \$Sealed {
+  String get note;
+  const \$Sealed();
+}
+
+@ZorphyValue()
+class \$Leaf extends \$Sealed {
+  final String note;
+  const \$Leaf(this.note);
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['value.note'])
+class \$Thing {
+  final \$Sealed value;
+  final String id;
+  final String marker;
+  const \$Thing(this.value, this.id, this.marker);
+}
+''');
+      final thing = ir.nodeFor(r'$Thing')!;
+      final index = thing.indexes.single;
+      final resolved = index.pathSegments.containsKey('value.note');
+      final rejected = ir.diagnostics.any(
+        (d) => d.message.contains('copyWith') || d.message.contains('sealed'),
+      );
+      expect(
+        !resolved || rejected,
+        isTrue,
+        reason:
+            'sealed non-copyable intermediate must be rejected, not '
+            'accepted for a .copyWith write bridge',
+      );
+    });
+  });
+
   group('issue #1448: explicitSubTypes wiring + ancestry refusal', () {
     /// Resolves [source] through the real analyzer session and returns the IR.
     Future<PolymorphicIr> resolve(String source) async {

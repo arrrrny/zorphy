@@ -193,6 +193,91 @@ final class EntityDescriptorGenerator {
         fieldsList: fieldsList,
       );
       _descriptorSectionsC(c, name: name, identity: identity, fields: fields);
+      // issue #1450: the tokenized pointer resolver — flat fields plus every
+      // nested leaf (RFC 6901 pointer, wire key, nested bridges). The public
+      // `fields` stays flat; this private list is what fieldByPath walks.
+      final lookup = _descriptorLookupEntriesWithWire(
+        node,
+        ir,
+        localQualNames: localQualNames,
+        pointerConsts: pointerConsts,
+        rebuild:
+            (
+              n,
+              f,
+              t, {
+              String value = 'value',
+              bool cast = true,
+              Set<String>? localQualNames,
+            }) => _rebuild(
+              n,
+              f,
+              t,
+              value: value,
+              cast: cast,
+              localQualNames: localQualNames,
+            ),
+      );
+      c.fields.add(
+        Field(
+          (f) => f
+            ..name = '_descriptorAllFields'
+            ..static = true
+            ..type = referType('List<Field<$name, Object?>>')
+            ..modifier = FieldModifier.final$
+            ..assignment = Code('[${lookup.fieldConstructors.join(', ')}]'),
+        ),
+      );
+      c.fields.add(
+        Field(
+          (f) => f
+            ..name = '_descriptorPointers'
+            ..static = true
+            ..type = referType('List<String>')
+            ..modifier = FieldModifier.final$
+            ..assignment = Code('[${lookup.pointers.join(', ')}]'),
+        ),
+      );
+      c.fields.add(
+        Field(
+          (f) => f
+            ..name = '_descriptorWirePointers'
+            ..static = true
+            ..type = referType('List<String>')
+            ..modifier = FieldModifier.final$
+            ..assignment = Code('[${lookup.wirePointers.join(', ')}]'),
+        ),
+      );
+      c.methods.add(
+        Method(
+          (m) => m
+            ..name = '_descriptorByPointer'
+            ..static = true
+            ..returns = referType('Field<$name, Object?>?')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'pointer'
+                  ..type = referType('String'),
+              ),
+            )
+            ..body = Code(
+              'final trimmed = '
+              'pointer.startsWith(\'/\') ? pointer.substring(1) : pointer;\n'
+              'final tokens = trimmed.split(\'/\')\n'
+              '  .map((t) => t.replaceAll(\'~1\', \'/\').replaceAll(\'~0\', \'~\'))\n'
+              '  .toList();\n'
+              'final canonical = \'/\${tokens.join(\'/\')}\';\n'
+              'for (var i = 0; i < _descriptorAllFields.length; i++) {\n'
+              '  if (_descriptorPointers[i] == canonical ||\n'
+              '      _descriptorWirePointers[i] == canonical) {\n'
+              '    return _descriptorAllFields[i];\n'
+              '  }\n'
+              '}\n'
+              'return null;',
+            ),
+        ),
+      );
     });
   }
 }
@@ -206,4 +291,243 @@ final class _DescriptorField {
   final String type;
 
   const _DescriptorField({required this.name, required this.type});
+}
+
+/// The fields `fieldByPath` must be able to address (issue #1450): every flat
+/// visible field PLUS every nested `@ZorphyEntity`/`@ZorphyValue` leaf,
+/// flattened to its RFC 6901 pointer with a nested get/set bridge. The public
+/// [ZorphyTypeDescriptor.fields] stays flat/declared; this combined list is
+/// private to the generated descriptor and is what the tokenized lookup walks.
+///
+/// Entries carry their wire key (`jsonKey`, honouring
+/// `@ZorphyField(wireName:)`), their RFC 6901 pointer, and read/write closures.
+/// Nested leaves reuse the `_nestedAccessor`/`_nestedSetter`/`_rebuild` bridges
+/// the index emitter uses, so a write through a nested pointer rebuilds exactly
+/// like an indexed path does.
+/// The write-bridge rebuild seam shared by the lookup helpers (issue #1450).
+typedef _Rebuild = String Function(
+  ZorphyNodeIr node,
+  String field,
+  String type, {
+  String value,
+  bool cast,
+  Set<String>? localQualNames,
+});
+
+/// The descriptor lookup entries (issue #1450): every visible field plus every
+/// nested leaf, as three ALIGNED lists — the field constructor code, its RFC
+/// 6901 pointer with Dart names and its RFC 6901 pointer with WIRE names (both
+/// slash-separated, so `fieldByPath` accepts either spelling of a nested key).
+///
+/// Parallel lists, not a record type: code_builder's `referType` cannot parse
+/// a named-field record type and emits malformed generated code (which in turn
+/// breaks dart_style), so the entries stay as plain code + string lists.
+({
+  List<String> fieldConstructors,
+  List<String> pointers,
+  List<String> wirePointers,
+})
+_descriptorLookupEntriesWithWire(
+  ZorphyNodeIr root,
+  PolymorphicIr ir, {
+  required Set<String>? localQualNames,
+  required Map<String, String> pointerConsts,
+  required _Rebuild rebuild,
+}) {
+  final fields = <String>[];
+  final pointers = <String>[];
+  final wire = <String>[];
+  _collectEntries(
+    root,
+    root,
+    ir,
+    localQualNames,
+    '',
+    const <ZorphyIndexPathSegment>[],
+    <String>[],
+    <String>{},
+    fields,
+    pointers,
+    wire,
+    pointerConsts,
+    rebuild,
+  );
+  return (fieldConstructors: fields, pointers: pointers, wirePointers: wire);
+}
+
+void _collectEntries(
+  ZorphyNodeIr root,
+  ZorphyNodeIr node,
+  PolymorphicIr ir,
+  Set<String>? localQualNames,
+  String prefix,
+  List<ZorphyIndexPathSegment> segments,
+  List<String> wirePath,
+  Set<String> visited,
+  List<String> outFields,
+  List<String> outPointers,
+  List<String> outWire,
+  Map<String, String> pointerConsts,
+  _Rebuild rebuild,
+) {
+  for (final field in node.fields) {
+    if (node.isComputedMember(field.name) || field.isIgnored) continue;
+    final path = prefix.isEmpty ? field.name : '$prefix.${field.name}';
+    final wirePathForField = [...wirePath, field.wireName ?? field.name];
+    // Mapped generated type (strips the source `$` prefix, applies
+    // nullability) — matches `_visibleFields`/the existing `fields` getter so
+    // the emitted cast compiles (issue #1450). The IR lookup below still uses
+    // the raw type.
+    final castType = concreteTypeName(
+      field.emitsQuestionMark ? '${field.type}?' : field.type,
+    );
+    final segs = [
+      ...segments,
+      ZorphyIndexPathSegment(
+        name: field.name,
+        type: castType,
+        isNullable: field.isNullable,
+      ),
+    ];
+    final nested = ir.nodeFor(field.type);
+    final isContainer =
+        nested != null &&
+        (nested.archetype == ArchetypeKind.entity ||
+            nested.archetype == ArchetypeKind.value) &&
+        nested.fields.isNotEmpty &&
+        visited.add(nested.cleanName);
+    if (isContainer) {
+      _collectEntries(
+        root,
+        nested,
+        ir,
+        localQualNames,
+        path,
+        segs,
+        wirePathForField,
+        visited,
+        outFields,
+        outPointers,
+        outWire,
+        pointerConsts,
+        rebuild,
+      );
+      continue;
+    }
+    final pointer = '/${path.split('.').join('/')}';
+    final wirePointer = '/${wirePathForField.join('/')}';
+    final get = prefix.isEmpty ? 'entity.${field.name}' : _nestedChainGet(segs);
+    final set = prefix.isEmpty
+        ? rebuild(node, field.name, castType, localQualNames: localQualNames)
+        : _nestedChainSet(
+            root,
+            segs,
+            castType,
+            localQualNames: localQualNames,
+            rebuild: rebuild,
+          );
+    // Field.get/set are closures (they receive the entity and the widened
+    // value), so emit them as such — a bare expression here would not
+    // type-check against the Field slots (issue #1450).
+    final getClosure = '(entity) => $get';
+    final setClosure = '(entity, value) => $set';
+    outFields.add(
+      '(Field<${root.cleanName}, Object?>('
+      '${dartStringLiteral(field.name)}, $getClosure, $setClosure))',
+    );
+    // Reference the entity's own `#802` pointer constant for a top-level
+    // field instead of re-emitting the literal (#803: exactly one '/id'
+    // literal in the composed library, in the declaration). Nested leaves
+    // have no composite constant, so they keep the literal (correct — it
+    // duplicates no constant).
+    final topLevelConst = prefix.isEmpty ? pointerConsts[field.name] : null;
+    final wireName = field.wireName ?? field.name;
+    final wireConst = (prefix.isEmpty && wireName == field.name)
+        ? topLevelConst
+        : null;
+    outPointers.add(
+      topLevelConst != null
+          ? '${root.cleanName}.$topLevelConst'
+          : dartStringLiteral(pointer),
+    );
+    outWire.add(
+      wireConst != null
+          ? '${root.cleanName}.$wireConst'
+          : dartStringLiteral(wirePointer),
+    );
+  }
+}
+
+String _nestedChainGet(List<ZorphyIndexPathSegment> segs) {
+  final leaf = segs.last.name;
+  final intermediates = segs.sublist(0, segs.length - 1);
+  final containers = <String>[];
+  final guards = <String>[];
+  var path = 'entity';
+  for (final s in intermediates) {
+    final expression = '$path.${s.name}';
+    if (s.isNullable) {
+      containers.add('$expression!');
+      guards.add('$expression != null');
+    } else {
+      containers.add(expression);
+    }
+    path = expression;
+  }
+  final chain = '${containers.join('.')}.$leaf';
+  if (guards.isEmpty) return chain;
+  return '${guards.join(' && ')} ? $chain : null';
+}
+
+/// The write bridge for a nested leaf at [segments]: rebuild the containers
+/// outward through `copyWith` then the root (mirrors `_nestedSetter`).
+///
+/// Emitted as a single expression so the setter closure stays expression-bodied
+/// like the flat ones (a block-bodied arrow with `return` does not type-check
+/// against the `Field.set` slot — regression from the #1450 fix, see
+/// `test/emission/issue_821_nested_contract_mock_seed_test.dart`). Nullable
+/// intermediates are guarded with an inline `cond ? rebuilt : entity` instead
+/// of locals + early `return`.
+String _nestedChainSet(
+  ZorphyNodeIr root,
+  List<ZorphyIndexPathSegment> segments,
+  String leafType, {
+  required Set<String>? localQualNames,
+  required _Rebuild rebuild,
+}) {
+  if (segments.length <= 1) {
+    return rebuild(
+      root,
+      segments.first.name,
+      leafType,
+      localQualNames: localQualNames,
+    );
+  }
+  final containers = <String>[];
+  final guards = <String>[];
+  var path = 'entity';
+  for (var i = 0; i < segments.length - 1; i++) {
+    final expression = '$path.${segments[i].name}';
+    if (segments[i].isNullable) {
+      containers.add('$expression!');
+      guards.add('$expression != null');
+    } else {
+      containers.add(expression);
+    }
+    path = expression;
+  }
+  var inner = 'value as $leafType';
+  for (var i = segments.length - 2; i >= 0; i--) {
+    inner = '${containers[i]}.copyWith(${segments[i + 1].name}: $inner)';
+  }
+  final rebuilt = rebuild(
+    root,
+    segments.first.name,
+    segments.first.type,
+    value: inner,
+    cast: false,
+    localQualNames: localQualNames,
+  );
+  if (guards.isEmpty) return rebuilt;
+  return '${guards.join(' && ')} ? $rebuilt : entity';
 }

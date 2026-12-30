@@ -50,10 +50,12 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
     );
 
     final upcasterName = node.migrateWireName;
+    // issue #1450: the upcaster is referenced by its qualified NAME only —
+    // never a bare unbound `migrateWire` identifier. When no name is resolvable
+    // (the deprecated function-tear-off form, which callers should express via
+    // `migrateWireName:`) the getter yields null rather than an unbound ref.
     final migrateWireBody = upcasterName != null
         ? 'return $upcasterName;'
-        : (node.migrateWire ?? migrateWire) != null
-        ? 'return migrateWire;'
         : 'return null;';
 
     c.methods.add(
@@ -257,14 +259,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = refer('String'),
             ),
           )
-          ..body = Code(
-            "final name = jsonPointer.startsWith('/') "
-            '? jsonPointer.substring(1) : jsonPointer;\n'
-            'for (final field in fields) {\n'
-            '  if (field.name == name) return field;\n'
-            '}\n'
-            'return null;',
-          );
+          ..body = Code('return _descriptorByPointer(jsonPointer);');
       }),
     );
 
@@ -288,12 +283,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType('ZorphyPatch<$name>'),
             ),
           ])
-          ..body = Code(
-            'final mine = a.toWire().keys.toSet();\n'
-            'final theirs = b.toWire().keys.toSet();\n'
-            "return <String>{for (final key in mine.intersection(theirs)) "
-            "'/\$key'};",
-          );
+          ..body = Code('return a.conflictingPaths(b);');
       }),
     );
 

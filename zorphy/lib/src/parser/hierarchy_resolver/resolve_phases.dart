@@ -156,18 +156,19 @@ void _resolveSubtree(
   // Attach the RESOLVED segments of every dotted path component (issue
   // #1275): the emitter reads each hop's type and nullability from here, so a
   // nullable intermediate becomes a `?.` hop and the write bridge casts the
-  // leaf to its real type. The analyzer walk above validated the same paths;
-  // a component with an E007 gets no metadata and blocks generation anyway.
+  // leaf to its real type. issue #1450: a nested path that fails to resolve
+  // (e.g. a sealed non-copyable intermediate) is reported, not silently
+  // dropped, so generation fails with a clear diagnostic instead of emitting
+  // a broken write bridge.
   final resolvedIndexes = <ZorphyIndexIr>[
     for (final index in node.indexes)
       index.copyWith(
-        pathSegments: {
-          for (final component in index.fields)
-            if (component.contains('.'))
-              if (_resolveNestedIndexPath(declaration.element, component)
-                  case (:final problem, :final segments) when problem == null)
-                component: segments,
-        },
+        pathSegments: _resolveIndexPathSegments(
+          declaration.element,
+          index,
+          node.cleanName,
+          diagnostics,
+        ),
       ),
   ];
 
@@ -307,6 +308,17 @@ _resolveNestedIndexPath(ClassElement element, String component) {
           segments: List.unmodifiable(segments),
         );
       }
+      // issue #1450: a sealed intermediate with no copyWith cannot be rebuilt
+      // through by the write bridge — reject the path instead of emitting a
+      // broken `.copyWith` on the sealed root.
+      if (container.isSealed && container.getMethod('copyWith') == null) {
+        return (
+          problem:
+              'passes through sealed ${container.name} which has no '
+              'copyWith; the write bridge cannot rebuild through it',
+          segments: List.unmodifiable(segments),
+        );
+      }
       owner = container;
     }
     type = _instanceFieldType(owner, names[i]);
@@ -325,4 +337,33 @@ _resolveNestedIndexPath(ClassElement element, String component) {
     );
   }
   return (problem: null, segments: List.unmodifiable(segments));
+}
+
+/// Resolves one index's dotted components and attaches their segments,
+/// reporting (E007) any component that cannot be resolved — issue #1450: a
+/// sealed non-copyable intermediate must be a clear diagnostic, not a silently
+/// dropped path that would emit a broken `.copyWith` write bridge.
+Map<String, List<ZorphyIndexPathSegment>> _resolveIndexPathSegments(
+  ClassElement element,
+  ZorphyIndexIr index,
+  String nodeCleanName,
+  List<ZorphyDiagnostic> diagnostics,
+) {
+  final segments = <String, List<ZorphyIndexPathSegment>>{};
+  for (final component in index.fields) {
+    if (!component.contains('.')) continue;
+    final resolved = _resolveNestedIndexPath(element, component);
+    if (resolved.problem == null) {
+      segments[component] = resolved.segments;
+    } else {
+      diagnostics.add(
+        ZorphyDiagnostic(
+          code: ZorphyDiagnosticCode.e007InvalidIndex,
+          nodeName: nodeCleanName,
+          message: '$nodeCleanName index "$component": ${resolved.problem}',
+        ),
+      );
+    }
+  }
+  return segments;
 }

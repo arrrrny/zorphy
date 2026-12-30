@@ -16,6 +16,7 @@
 //   registry field AND no orphan descriptor class (the dead `_CDescriptor` is no
 //   longer emitted, so the analyzer stays clean).
 
+
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
@@ -41,6 +42,7 @@ ZorphyNodeIr _node(
   bool isUnion = false,
   Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?
   migrateWire,
+  String? migrateWireName,
 }) => ZorphyNodeIr(
   className: className,
   qualifiedName: 'test.dart#$className',
@@ -59,6 +61,7 @@ ZorphyNodeIr _node(
   schemaVersion: schemaVersion,
   isUnion: isUnion,
   migrateWire: migrateWire,
+  migrateWireName: migrateWireName,
   fields: fields,
   typeParameters: typeParameters,
 );
@@ -378,17 +381,30 @@ void main() {
     );
 
     test('the descriptor exposes schemaVersion and migrateWire', () {
-      final product = _node(
-        r'$Product',
+      // Bound name (migrateWireName): the getter returns a BOUND reference.
+      final named = _node(
+        r'$Named',
         fields: [_fld('id', 'String')],
         schemaVersion: 2,
+        migrateWireName: 'upcastProduct',
+      );
+      final namedCode = _render(_ir([named]));
+      expect(namedCode, contains('int get schemaVersion'));
+      expect(namedCode, contains('return 2;'));
+      expect(namedCode, contains('get migrateWire'));
+      expect(namedCode, contains('return upcastProduct;'));
+
+      // issue #1450: a migrateWire function with no resolvable name must NOT
+      // emit an unbound bare `migrateWire` identifier — the getter yields null
+      // instead (the deprecated tear-off form, express via migrateWireName).
+      final fn = _node(
+        r'$Fn',
+        fields: [_fld('id', 'String')],
         migrateWire: (raw, fromVersion) => raw,
       );
-      final code = _render(_ir([product]));
-      expect(code, contains('int get schemaVersion'));
-      expect(code, contains('return 2;'));
-      expect(code, contains('get migrateWire'));
-      expect(code, contains('return migrateWire;'));
+      final fnCode = _render(_ir([fn]));
+      expect(fnCode, contains('get migrateWire'));
+      expect(fnCode, isNot(contains('return migrateWire;')));
 
       final defaultProduct = _node(
         r'$DefaultProduct',
@@ -423,17 +439,17 @@ void main() {
       expect(code, contains('return Product.fromWire(raw, mode: mode);'));
     });
 
-    test('fieldByPath tolerates missing slashes and conflictingPaths '
-        'intersects wire keys', () {
+    test('fieldByPath routes through the resolver and conflictingPaths '
+        'delegates (issue #1450)', () {
       final product = _node(r'$Product', fields: [_fld('id', 'String')]);
       final code = _render(_ir([product]));
-      expect(code, contains("jsonPointer.startsWith('/')"));
-      expect(code, contains('? jsonPointer.substring(1)'));
-      expect(code, contains(': jsonPointer;'));
-      expect(code, contains('if (field.name == name) return field;'));
-      expect(code, contains('final mine = a.toWire().keys.toSet();'));
-      expect(code, contains('final theirs = b.toWire().keys.toSet();'));
-      expect(code, contains(r"'/$key'"));
+      // Fixed: fieldByPath delegates to the tokenized resolver (canonicalizes
+      // a missing leading slash); conflictingPaths delegates to the algebra
+      // (token-boundary changed-path intersection), not toWire() keys.
+      expect(code, contains('_descriptorByPointer(jsonPointer)'));
+      expect(code, isNot(contains("jsonPointer.startsWith('/')")));
+      expect(code, contains('a.conflictingPaths(b)'));
+      expect(code, isNot(contains('toWire().keys')));
     });
 
     test('principalKeyOf is emitted for a scalar identity only', () {
@@ -543,7 +559,7 @@ void main() {
               '(entity, value) => entity.copyWith(message: value as String)',
             ),
           );
-          expect(code, contains('jsonPointer.startsWith'));
+          expect(code, contains('_descriptorByPointer'));
         },
       );
 
@@ -699,4 +715,5 @@ void main() {
       });
     });
   });
+
 }

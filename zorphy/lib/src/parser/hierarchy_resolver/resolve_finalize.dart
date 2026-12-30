@@ -107,8 +107,21 @@ String? _principalKeyProblem(
   return null;
 }
 
-/// The declared type of the [key] field/getter on [element], or `null`.
+/// The declared type of the [key] field/getter on [element] or its
+/// supertypes, or `null`. issue #1450: the walk must cover `allSupertypes`, so
+/// an inherited field/principal key resolves instead of reporting "no such
+/// field" on the concrete element.
 DartType? _fieldType(ClassElement element, String key) {
+  final own = _declaredMemberType(element, key);
+  if (own != null) return own;
+  for (final supertype in element.allSupertypes) {
+    final t = _declaredMemberType(supertype.element as ClassElement, key);
+    if (t != null) return t;
+  }
+  return null;
+}
+
+DartType? _declaredMemberType(ClassElement element, String key) {
   final getter = element.getGetter(key);
   if (getter != null) return getter.returnType;
   return element.getField(key)?.type;
@@ -121,6 +134,17 @@ DartType? _fieldType(ClassElement element, String key) {
 /// emission with a `StateError`. Treating it as undeclared here reports
 /// ZORPHY_E007 with its fix hint instead (issue #996).
 DartType? _instanceFieldType(ClassElement element, String key) {
+  final own = _instanceMemberType(element, key);
+  if (own != null) return own;
+  // issue #1450: walk `allSupertypes` so an inherited field resolves.
+  for (final supertype in element.allSupertypes) {
+    final t = _instanceMemberType(supertype.element as ClassElement, key);
+    if (t != null) return t;
+  }
+  return null;
+}
+
+DartType? _instanceMemberType(ClassElement element, String key) {
   final getter = element.getGetter(key);
   if (getter != null && !getter.isStatic) return getter.returnType;
   final field = element.getField(key);

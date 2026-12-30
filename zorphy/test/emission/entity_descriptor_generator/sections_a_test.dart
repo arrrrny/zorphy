@@ -153,11 +153,14 @@ void main() {
       expect(_render(_ir([named])), contains('return migrateProduct;'));
 
       final plain = _node(r'$Order', fields: [_fld('id', 'String')]);
-      expect(
-        _render(_ir([plain]), migrateWire: (raw, fromVersion) => raw),
-        contains('return migrateWire;'),
+      // Deprecated tear-off with no resolvable name: the emitter must NOT emit
+      // an unbound bare `migrateWire` identifier — the getter yields null.
+      final plainCode = _render(
+        _ir([plain]),
+        migrateWire: (raw, fromVersion) => raw,
       );
-      expect(_render(_ir([plain])), contains('return null;'));
+      expect(plainCode, isNot(contains('return migrateWire;')));
+      expect(plainCode, contains('return null;'));
     });
 
     test('emits the key digest, field lookup and conflict path bodies', () {
@@ -172,8 +175,12 @@ void main() {
         contains("return _keySegment('sellerId', entity.sellerId) +"),
       );
       expect(code, contains("_keySegment('sku', entity.sku);"));
-      expect(code, contains('if (field.name == name) return field;'));
-      expect(code, contains("'/\$key'"));
+      expect(
+        code,
+        contains('Field<Listing, Object?>? fieldByPath(String jsonPointer)'),
+      );
+      expect(code, contains('return _descriptorByPointer(jsonPointer);'));
+      expect(code, contains('return a.conflictingPaths(b);'));
     });
 
     test('a computed principal key is not writable', () {
@@ -192,22 +199,25 @@ void main() {
   });
 
   group('EntityDescriptorGenerator._descriptorSectionsC', () {
-    test(
-      'fieldByPath strips the leading slash and matches a visible field',
-      () {
-        final product = _node(r'$Product', fields: [_fld('id', 'String')]);
-        expect(
-          _render(_ir([product])),
-          contains("jsonPointer.startsWith('/')"),
-        );
-      },
-    );
-
-    test('conflictingPaths intersects the patches\' wire keys', () {
+    test('fieldByPath routes through the tokenized resolver (issue #1450)', () {
       final product = _node(r'$Product', fields: [_fld('id', 'String')]);
       final code = _render(_ir([product]));
-      expect(code, contains('a.toWire().keys.toSet()'));
-      expect(code, contains('intersection(theirs)'));
+      // Fixed: the generated fieldByPath delegates to the combined-list
+      // resolver (flat + nested leaves, RFC 6901 tokenized, wire-aware)
+      // instead of the single naive `field.name == name` compare.
+      expect(code, contains('_descriptorByPointer(jsonPointer)'));
+      expect(code, contains('_descriptorAllFields'));
+      expect(code, isNot(contains('field.name == name')));
+    });
+
+    test('conflictingPaths delegates to ZorphyPatchAlgebra (issue #1450)', () {
+      final product = _node(r'$Product', fields: [_fld('id', 'String')]);
+      final code = _render(_ir([product]));
+      // Fixed: the descriptor delegates to the algebra (token-boundary
+      // changed-path intersection) instead of intersecting toWire() keys.
+      expect(code, contains('a.conflictingPaths(b)'));
+      expect(code, isNot(contains('toWire().keys')));
+      expect(code, isNot(contains('intersection(theirs)')));
     });
   });
 
@@ -273,6 +283,21 @@ void main() {
       final code = _render(_ir([input]));
 
       expect(code, isNot(contains('keyDigestOf')));
+    });
+  });
+
+  group('issue #1450 descriptor emission fixes', () {
+    test('migrateWire getter returns the bound qualified name', () {
+      final product = _node(
+        r'$Product',
+        fields: [_fld('id', 'String')],
+        migrateWireName: 'upcastProduct',
+      );
+      final code = _render(_ir([product]));
+      // Fix 3: a bound reference to the parsed upcaster, never an unbound
+      // bare `migrateWire` identifier.
+      expect(code, contains('return upcastProduct;'));
+      expect(code, isNot(contains('return migrateWire;')));
     });
   });
 }

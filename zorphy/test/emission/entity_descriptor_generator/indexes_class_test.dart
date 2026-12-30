@@ -149,4 +149,91 @@ void main() {
       contains('current: entity.current.copyWith(note: value as String?),'),
     );
   });
+
+  group('issue #1450 index emission fixes', () {
+    test('a nested path on a computed-getter root emits a valid setter', () {
+      // `current` is a computed getter, so the nested write bridge cannot
+      // rebuild through copyWith; the generated setter must still be valid
+      // code (a lambda returning the entity), never a bare `entity` body under
+      // lambda=false (`{ entity }`).
+      final node = ZorphyNodeIr(
+        className: r'$Listing',
+        qualifiedName: r'test.dart#$Listing',
+        cleanName: 'Listing',
+        archetype: ArchetypeKind.entity,
+        isSealedRoot: true,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: true,
+        superTypes: const [],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'kind',
+        discriminatorValue: 'listing',
+        principalKeyFields: const ['id'],
+        indexes: [
+          ZorphyIndexIr(
+            fields: const ['current.note'],
+            pathSegments: const {
+              'current.note': [
+                ZorphyIndexPathSegment(
+                  name: 'current',
+                  type: r'$PriceCurrent',
+                  isNullable: false,
+                ),
+                ZorphyIndexPathSegment(
+                  name: 'note',
+                  type: 'String',
+                  isNullable: false,
+                ),
+              ],
+            },
+          ),
+        ],
+        fields: const [ZorphyFieldIr(name: 'id', type: 'String')],
+        computedGetters: const [
+          ZorphyUserMemberIr(
+            name: 'current',
+            isFactory: false,
+            returnType: r'$PriceCurrent',
+            typeParameters: const [],
+            parameters: const [],
+            bodySource: '',
+            bodyIsLambda: false,
+          ),
+        ],
+      );
+      final emitted = _compose(node);
+      expect(emitted, isNot(contains('{ entity }')));
+    });
+
+    test('an index component emits the field wire name (issue #1450)', () {
+      final node = ZorphyNodeIr(
+        className: r'$Listing',
+        qualifiedName: r'test.dart#$Listing',
+        cleanName: 'Listing',
+        archetype: ArchetypeKind.entity,
+        isSealedRoot: true,
+        isAbstractIntermediate: false,
+        isConcreteLeaf: true,
+        superTypes: const [],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+        discriminatorKey: 'kind',
+        discriminatorValue: 'listing',
+        principalKeyFields: const ['id'],
+        indexes: const [
+          ZorphyIndexIr(fields: ['sku']),
+        ],
+        fields: const [
+          ZorphyFieldIr(name: 'id', type: 'String'),
+          ZorphyFieldIr(name: 'sku', type: 'String', wireName: 'itemSku'),
+        ],
+      );
+      final emitted = _compose(node);
+      // Fix: the component's ZorphyField uses the field's wire name, not the
+      // Dart name, for the wire key.
+      expect(emitted, contains("jsonKey: 'itemSku'"));
+      expect(emitted, contains("name: 'sku'"));
+    });
+  });
 }
