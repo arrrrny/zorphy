@@ -94,10 +94,13 @@ const int mutationBacklogBudget = 0;
 ///
 /// This batch re-sorted the #1441 block into ledger order and graded three
 /// new files (`entity_fields_generator_internal.dart`,
-/// `intent_emitter/decode.dart`, `tools.dart`), net +3 ledger rows; the
-/// ungraded queue measured 131 before and 128 after, so the ceiling follows
-/// the measurement: 132 -> 128, written reason per AGENTS.md rule 7 (PR #1712).
-const int mutationUngradedBudget = 128;
+/// `intent_emitter/decode.dart`, `tools.dart`), net +3 ledger rows. The #1712
+/// equality partition then added three scoped-but-ungraded part files
+/// (`equality/collections.dart`, `core.dart`, `hash.dart`, 180 mutants) to the
+/// manifest without grading them, so the queue is 131, not 128; the ceiling
+/// follows the measurement to 131 with this written reason per AGENTS.md rule 7
+/// (PR #1712), and the ratchet walks it down when that batch is swept.
+const int mutationUngradedBudget = 131;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
