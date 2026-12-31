@@ -51,12 +51,16 @@ String _stripCommentsAndStrings(String src) {
   while (idx < n) {
     final c = src[idx];
     if (c == '/' && idx + 1 < n && src[idx + 1] == '/') {
-      while (idx < n && src[idx] != '\n') idx++;
+      while (idx < n && src[idx] != '\n') {
+        idx++;
+      }
       continue;
     }
     if (c == '/' && idx + 1 < n && src[idx + 1] == '*') {
       idx += 2;
-      while (idx + 1 < n && !(src[idx] == '*' && src[idx + 1] == '/')) idx++;
+      while (idx + 1 < n && !(src[idx] == '*' && src[idx + 1] == '/')) {
+        idx++;
+      }
       idx = (idx + 1 < n) ? idx + 2 : idx;
       continue;
     }
@@ -69,7 +73,6 @@ String _stripCommentsAndStrings(String src) {
     if (idx < n && (src[idx] == '\'' || src[idx] == '"')) {
       final q = src[idx];
       if (idx + 2 < n && src[idx + 1] == q && src[idx + 2] == q) {
-        final triple = q * 3;
         idx += 3;
         while (idx < n) {
           if (src[idx] == '\\') {
