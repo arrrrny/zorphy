@@ -129,6 +129,19 @@ void main() {
     expect(code, contains("map['schemaVersion'] = 2;"));
   });
 
+  test('a declared schemaVersion field suppresses the envelope (#1692)', () {
+    // The declared field owns the reserved wire key, so the envelope line is
+    // not emitted even at schemaVersion > 1 — the declared-field guard the
+    // typed envelope emission reads.
+    final code = _emitNode(_nodeV(schemaVersion: 2), {
+      r'$Record': const [
+        BoundaryField(name: 'schemaVersion', type: 'int'),
+        BoundaryField(name: 'a', type: 'String'),
+      ],
+    });
+    expect(code, isNot(contains("map['schemaVersion'] = 2;")));
+  });
+
   test('schemaVersion == 1 writes no envelope', () {
     final code = _emitNode(_nodeV(schemaVersion: 1), {
       r'$Record': const [BoundaryField(name: 'a', type: 'String')],

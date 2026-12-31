@@ -137,7 +137,15 @@ void main() {
         principalKeyFields: ['sellerId', 'sku'],
         fields: [_fld('sellerId', 'String'), _fld('sku', 'String')],
       );
-      expect(_render(_ir([single])), contains('get principalKeyField {'));
+      final singleCode = _render(_ir([single]));
+      expect(singleCode, contains('get principalKeyField {'));
+      expect(
+        singleCode,
+        contains('return principalKeyFields.single;'),
+        reason:
+            'the single-key getter body is the typed .single return '
+            '(#1692 conversion)',
+      );
       expect(
         _render(_ir([composite])),
         isNot(contains('get principalKeyField {')),

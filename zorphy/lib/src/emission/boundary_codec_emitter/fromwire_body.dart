@@ -205,7 +205,7 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
           '}',
         )
       else
-        const Code('var rawMap = raw;'),
+        declareVar('rawMap').assign(refer('raw')).statement,
       // Recursion guard (issue #384): a self-referencing tree decoded without a
       // depth bound would recurse until the isolate overflows. Bail with a
       // structured `max_depth_exceeded` violation BEFORE reading any field,
@@ -272,11 +272,16 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       if (field.ignore) {
         if (field.defaultValue == null && !field.isNullable) {
           body.add(
-            Code(
-              "violations.add(FieldViolation(path: '/${field.wireKey}', "
-              "expected: 'an ignored field needs a constructor default or a "
-              "nullable type', actual: 'none', code: 'ignored_field'));",
-            ),
+            refer('violations').property('add').call([
+              refer('FieldViolation').call(const [], {
+                'path': literalString('/${field.wireKey}'),
+                'expected': literalString(
+                  'an ignored field needs a constructor default or a nullable type',
+                ),
+                'actual': literalString('none'),
+                'code': literalString('ignored_field'),
+              }),
+            ]).statement,
           );
         }
         continue;
