@@ -1,38 +1,35 @@
----
-feature: 1692-typed-codebuilder-emission
-loop: outside-in
-spec_criteria: 4
-suite_baseline: green
----
-# Test List — 1692: convert convertible raw `Code(...)` emission residuals to typed `code_builder` AST
+# TDD test list — 1692: convert raw `Code(...)` residuals to typed `code_builder` AST
 
-Backfilled (issue #392, scope B). RED/GREEN evidence lives in `tdd/cycle-log.md`.
+The increment converts convertible raw `Code(` residuals in the named emission
+files to typed `code_builder` 4.13.0 nodes and keeps the emitted output
+byte-identical (the boundary/descriptor goldens are the oracle). Irreducible
+sites (runtime-interpolated strings, String-seam/helper contracts in unnamed
+files, `Parameter.defaultTo`, formatting-drift blocks) stay and are named per
+file in `zorphy/test/emission/raw_code_conversion_guard_test.dart`. Full
+per-cycle evidence is in `tdd/cycle-log.md`.
 
-## Outer loop: acceptance behaviors
+| # | Behavior | Test file | State |
+|---:|---|---|---|
+| 1 | The conversion guard pins the irreducible residual counts per emission file: `towire_body.dart` 4 (line 29 runtime interpolation; lines 110/116/133 blocked on the unnamed `encode.dart` `_wireExpression` String helper), `fromwire_body.dart` 24, `sections_a.dart` 5 (85 fieldDescriptor String-seam, 140 `_validateKeyBody` helper in unnamed `key_helpers.dart`, 191 `_keySegmentBody` runtime interpolation, 215/254 formatting-deferred) | `zorphy/test/emission/raw_code_conversion_guard_test.dart` | green (guard passes at the pinned irreducible counts) |
+| 2 | The total raw-`Code(` ratchet across the emission files stays ≤ 270 as conversions land | `zorphy/test/emission/raw_code_ratchet_test.dart` | green (ratchet green after each cycle) |
+| 3 | `towire_body.dart` line 70: the baked `schemaVersion` write emits `map['schemaVersion'] = <n>;` from a typed `literalNum` assign — behavior identical, emitted text byte-identical | `zorphy/test/emission/boundary_codec_emitter/towire_body_test.dart` | green (paired tests incl. "schemaVersion > 1 with no declared field writes the envelope") |
+| 4 | `fromwire_body.dart` lines 208/275: the else-arm `rawMap` assignment and the ignored-field `violations.add(FieldViolation(...))` invoke are typed nodes — behavior identical, emitted text byte-identical (line 32 dispatch `tag` reverted as formatting-drift) | `zorphy/test/emission/boundary_codec_emitter/fromwire_body_test.dart` | green (paired tests pass; line-32 revert restored the dispatch golden) |
+| 5 | `sections_a.dart` line 100: the `principalKeyField` getter body is `principalKeyFields.single` via `refer(...).property('single').returned.statement` — descriptor emission byte-identical | `zorphy/test/emission/entity_descriptor_generator/sections_a_test.dart` | green (19 paired tests incl. `keyDigestOf` and the `_descriptorSectionsA` body test) |
+| 6 | The boundary codec goldens (32/32, incl. the schemaVersion-envelope golden) stay byte-identical after the `towire_body`/`fromwire_body` conversions | `zorphy/test/golden/boundary_codec_golden_test.dart` | green (32/32 after cycles 1–2) |
+| 7 | The entity/value descriptor goldens (21/21) stay byte-identical after the `sections_a` conversion | `zorphy/test/golden/entity_and_value_golden_test.dart` | green (21/21 after cycle 3) |
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| A1 | `towire_body.dart` emits the baked schemaVersion envelope write through typed `code_builder` nodes (`map['schemaVersion'] = <n>;`), and a declared `schemaVersion` field still suppresses the envelope at schemaVersion > 1 | #1692 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/towire_body_test.dart` |
-| A2 | `fromwire_body.dart` emits the plain `var rawMap = raw;` else-arm and the typed `ignored_field` `FieldViolation` through typed `code_builder` nodes; a declared schemaVersion field keeps the plain alias | #1692 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/fromwire_body_test.dart` |
-| A3 | `sections_a.dart` emits the single-key `principalKeyField` getter body as the typed `principalKeyFields.single` return | #1692 | unit | DONE | `zorphy/test/emission/entity_descriptor_generator/sections_a_test.dart` |
-| A4 | the converted emission stays byte-identical to the pinned boundary and descriptor goldens | #1692 | unit | DONE | `zorphy/test/golden/boundary_codec_golden_test.dart`, `zorphy/test/golden/entity_and_value_golden_test.dart` |
+## Verification pass
 
-## Inner loop: unit behaviors
+The per-cycle commands that proved each row are recorded in `tdd/cycle-log.md`
+(cycles 1–3: guard GREEN at the pinned counts, ratchet GREEN ≤ 270, paired
+tests green, goldens byte-identical, `dart analyze` and `dart format` clean).
+Remaining sections_a sites are named in the guard as irreducible or
+formatting-deferred, and line 32 of `fromwire_body.dart` is deferred as
+formatting-drift, not API-absence.
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| N1 | the raw `Code(` count in each converted residual file equals its irreducible set — `towire_body.dart` = 4, `fromwire_body.dart` = 24, `sections_a.dart` = 5 — so a returning raw template and a skipped conversion both fail | #1692 | unit | DONE | `zorphy/test/emission/raw_code_conversion_guard_test.dart` |
-| N2 | the residual raw `Code(` ratchet stays at or below 270 | #1692 | unit | DONE | `zorphy/test/emission/raw_code_ratchet_test.dart` |
-| N3 | the paired emitter test files for the touched emitters stay green | #1692 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/towire_body_test.dart`, `zorphy/test/emission/boundary_codec_emitter/fromwire_body_test.dart`, `zorphy/test/emission/entity_descriptor_generator/sections_a_test.dart` |
+## Not in this PR
 
-## Out of scope
-
-- Converting the irreducible/deferred raw `Code(` sites named per file in
-  `zorphy/test/emission/raw_code_conversion_guard_test.dart` (runtime-interpolated
-  strings, String-seam/helper contracts in unnamed files, `Parameter.defaultTo`,
-  formatting-drift blocks).
-
-## Verification commands
-
-- Guard + paired suites: `cd zorphy && dart test -j 2 test/emission/raw_code_conversion_guard_test.dart test/emission/raw_code_ratchet_test.dart test/emission/boundary_codec_emitter/towire_body_test.dart test/emission/boundary_codec_emitter/fromwire_body_test.dart test/emission/entity_descriptor_generator/sections_a_test.dart`
-- Goldens: `cd zorphy && dart test -j 2 test/golden/boundary_codec_golden_test.dart test/golden/entity_and_value_golden_test.dart`
+The irreducible String-seam/helper contracts and `Parameter.defaultTo` blocks
+stay raw by design; the formatting-deferred `sections_a` sites (215/254) and
+the `fromwire_body.dart` line 32 dispatch formatting wait for a clean typed
+rebuild verified against the descriptor goldens.

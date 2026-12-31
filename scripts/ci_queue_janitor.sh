@@ -26,9 +26,9 @@
 #                               [--dry-run] [--max-age-hours <n>]
 #                               [--limit <n>]
 #
-# `--repo` defaults to $GITHUB_REPOSITORY. `--owner` without `--repo` cleans
-# every repo that owner owns (account-wide): the local account scheduler uses
-# that form. `--limit` becomes the engine's `--cap` (mutations per invocation,
+# With neither `--repo` nor `--owner` the target defaults to $GITHUB_REPOSITORY.
+# `--owner` without `--repo` cleans every repo that owner owns (account-wide):
+# the local account scheduler uses that form. `--limit` becomes the engine's `--cap` (mutations per invocation,
 # cancels first). `--max-age-hours` is forwarded to the engine when it knows
 # the flag; an older engine falls back to supersession-only with a warning.
 #
@@ -70,9 +70,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-# `--owner` without `--repo` is account-wide: only default REPO from
-# GITHUB_REPOSITORY when no --owner was given, so the local account scheduler
-# (the `--owner` form) is not silently pinned to the current repository.
+# Default to the current repository only when neither --repo nor --owner is
+# given. `--owner` without `--repo` is account-wide and must not be scoped by
+# GITHUB_REPOSITORY (which CI sets), or the account-wide janitor would collapse
+# to the current repo — see ci_queue_janitor_test.dart.
 if [ -z "$REPO" ] && [ -z "$OWNER_ARG" ]; then
     REPO="${GITHUB_REPOSITORY:-}"
 fi
