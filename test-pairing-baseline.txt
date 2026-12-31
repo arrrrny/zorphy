@@ -8,7 +8,6 @@ zorphy/lib/src/cli/services/version_checker_internal.dart
 zorphy/lib/src/contract_test/sample_value_ast_builder_internal.dart
 zorphy/lib/src/emission/boundary_codec_emitter/private_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter/read_field.dart
-zorphy/lib/src/emission/entity_descriptor_generator/diff_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/key_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/public_api.dart
 zorphy/lib/src/emission/entity_descriptor_generator/statics.dart
@@ -42,4 +41,3 @@ zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
-zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart

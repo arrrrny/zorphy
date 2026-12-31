@@ -699,6 +699,7 @@ RELEASE_PATHS=(
     "website/src/content/docs/guides/intro.md"
     "zorphy_annotation/pubspec.yaml"
     "zorphy_annotation/CHANGELOG.md"
+    "zorphy_annotation/lib/src/version.dart"
     "zorphy/pubspec.yaml"
     "zorphy/lib/src/version.dart"
     "zorphy/CHANGELOG.md"
