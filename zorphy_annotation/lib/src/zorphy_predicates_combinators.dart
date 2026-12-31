@@ -195,7 +195,7 @@ int _compareSortValues(
     }
   }
   return descending ? -result : result;
-}}
+}
 
 /// A typed ordering over an entity's COMPOSITE principal key (zorphy#997).
 ///
