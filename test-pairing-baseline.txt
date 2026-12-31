@@ -11,7 +11,6 @@ zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dar
 zorphy_annotation/lib/src/zorphy_field/extensions_and_index.dart
 zorphy_migrator/lib/src/exchangeable_detector_internal.dart
 zorphy/lib/builder.dart
-zorphy/lib/src/canonical_json.dart
 zorphy/lib/src/cli/entity_creator/enum_helpers.dart
 zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
