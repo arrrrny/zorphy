@@ -97,7 +97,10 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
             ..name = 'principalKeyField'
             ..type = MethodType.getter
             ..returns = referType('ZorphyDescriptorField<$name, Object?>')
-            ..body = refer('principalKeyFields').property('single').returned.statement;
+            ..body = refer('principalKeyFields')
+                .property('single')
+                .returned
+                .statement;
         }),
       );
     }

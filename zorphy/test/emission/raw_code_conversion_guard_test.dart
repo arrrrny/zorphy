@@ -80,8 +80,7 @@ void main() {
       );
     });
 
-    test('fromwire_body.dart leaves only its irreducible/deferred templates (24)',
-        () {
+    test('fromwire_body.dart leaves only its irreducible/deferred templates (24)', () {
       // Remaining 24 after this increment converts line 208 (`var rawMap =
       // raw;` else-arm) and line 275 (the ignored-field `violations.add`) to
       // typed code_builder. Line 190 is the multi-line schemaVersion envelope
@@ -112,8 +111,7 @@ void main() {
       );
     });
 
-    test('sections_a.dart leaves only its irreducible/deferred templates (5)',
-        () {
+    test('sections_a.dart leaves only its irreducible/deferred templates (5)', () {
       // Remaining 5 after this increment converts line 100 (`return
       // principalKeyFields.single;`):
       //  - 85 principalKeyFields: the elements are the `fieldDescriptor`
