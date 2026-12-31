@@ -51,7 +51,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CI_VERSION="${ZURAFFA_CI_VERSION:-^1.5.7}"
 JANITOR_TIMEOUT_SECONDS="${JANITOR_TIMEOUT_SECONDS:-600}"
 
-REPO="${GITHUB_REPOSITORY:-}"
+REPO=""
 OWNER_ARG=""
 DRY_RUN=0
 CAP="${JANITOR_CAP:-1000}"
@@ -69,6 +69,13 @@ while [ $# -gt 0 ]; do
         *) echo "ci_queue_janitor: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# `--owner` without `--repo` is account-wide: only default REPO from
+# GITHUB_REPOSITORY when no --owner was given, so the local account scheduler
+# (the `--owner` form) is not silently pinned to the current repository.
+if [ -z "$REPO" ] && [ -z "$OWNER_ARG" ]; then
+    REPO="${GITHUB_REPOSITORY:-}"
+fi
 
 [ -n "$REPO" ] || [ -n "$OWNER_ARG" ] || { echo "ci_queue_janitor: no --repo, --owner or GITHUB_REPOSITORY" >&2; exit 2; }
 command -v dart >/dev/null 2>&1 || { echo "ci_queue_janitor: dart is required" >&2; exit 2; }
