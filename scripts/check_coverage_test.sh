@@ -65,7 +65,10 @@ mkpkg zorphy "$WORK"
 run() {
   local out="$1" min="$2"; shift 2
   set +e
-  env "$@" bash "$WORK/scripts/check_coverage.sh" --min "$min" > "$out" 2>&1
+  # Unset any inherited ZCI_OFF_PLATFORM before applying this scenario's
+  # assignments, so B/D stay on-platform unless the scenario overrides it.
+  # A/C/E pass ZCI_OFF_PLATFORM=macos explicitly and keep it.
+  env -u ZCI_OFF_PLATFORM "$@" bash "$WORK/scripts/check_coverage.sh" --min "$min" > "$out" 2>&1
   echo $? > "$out.rc"
   set -e
 }
@@ -87,7 +90,7 @@ check "on-platform floor shortfall still fails (exit 1)" 1 "$WORK/b.out" ""
 # false "inconclusive" (a passing run must not be reported as inconclusive)
 run "$WORK/c.out" 40 ZORPHY_COVERAGE_PACKAGE=zorphy ZCI_OFF_PLATFORM=macos
 check "off-platform but floor met passes (exit 0)" 0 "$WORK/c.out" ""
-if grep -q 'zci-off-platform-inconclusive' "$WORK/c.out"; then
+if grep -q -e 'zci-off-platform-inconclusive' -e 'COVERAGE INCONCLUSIVE' "$WORK/c.out"; then
   echo "FAIL: false inconclusive on a passing off-platform run"; fail=1
 else
   echo "PASS: no false inconclusive when the floor is met"
@@ -97,7 +100,7 @@ fi
 # still exits 0 with no inconclusive (the common case is untouched)
 run "$WORK/d.out" 40 ZORPHY_COVERAGE_PACKAGE=zorphy
 check "on-platform floor met passes (exit 0)" 0 "$WORK/d.out" ""
-if grep -q 'zci-off-platform-inconclusive' "$WORK/d.out"; then
+if grep -q -e 'zci-off-platform-inconclusive' -e 'COVERAGE INCONCLUSIVE' "$WORK/d.out"; then
   echo "FAIL: false inconclusive on an on-platform pass"; fail=1
 else
   echo "PASS: on-platform pass is not mislabeled inconclusive"

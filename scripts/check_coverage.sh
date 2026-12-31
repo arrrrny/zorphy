@@ -162,9 +162,15 @@ for pkg in "${PACKAGES[@]}"; do
     # check below.
     set +e
     ( cd "$ROOT_DIR/$pkg" && "${ZCI_CMD[@]}" coverage --min "$pkg_min" --lcov "$lcov" ) 2>&1 | tee "$out_file"
-    rc="${PIPESTATUS[0]}"
+    ps=("${PIPESTATUS[@]}")
     set -e
-    if [ "$rc" -eq 0 ]; then
+    rc="${ps[0]}"
+    tee_rc="${ps[1]}"
+    if [ "$tee_rc" -ne 0 ]; then
+        # The capture stream failed; the engine's verdict cannot be trusted
+        # (the marker check reads the capture), so fail closed.
+        fail=1
+    elif [ "$rc" -eq 0 ]; then
         continue
     elif [ "$rc" -eq 1 ] && grep -q -- "$off_platform_marker" "$out_file"; then
         # Off-platform-calibrated floor shortfall: platform-inconclusive, not a
