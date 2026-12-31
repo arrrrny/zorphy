@@ -10,15 +10,35 @@
 @Timeout(Duration(minutes: 4))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
 import 'package:package_config/package_config.dart';
+import 'package:source_gen/source_gen.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
 
 import '../support/shared_part_builder_harness.dart';
+
+/// Counts `readAsString` calls on the build input, so a test can prove the
+/// input is not re-read from disk once the AST is available (#1587).
+class _CountingBuildStep extends CapturingBuildStep {
+  _CountingBuildStep(
+    Resolver resolver,
+    Map<String, String> initialDigests, {
+    AssetId? inputId,
+  }) : super(resolver, initialDigests, inputId: inputId);
+
+  int inputReads = 0;
+
+  @override
+  Future<String> readAsString(AssetId id, {Encoding encoding = utf8}) async {
+    if (id == inputId) inputReads++;
+    return super.readAsString(id, encoding: encoding);
+  }
+}
 
 void main() {
   late Directory tempDir;
@@ -280,4 +300,67 @@ class \$ShapeTriangle extends \$Shape {
       expect(output.trim().isNotEmpty, isTrue);
     },
   );
+
+  test('#1587: the input library is not re-read via readAsString once the AST '
+      'is available', () async {
+    write('nodes.dart', '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+''');
+    // SingleLibraryResolver carries the resolved CompilationUnit, so the
+    // builder's AST-based path (canInspect == true) is exercised — the path
+    // where _validatePartDirective must reuse the parsed AST instead of
+    // re-reading the source. Before the #1587 fix this reads the input once;
+    // after it, zero times.
+    final resolver = await resolveSharedPartRootResolver(
+      tempDir.path,
+      'nodes.dart',
+    );
+    final buildStep = _CountingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
+    await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
+    expect(
+      buildStep.written.containsKey('lib/nodes.zorphy.dart'),
+      isTrue,
+      reason: 'the build did not emit the colocated part',
+    );
+    expect(
+      buildStep.inputReads,
+      0,
+      reason:
+          '_validatePartDirective re-read the input via readAsString even '
+          'though the AST was already resolved (#1587); it must reuse the '
+          'parsed CompilationUnit instead.',
+    );
+  });
+
+  test('#1587: a missing part directive with the AST available throws and '
+      'does not re-read the input', () async {
+    write('nodes.dart', '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+'''); // deliberately no `part 'nodes.zorphy.dart';`
+    final resolver = await resolveSharedPartRootResolver(
+      tempDir.path,
+      'nodes.dart',
+    );
+    final buildStep = _CountingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
+    await expectLater(
+      zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep),
+      throwsA(isA<InvalidGenerationSourceError>()),
+    );
+    expect(
+      buildStep.inputReads,
+      0,
+      reason: 'the AST path threw before re-reading the input (#1587)',
+    );
+  });
 }

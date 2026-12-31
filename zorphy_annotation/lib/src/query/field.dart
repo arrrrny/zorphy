@@ -20,6 +20,22 @@ class Field<TEntity, TValue> {
   const Field(this.name, [this.getValue, this.setValue]);
 }
 
+/// Reads [field]'s value from [item] through the descriptor's getter.
+///
+/// A descriptor without a getter cannot be evaluated in memory; this throws a
+/// [StateError] naming the field instead of a raw null-check [TypeError] from
+/// `field.getValue!`. The query filters and `Sort` share this read, so a
+/// getter-less field fails the same way everywhere (zorphy#1574).
+TValue readField<TEntity, TValue>(Field<TEntity, TValue> field, TEntity item) {
+  final getValue = field.getValue;
+  if (getValue == null) {
+    throw StateError(
+      'Field "${field.name}" has no getValue; it cannot be evaluated in memory.',
+    );
+  }
+  return getValue(item);
+}
+
 /// The descriptor-facing name for [Field] that generated code emits.
 ///
 /// A generated `.zorphy.dart` part is directive-free: it can only name symbols

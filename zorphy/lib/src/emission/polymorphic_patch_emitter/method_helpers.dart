@@ -101,6 +101,19 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
     final bare = nullable
         ? trimmed.substring(0, trimmed.length - 1).trim()
         : trimmed;
+    // A nullable ENUM map key is refused (issue #1566): a JSON object cannot
+    // carry a null key, so emitting `key == null ? null : EnumName(key!).name`
+    // threw JsonUnsupportedObjectError on encode and dropped the entry on
+    // decode. Reject the key type instead of emitting broken code. Non-nullable
+    // enum keys and non-enum keys are untouched.
+    if (nullable && enumTypes.contains(bare)) {
+      throw StateError(
+        'patch codec: map key type "$trimmed" is a nullable enum; a JSON object '
+        'cannot carry a null key, so the generated patch would throw '
+        'JsonUnsupportedObjectError on encode and silently drop the entry on '
+        'decode. Use a non-nullable enum key or an explicit sentinel.',
+      );
+    }
     if (enumTypes.contains(bare)) {
       // `EnumName` is the SDK extension on `Enum`, so a nullable key (`E?`)
       // must be null-guarded before the call: `E?` is not assignable to `Enum`.
@@ -137,11 +150,22 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
   }) {
     if (type.endsWith('?')) {
       final bare = type.substring(0, type.length - 1).trim();
+      // A nullable ENUM map key is refused (issue #1566) — same diagnostic as
+      // the encode arm: a JSON object cannot carry a null key. Non-nullable
+      // enum keys and non-enum keys still null-guard as before.
+      if (enumTypes.contains(bare)) {
+        throw StateError(
+          'patch codec: map key type "$type" is a nullable enum; a JSON object '
+          'cannot carry a null key, so the generated patch would throw '
+          'JsonUnsupportedObjectError on encode and silently drop the entry on '
+          'decode. Use a non-nullable enum key or an explicit sentinel.',
+        );
+      }
       return '($value == null ? null : '
           '${_readKeyValue(bare, value, path, enumTypes, mode: mode, unknownEnumValue: unknownEnumValue)})';
     }
     if (enumTypes.contains(type)) {
-      final fallback = _enumFallbackFor(unknownEnumValue, type);
+      final fallback = enumFallbackFor(unknownEnumValue, type);
       return 'ZorphyPatchWire.enumByName<$type>('
           '$type.values, $value, $path, violations, '
           '${fallback != null ? 'unknownValue: $fallback, ' : ''}'
