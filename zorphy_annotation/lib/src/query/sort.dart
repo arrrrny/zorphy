@@ -22,10 +22,13 @@ class Sort<TEntity> {
   };
 
   /// Compares two items based on this sort configuration.
-  /// Requires [field.getValue] to be defined.
+  ///
+  /// Reads each value through the shared safe field read ([readField]), so a
+  /// descriptor without a getter throws a [StateError] naming the field instead
+  /// of a null-check [TypeError] from dereferencing `getValue!` (zorphy#1574).
   int compare(TEntity a, TEntity b) {
-    final valA = field.getValue!(a);
-    final valB = field.getValue!(b);
+    final valA = readField(field, a);
+    final valB = readField(field, b);
 
     if (valA == valB) return 0;
     if (valA == null) return descending ? 1 : -1;
