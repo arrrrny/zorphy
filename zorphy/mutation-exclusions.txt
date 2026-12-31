@@ -18,11 +18,5 @@
 #
 # <path><TAB><reason>
 lib/src/emission/archetype_composer.dart	composes the archetype and spawns a compiler while emitting: the sweep never returns (measured at 578s, 1 of 4 mutants survived)
-lib/src/emission/boundary_codec_emitter.dart	emits boundary codecs and runs build_runner while emitting: one mutant then no return (measured, no report at 3600s)
-lib/src/emission/entity_fields_generator.dart	runs build_runner per mutant: the sweep never returns (measured, no report at 3600s)
 lib/src/emission/lens_emitter.dart	emits lens code and spawns a compiler: the sweep never returns (measured at 829s, 16 of 16 mutants survived)
 lib/src/emission/mock_fixture_emitter.dart	runs build_runner per mutant: the sweep never returns (measured, no report at 1800s)
-lib/src/emission/polymorphic_class_emitter.dart	emits the polymorphic class and spawns a compiler: the sweep never returns (measured, no report at 3600s)
-lib/src/emission/polymorphic_matcher_emitter.dart	emits the matcher and spawns a compiler: the sweep never returns (measured, no report at 3600s)
-lib/src/emission/polymorphic_morphing_emitter.dart	emits the morphing surface and spawns a compiler: the sweep never returns (measured, no report at 3600s)
-lib/src/emission/construct_mode.dart	emits the construct-mode dispatch and spawns a compiler while emitting: the cheap ladder does not return (measured: full ladder at 25% after 7m, ETA ~11m/mutant; same category as the sibling compiler-spawn exclusions)
