@@ -62,8 +62,7 @@ int _countRawCode(String relPath) {
 
 void main() {
   group('raw Code( conversion guard (#1692 increment)', () {
-    test('towire_body.dart leaves only its irreducible templates (4)',
-        () {
+    test('towire_body.dart leaves only its irreducible templates (4)', () {
       // Remaining: 29 (runtime `$depth`/`$maxDepth` interpolation in the
       // max_depth_exceeded reason string — no InterpolatedString node, `+`
       // drifts the golden), 110/116/133 (the map writes whose `$value` comes
@@ -74,9 +73,39 @@ void main() {
       expect(
         _countRawCode('boundary_codec_emitter/towire_body.dart'),
         4,
-        reason: 'towire_body.dart raw Code( count is '
-        '${_countRawCode('boundary_codec_emitter/towire_body.dart')}, '
-        'expected 4 irreducible (see the file header).',
+        reason:
+            'towire_body.dart raw Code( count is '
+            '${_countRawCode('boundary_codec_emitter/towire_body.dart')}, '
+            'expected 4 irreducible (see the file header).',
+      );
+    });
+
+    test('fromwire_body.dart leaves only its irreducible/deferred templates (23)', () {
+      // Remaining 23 after this increment converts lines 190, 208 (`var rawMap
+      // = raw;` in both schemaVersion arms) and 275 (the ignored-field
+      // `violations.add`) to typed code_builder:
+      //  - runtime-interpolated generated strings (148 `'$runtimeType'`,
+      //    214 `'depth <= $maxDepth'`/`'depth $depth'`): no InterpolatedString
+      //    node, and `+` drifts the golden text — irreducible;
+      //  - multi-line blocks with hand-written indentation (33-76 dispatch,
+      //    135 brace-less if, 226 intent guard, 253-269 strict mode, 298 inline
+      //    if-block): the emitter's block/brace formatting does not reproduce
+      //    the templates' exact bytes — irreducible-for-byte-identical;
+      //  - line 32 (tag declaration): the typed `declareFinal`+type double-
+      //    spaces and `index()` multilines the brackets in this position
+      //    (measured golden diff: `final  Object?  tag = raw  [\n'kind'\n];`),
+      //    so it does not convert byte-identically this slice — deferred;
+      //  - lines 78/342 (`return BoundaryErr<T>`/`BoundaryOk<T>(...)`): single
+      //    statements but their type argument is a possibly-generic resultType,
+      //    which the 4.13 invoke typeArguments (List<Reference>) cannot express
+      //    in one construction — deferred.
+      expect(
+        _countRawCode('boundary_codec_emitter/fromwire_body.dart'),
+        23,
+        reason:
+            'fromwire_body.dart raw Code( count is '
+            '${_countRawCode('boundary_codec_emitter/fromwire_body.dart')}, '
+            'expected 23 after converting 190/208/275 (see the test header).',
       );
     });
   });
