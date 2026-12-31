@@ -151,3 +151,41 @@ reachable in this code_builder version.)
 `zorphy/lib/src/emission/emission_name_helpers.dart`,
 `.../boundary_codec_emitter/{fromwire,towire}_body.dart`,
 `.../entity_descriptor_generator/sections_a.dart`.
+
+---
+
+## Cycle 5 — emission_name_helpers_test.dart: the helper's own pair (#1713)
+
+The three emitter pairs (towire_body / fromwire_body / sections_a) and Cycle 4's
+RED record landed on master via 1737ed1a (pool task 4832f247). The one remaining
+gap the #1710 review named: the helper's own pair,
+`zorphy/test/emission/emission_name_helpers_test.dart`, did not exercise
+`escapedStringLiteral` — the emitter pairs covered it only transitively. This
+cycle adds the direct pair assertions.
+
+**Test-first step.** Added an `escapedStringLiteral` group to
+`zorphy/test/emission/emission_name_helpers_test.dart` (dollar escape,
+mid-string dollar, backslash escape, both together, ordinary-name negative
+control, empty string) plus a `_source` helper that emits a code_builder
+`Expression` via `expression.accept(DartEmitter.scoped(...)).toString()`.
+
+**RED evidence (command run, output excerpted).** On the pre-f4acf130 tree
+(c653bea2, f4acf130^ — the helper did not exist yet) with the new pair copied
+in:
+
+- `cd zorphy && dart test -j 2 test/emission/emission_name_helpers_test.dart`
+  → `00:00 +0 -1: Some tests failed.`
+  - `Failed to load "test/emission/emission_name_helpers_test.dart":`
+  - `test/emission/emission_name_helpers_test.dart:82:22: Error: Method not found: 'escapedStringLiteral'.`
+  - `... :86:22`, `:90:22`, `:94:22`, `:98:22`, `:102:22` — same `Method not found: 'escapedStringLiteral'`.
+
+**GREEN step.** With the helper present (master, f4acf130), the same pair passes:
+
+- `cd zorphy && dart test -j 2 test/emission/emission_name_helpers_test.dart`
+  → `00:00 +14: All tests passed!` (8 pre-existing + 6 new escapedStringLiteral assertions)
+
+**Blast radius (this slice):** `zorphy/test/emission/emission_name_helpers_test.dart`
+only — no `lib/` change in this PR (the helper is already on master from
+f4acf130); the cycle-log record is this file's addition. The three emitter pairs
+and their #534 assertions are unchanged (already updated in 1737ed1a). The
+tdd artifact gate runs clean on this PR (`no lib/ change … — pass`).
