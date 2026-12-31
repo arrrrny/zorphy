@@ -1859,7 +1859,6 @@ String _defaultChecks() {
   return lines.join('\n');
 }
 
-
 String _buildBoundaryProgram() {
   final child = _valueNode(r'$Child');
   final scalars = _valueNode(r'$Scalars');
