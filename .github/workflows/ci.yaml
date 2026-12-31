@@ -23,7 +23,8 @@ permissions:
 jobs:
   # The fleet's standardized dart gate (reusable-dart.yml): analyze
   # (--fatal-infos), format, manifest-check (app profile), then the full
-  # suite at the shared-host concurrency cap. Pinned to the zuraffa_ci v1.5.7
+  # suite at the shared-host concurrency cap. SDK-compatibility dependency pins
+  # use zuraffa_ci 1.5.8; the reusable-dart workflow remains pinned to v1.5.7.
   # commit so an engine release cannot change this repository's gate unnoticed.
   # Every repo-specific gate below stays alongside it.
   #
@@ -36,7 +37,7 @@ jobs:
   # the whole standard gate under the profile its committed overrides warrant
   # (analyze/format/manifest-check app/test all green). The reusable workflow
   # runs `dart run zuraffa_ci:zci` from the target manifest, so zorphy_annotation
-  # carries the `zuraffa_ci: ^1.5.7` dev dependency below.
+  # carries the exact `zuraffa_ci: 1.5.8` SDK-compatibility dev dependency below.
   dart_gate:
     if: github.event.action != 'closed'
     name: dart_gate (reusable-dart)
@@ -158,6 +159,8 @@ jobs:
   tdd_artifact_gate:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    env:
+      BASE_REF: ${{ github.base_ref }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -165,7 +168,7 @@ jobs:
           # (both the base branch tip and the PR commits) must be present.
           fetch-depth: 0
       - name: TDD artifact gate
-        run: bash scripts/tdd_artifact_gate.sh --base "origin/${{ github.base_ref }}" --head HEAD
+        run: bash scripts/tdd_artifact_gate.sh --base "origin/$BASE_REF" --head HEAD
 
   # Mechanical 1:1 source/test pairing (AGENTS.md §3.9, issue #1118): a
   # hand-written source a PR adds or changes under a package's `lib/` owes its
@@ -178,6 +181,8 @@ jobs:
   test_pairing_gate:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    env:
+      BASE_REF: ${{ github.base_ref }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -185,7 +190,7 @@ jobs:
           # (both the base branch tip and the PR commits) must be present.
           fetch-depth: 0
       - name: Test-pairing gate
-        run: bash scripts/check_test_pairing.sh --base "origin/${{ github.base_ref }}" --head HEAD
+        run: bash scripts/check_test_pairing.sh --base "origin/$BASE_REF" --head HEAD
 
   # Base-interface signature discipline (issue #1045, provenance #1028/#1041):
   # every generated part inherits the Layer 0 archetype bases, so a member
@@ -219,6 +224,8 @@ jobs:
   downstream_compat:
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
+    env:
+      BASE_REF: ${{ github.base_ref }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -230,8 +237,8 @@ jobs:
         id: scope
         run: |
           set -euo pipefail
-          base="origin/${{ github.base_ref }}"
-          if [ -z "${{ github.base_ref }}" ]; then base="origin/master"; fi
+          base="origin/$BASE_REF"
+          if [ -z "$BASE_REF" ]; then base="origin/master"; fi
           # The gate itself must exercise the real-downstream path when it (or
           # its version, or its own guard test) changes, not only when the
           # annotation sources move. The smoke drives the whole builder entry
@@ -473,9 +480,15 @@ jobs:
       - name: Run example runtime tests (v3 union contract, issue #231)
         run: dart test -j 2
         working-directory: zorphy/example
+      - name: Install dependencies (zorphy_annotation/example)
+        run: dart pub get
+        working-directory: zorphy_annotation/example
       - name: Analyze (zorphy_annotation/example)
         run: dart analyze
         working-directory: zorphy_annotation/example
+      - name: Install dependencies (zorphy_migrator/example)
+        run: dart pub get
+        working-directory: zorphy_migrator/example
       - name: Analyze (zorphy_migrator/example)
         run: dart analyze
         working-directory: zorphy_migrator/example

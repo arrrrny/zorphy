@@ -1,5 +1,20 @@
 part of '../entity_creator.dart';
 
+/// The class-name formatter `NamingUtils.toPascalCase` is too aggressive for
+/// nested entity names: `_formatClassName` PascalCases each separator-delimited
+/// segment but preserves the `/` and `.` path separators a nested entity name
+/// carries (#1558), so `a/b.my_thing` formats to `A/b.MyThing`.
+String _formatClassName(String name) {
+  final n = name.replaceAll(r'$', '');
+  final parts = n.split(RegExp(r'[_\s\-]+'));
+  return parts
+      .map((part) {
+        if (part.isEmpty) return '';
+        return part[0].toUpperCase() + part.substring(1);
+      })
+      .join('');
+}
+
 void _validateConfig(EntityConfig config) {
   if (config.effectiveArchetype == ZorphyArchetype.intent &&
       config.replaySafe == null) {
@@ -7,6 +22,32 @@ void _validateConfig(EntityConfig config) {
       'Intent scaffolds require an explicit replaySafe value.',
     );
   }
+
+  // The emitted class name becomes the Dart identifier and the snake file/dir
+  // name under the output root. `_formatClassName` preserves `/` and `.`, so a
+  // name carrying them would survive into the path and write outside it
+  // (issue #1558). Require the emitted class name to be a valid Dart
+  // identifier: that rejects every `/`/`..` segment while still letting
+  // `_formatClassName` normalize its separators (dashes/spaces/underscores)
+  // as before. The same rule applies to every explicit subtype — parsed at the
+  // first colon, with the wire value after it not treated as a path.
+  if (!_isValidDartIdentifier(_formatClassName(config.name))) {
+    throw ArgumentError(
+      'Invalid entity name: ${config.name} — the generated class name must be '
+      'a Dart identifier (no "/" or "..").',
+    );
+  }
+  for (final subtype in config.explicitSubtypes) {
+    final spec = EntityCreator.parseSubtypeSpec(subtype);
+    final rawName = spec.name.trim().replaceAll(RegExp(r'^\$+'), '');
+    if (!_isValidDartIdentifier(_formatClassName(rawName))) {
+      throw ArgumentError(
+        'Invalid subtype name: $subtype — each explicit subtype must generate '
+        'a valid Dart class name (no "/" or "..").',
+      );
+    }
+  }
+
   if (config.effectiveArchetype == ZorphyArchetype.entity) {
     final keyFields = config.principalKeyFields;
     if (keyFields.isEmpty) {

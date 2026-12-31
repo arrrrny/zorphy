@@ -421,9 +421,9 @@ packages:
     dependency: "direct dev"
     description:
       name: zuraffa_ci
-      sha256: "21085889af5f443fcdf33e3b87d7b5b88e0a5d70f478248618ea6e468c293dbd"
+      sha256: cffd12dd597ab5930b1a341d8de30023766fde66361fc8c927bf62120742c9b9
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.13"
+    version: "1.5.8"
 sdks:
-  dart: ">=3.14.0 <4.0.0"
+  dart: ">=3.13.0 <4.0.0"
