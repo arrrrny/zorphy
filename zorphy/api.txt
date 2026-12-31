@@ -408,7 +408,6 @@ package:zorphy/zorphy.dart:
     isNotEmpty (getter: bool)
     patchMap (getter: Map<TEnum, Object?>)
     composePatches (method: ZorphyPatch<TEntity> Function(ZorphyPatch<TEntity>))
-    conflictingPaths (method: Set<String> Function(PatchBase<TEntity, TEnum>))
     toPatch (method: Map<TEnum, Object?> Function())
     toWire (method: Map<String, Object?> Function())
     wireNameFor (method: String Function(TEnum))
@@ -545,7 +544,7 @@ package:zorphy/zorphy.dart:
     descending (getter: bool)
     field (getter: Field@1<TEntity, Object?>)
     compare (method: int Function(TEntity, TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   SubtypeDiagnostic (class extends Object):
     new (const constructor: SubtypeDiagnostic Function({required int column, required int line, required int offset, required String supertype, required String typeName}))
     column (getter: int)
@@ -1001,6 +1000,7 @@ package:zorphy/zorphy.dart:
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
+  ZorphyDescriptorField (type alias<TEntity, TValue> for Field@1<TEntity, TValue>)
 package:zorphy/builder.dart:
   zorphyBuilder (function: Builder Function(BuilderOptions))
   zorphyBuilderWithPlugins (function: Builder Function(PluginRegistry, BuilderOptions))
@@ -1024,7 +1024,7 @@ package:zorphy/json_to_entity.dart:
   JsonToEntity (class extends Object):
     new (constructor: JsonToEntity Function({bool prefixNested = true}))
     prefixNested (getter: bool)
-    parse (method: JsonEntityResult Function(Map<String, dynamic>, String, {String? parentPrefix}))
+    parse (method: JsonEntityResult Function(Map<String, Object?>, String, {String? parentPrefix}))
 package:zorphy/validator.dart:
   ZorphyArchetypeValidator (class extends Object, final):
     new (const constructor: ZorphyArchetypeValidator Function())
@@ -1313,6 +1313,7 @@ package:zorphy_annotation/src/patch_wire.dart (^3.11.8):
   ZorphyPatchWire (see above)
 package:zorphy_annotation/src/query/field.dart (^3.11.8):
   Field@1 (see above)
+  ZorphyDescriptorField (see above)
 package:zorphy_annotation/src/query/filter.dart (^3.11.8):
   AlwaysMatch (see above)
   And (see above)

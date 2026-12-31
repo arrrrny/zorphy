@@ -26,12 +26,37 @@ ANNOTATION_KEY="zorphy_annotation"
 ANNOTATION_PATH="../zorphy_annotation"
 
 # Restores the traps that were active before write_annotation_override changed
-# them. Each argument is `trap -p` output (`trap -- '…' EXIT`) or empty when no
-# trap was installed.
+# them. Each argument is `trap -p` output (`trap -- '<action>' <SIGNALS>`) or
+# empty when no trap was installed for that signal (the three are EXIT, INT,
+# TERM in order). Re-installs each spec directly — splitting off the action and
+# the signal list and unescaping bash's '\''. embedded-quote form, without
+# re-parsing the spec as code. An empty spec restores that signal to its
+# default (cleared), matching the previous behaviour.
 restore_traps() {
-  eval "${1:-trap - EXIT}"
-  eval "${2:-trap - INT}"
-  eval "${3:-trap - TERM}"
+  local q bs pat rep spec rest tail action_quoted action signals index
+  q=$(printf "\047")
+  bs=$(printf "\134")
+  pat="${q}${bs}${bs}${q}${q}"
+  rep="${q}"
+  index=0
+  for spec in "${1:-}" "${2:-}" "${3:-}"; do
+    index=$((index + 1))
+    if [ -z "$spec" ]; then
+      case "$index" in
+        1) trap - EXIT ;;
+        2) trap - INT ;;
+        3) trap - TERM ;;
+      esac
+      continue
+    fi
+    rest="${spec#trap -- }"
+    tail="${rest##*\'}"
+    signals="${tail# }"
+    action_quoted="${rest:0:${#rest}-${#tail}}"
+    action="${action_quoted:1:${#action_quoted}-2}"
+    action="${action//$pat/$rep}"
+    trap "$action" $signals
+  done
 }
 
 # Writes a `dependency_overrides:` block carrying the local path entry, merging

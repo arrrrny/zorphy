@@ -46,7 +46,7 @@ class SelfUpdateCommand extends Command<int> {
     final checkResult = await resolvedChecker.checkForUpdate();
 
     if (asJson) {
-      final output = <String, dynamic>{
+      final output = <String, Object?>{
         'currentVersion': checkResult.currentVersion,
         'latestVersion': checkResult.latestVersion,
         'updateAvailable': checkResult.updateAvailable,
