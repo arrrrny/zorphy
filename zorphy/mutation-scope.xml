@@ -92,6 +92,7 @@
     <file>lib/src/emission/construct_mode.dart</file>
     <file>lib/src/emission/emitter.dart</file>
     <file>lib/src/emission/emission_name_helpers.dart</file>
+    <file>lib/src/emission/wire_emission_helpers.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/member_stage.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/wire_stage.dart</file>

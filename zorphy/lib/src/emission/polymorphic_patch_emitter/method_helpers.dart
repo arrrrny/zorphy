@@ -165,7 +165,7 @@ extension _PolymorphicPatchMethodHelpers on PolymorphicPatchEmitter {
           '${_readKeyValue(bare, value, path, enumTypes, mode: mode, unknownEnumValue: unknownEnumValue)})';
     }
     if (enumTypes.contains(type)) {
-      final fallback = _enumFallbackFor(unknownEnumValue, type);
+      final fallback = enumFallbackFor(unknownEnumValue, type);
       return 'ZorphyPatchWire.enumByName<$type>('
           '$type.values, $value, $path, violations, '
           '${fallback != null ? 'unknownValue: $fallback, ' : ''}'
