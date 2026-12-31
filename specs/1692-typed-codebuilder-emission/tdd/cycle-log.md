@@ -117,3 +117,37 @@ irreducible), 140 (`_validateKeyBody` String helper in unnamed key_helpers.dart
 interpolation — irreducible), 215/254 (keyDigestOf/keyComponent — formatting-
 deferred, pending a clean typed rebuild verified against the descriptor
 goldens).
+
+---
+
+## Cycle 4 — escapedStringLiteral helper + the four emission sources (#534/#1518)
+
+**Test-first step.** Added paired-test assertions exercising the new
+`escapedStringLiteral` helper (backslash + dollar escaping) through the three
+changed emission sources — `towire_body_test.dart` ($-bearing discriminator
+stamp), `sections_a_test.dart` ($-bearing principal key), and
+`fromwire_body_test.dart` ($-bearing field key) — on top of the existing
+`dollar_field_name_escape_test.dart` (#534) e2e sweep. (The helper's own pair,
+`emission_name_helpers_test.dart`, is covered transitively by all three emitter
+pairs and the e2e test; a direct code_builder emission of the helper was not
+reachable in this code_builder version.)
+
+**RED evidence (command run, output excerpted).** With the pre-f4acf130 emitters
+(raw name splicing, no escaping):
+
+- `cd zorphy && dart test -j 2 test/emission/boundary_codec_emitter/towire_body_test.dart test/emission/entity_descriptor_generator/sections_a_test.dart test/emission/boundary_codec_emitter/fromwire_body_test.dart test/emission/dollar_field_name_escape_test.dart`
+  → `00:17 +28 -4: Some tests failed.`
+  - `towire_body_test.dart: a $-bearing discriminator stamp is escaped in the hierarchy [E]` — `Expected: contains '{k\$nd': 'v\$lue'}'` / `Actual: 'Map<String, Object?> toWire({int depth = 0}) {'` (no escaped stamp — raw splicing)
+  - `dollar_field_name_escape_test.dart: ... escaped form [E]` — `Expected: contains ''\$price': entity.$price'` / `Actual: 'final class Packed'`; the raw-splice guard `[E]` — `Expected: not contains '$price,'` / `Actual: 'final class Packed'`; the compile-clean test `[E]` — `Expected: <0>` / `Actual: <3>` (generated code does not analyze: uncompilable raw splices)
+
+**GREEN step.** With the fixed `escapedStringLiteral` helper (pre-escapes `\` and
+`$`, `literalString(raw: false)`) restored:
+
+- `cd zorphy && dart test -j 2 <same four files>`
+  → `00:21 +33: All tests passed!`
+
+**Blast radius (this slice):** the three paired emitter test files and
+`dollar_field_name_escape_test.dart`; the changed sources
+`zorphy/lib/src/emission/emission_name_helpers.dart`,
+`.../boundary_codec_emitter/{fromwire,towire}_body.dart`,
+`.../entity_descriptor_generator/sections_a.dart`.
