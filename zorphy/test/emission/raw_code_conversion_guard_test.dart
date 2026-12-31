@@ -65,7 +65,7 @@ void main() {
     test('towire_body.dart leaves only its irreducible templates (4)', () {
       // Remaining: 29 (runtime `$depth`/`$maxDepth` interpolation in the
       // max_depth_exceeded reason string — no InterpolatedString node, `+`
-      // drifts the golden), 110/116/133 (the map writes whose `$value` comes
+      // drifts the golden), 115/122/138 (the map writes whose `$value` comes
       // from `_wireExpression`, a String-returning helper in encode.dart — an
       // unnamed file, outside this brief's blast radius; typing the assignment
       // needs that helper to return a typed Expression). Converted this
@@ -90,14 +90,14 @@ void main() {
       //    node, and `+` drifts the golden text — irreducible;
       //  - multi-line blocks with hand-written indentation (33-76 dispatch,
       //    135 brace-less if, 190 envelope, 226 intent guard, 253-269 strict
-      //    mode, 298/303 inline if-block): the emitter's block/brace formatting
+      //    mode, 303 inline if-block): the emitter's block/brace formatting
       //    does not reproduce the templates' exact bytes — irreducible-for-
       //    byte-identical;
       //  - line 32 (tag declaration): the typed `declareFinal`+type double-
       //    spaces and `index()` multilines the brackets in this position
       //    (measured golden diff: `final  Object?  tag = raw  [\n'kind'\n];`),
       //    so it does not convert byte-identically this slice — deferred;
-      //  - lines 78/342/347 (`return BoundaryErr<T>`/`BoundaryOk<T>(...)`):
+      //  - lines 78/347 (`return BoundaryErr<T>`/`BoundaryOk<T>(...)`):
       //    single statements but their type argument is a possibly-generic
       //    resultType, which the 4.13 invoke typeArguments (List<Reference>)
       //    cannot express in one construction — deferred.
@@ -118,13 +118,13 @@ void main() {
       //    String-seam's rendered text (a String Function, sections_a.dart:17)
       //    — a String-returning seam cannot be lifted into Expression nodes
       //    without changing its contract (documented in-code) — irreducible;
-      //  - 140 validateKey: the body is `_validateKeyBody(...)` (key_helpers.dart),
+      //  - 143 validateKey: the body is `_validateKeyBody(...)` (key_helpers.dart),
       //    a String-returning helper in an unnamed file — converting needs that
       //    helper to return a typed body (out-of-scope edit) — blocked;
-      //  - 191 _keySegment: the body is the const `_keySegmentBody`
+      //  - 194 _keySegment: the body is the const `_keySegmentBody`
       //    (key_helpers.dart) whose return string interpolates `$field`/`$tag`/
       //    `$text` at runtime — no InterpolatedString node — irreducible;
-      //  - 215/254 keyDigestOf/keyComponent: single-code-site bodies that build
+      //  - 218/257 keyDigestOf/keyComponent: single-code-site bodies that build
       //    a throw-if/switch or a `+`-chain; deferred this slice pending a
       //    clean typed rebuild verified against the descriptor goldens
       //    (emitter block/switch formatting risk).
