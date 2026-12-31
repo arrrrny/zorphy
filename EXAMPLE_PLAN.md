@@ -117,7 +117,7 @@ dart run
 | REQ-11 | `zorphy` / `validator.dart` | AST Archetype Validator | `ZorphyDiagnosticSeverity`, `ZorphyDiagnostic`, `ZorphyArchetypeValidator` | Clean fixture passes; invalid `$`-spec reports typed error diagnostic | PASS |
 | REQ-12 | `zorphy` / `zorphy.dart` | Plugin API & Archetype/Naming Utils | `PluginField`, `PluginContext`, `ZorphyPlugin`, `PluginRegistry`, `ZorphyArchetype`, `NamingUtils` | Register/execute custom plugin, naming conversions, all 5 archetype values | PASS |
 | REQ-13 | `zorphy` / `zorphy.dart` | V2→V3 Codemod Library API | `V3Codemod`, `ArchetypeFacts`, `SubtypeDiagnostic` | Dry-run codemod rewrites `@Zorphy` / `.fromJson` to v3 archetypes | PASS |
-| REQ-14 | `zorphy` / `zorphy_cli.dart` | CLI Models & Entity Creator API | `SubtypeResult`, `EntityCreator`, `ZorphyKind`, `UnionVariantDefinition`, `IndexDefinition`, `EntityConfig`, `FieldDefinition`, `EntityResult`, `EnumConfig`, `EnumResult`, `packageVersion` | Programmatic entity/union/enum generation in temp dir; version matches `3.11.8` | PASS |
+| REQ-14 | `zorphy` / `zorphy_cli.dart` | CLI Models & Entity Creator API | `SubtypeResult`, `EntityCreator`, `ZorphyKind`, `UnionVariantDefinition`, `IndexDefinition`, `EntityConfig`, `FieldDefinition`, `EntityResult`, `EnumConfig`, `EnumResult`, `packageVersion` | Programmatic entity/union/enum generation in temp dir; version matches `4.0.0` | PASS |
 | REQ-15 | `zorphy` / `zorphy_cli.dart` | CLI Validation, Doctor & Version Checker | `UpdateCheckResult`, `UpdateResult`, `ValidationSeverity`, `ValidationFinding`, `ValidationResult`, `DoctorHealth`, `DoctorResult`, `ProjectValidator`, `FetchJsonFunction`, `RunProcessFunction`, `VersionChecker`, `FindGeneratedFilesFunction`, `DeleteFileFunction`, `DoctorProcessRunner`, `ReadFileFunction`, `DoctorService` | Offline fake fetch/process/file seams verify healthy vs stale findings | PASS |
 | REQ-16 | `zorphy` / CLI `zorphy` | `zorphy` CLI Subprocess Suite | `bin/zorphy_cli.dart`: `create`, `new`, `enum`, `add-field`, `from-json`, `build`, `list`, `validate`, `doctor`, `self-update --help` | Temp-project lifecycle exits 0, produces valid files, catches invalid input; from-json nested fixture exercises the `#1385` fix | PASS — #1385 fix landed, nested exercised |
 | REQ-17 | `zorphy` / CLIs `zorphy_mcp_server` & `migrate_v3` | MCP Server & V3 Migration CLIs | `bin/zorphy_mcp_server.dart` (10 tools), `bin/migrate_v3.dart` (`--version`, dry-run, `--apply`) | JSON-RPC stdio lists all 10 tools & calls `list_entities`; `migrate_v3` rewrites fixture | PASS |
@@ -286,7 +286,7 @@ dart run
 - **Scenario to Implement**: Using `EntityCreator` inside a temp directory, programmatically create an entity (`EntityConfig`, `FieldDefinition`, `IndexDefinition`, `ZorphyKind`), a union (`UnionVariantDefinition`), a subtype (`SubtypeResult`), and an enum (`EnumConfig`, `EnumResult`), asserting `EntityResult` and `packageVersion`.
 - **Assertions Required**:
   - Created files contain valid v3 declarations and `part '<name>.zorphy.dart';`.
-  - `packageVersion` equals `3.11.8`.
+  - `packageVersion` equals `4.0.0`.
 - **Battle-Test Probes (Likely Real Gaps)**:
   - `EntityCreator` emitting stale `part 'x.g.dart'` instead of `part 'x.zorphy.dart'`.
 

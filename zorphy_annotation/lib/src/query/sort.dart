@@ -16,7 +16,7 @@ class Sort<TEntity> {
   const Sort.desc(this.field) : descending = true;
 
   /// Serializes this sort configuration to JSON.
-  Map<String, dynamic> toJson() => {
+  Map<String, Object?> toJson() => {
     'field': field.name,
     'descending': descending,
   };

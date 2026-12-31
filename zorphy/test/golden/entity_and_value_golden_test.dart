@@ -29,6 +29,8 @@ import 'package:test/test.dart';
 import 'package:zorphy/src/emission/polymorphic_class_emitter.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
+import '../support/pubspec_version_helper.dart';
+
 /// Builds one node, wiring [children] into `directSubTypes` (and itself into
 /// each child's `superTypes`/`root`) so the fixture is a real tree — the same
 /// shape `HierarchyResolver` produces.
@@ -86,7 +88,7 @@ PolymorphicField _field(String name, String type, {bool nullable = false}) =>
   File('${probe.path}/pubspec.yaml').writeAsStringSync(
     'name: golden_probe\n'
     'environment:\n'
-    '  sdk: ">=3.11.0 <4.0.0"\n'
+    '  sdk: "$sdkConstraint"\n'
     'dependencies:\n'
     '  zorphy_annotation:\n'
     '    path: $annotationRoot\n',

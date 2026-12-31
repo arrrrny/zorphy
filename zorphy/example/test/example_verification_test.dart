@@ -449,7 +449,7 @@ final raw = user.toJson();
 
   // ── REQ-14: zorphy_cli.dart Programmatic Entity/Enum Creator API ───────────
   test('REQ-14: programmatic EntityCreator models & packageVersion', () async {
-    expect(cli.packageVersion, equals('3.11.8'));
+    expect(cli.packageVersion, equals('4.0.0'));
     final tempDir = Directory.systemTemp.createTempSync('zorphy_ex_creator_');
     try {
       final entitiesDir = p.join(tempDir.path, 'lib', 'entities');
@@ -588,10 +588,10 @@ abstract class $Item {
         // VersionChecker with offline fake fetch & process runner.
         final cli.FetchJsonFunction fakeFetch = (url, {timeout}) async =>
             jsonEncode({
-              'latest': {'version': '3.12.0'},
+              'latest': {'version': '4.0.1'},
             });
         final cli.RunProcessFunction fakeProc = (exe, args) async =>
-            ProcessResult(2, 0, 'Activated zorphy 3.12.0', '');
+            ProcessResult(2, 0, 'Activated zorphy 4.0.1', '');
         final checker = cli.VersionChecker(
           currentVersion: cli.packageVersion,
           fetchJson: fakeFetch,
@@ -599,14 +599,14 @@ abstract class $Item {
         );
         final cli.UpdateCheckResult check = await checker.checkForUpdate();
         expect(check.updateAvailable, isTrue);
-        expect(check.latestVersion, equals('3.12.0'));
+        expect(check.latestVersion, equals('4.0.1'));
         final cli.UpdateResult upd = await checker.performUpdate();
         expect(upd.success, isTrue);
 
         // Prerelease check probe: 3.11.6-dev.1 is NOT newer than 3.11.6.
         // Use a separate checker pinned to 3.11.6 so the synthetic same-base
-        // prerelease boundary is not coupled to cli.packageVersion (3.11.8),
-        // which would compare 3.11.8 vs 3.11.6-dev.1 instead.
+        // prerelease boundary is not coupled to cli.packageVersion (4.0.0),
+        // which would compare 4.0.0 vs 3.11.6-dev.1 instead.
         final preChecker = cli.VersionChecker(
           currentVersion: '3.11.6',
           fetchJson: fakeFetch,

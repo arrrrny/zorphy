@@ -205,10 +205,18 @@ K? _mapKey<K>(
 /// A JSON object only accepts String keys, so every supported key type gets a
 /// String spelling that [_mapKey] parses back: an enum its name, a `Duration`
 /// its microsecond count, a `Uri`/`DateTime` their canonical strings, and the
-/// primitives their `toString`. A key type with no round-trip is refused here
-/// rather than silently corrupting every entry after transport.
+/// primitives their `toString`. A key type with no round-trip, and a `null`
+/// key (which has no JSON spelling and would collide with the string key
+/// "null"), is refused here rather than silently corrupting the wire.
 String _mapKeyOf<K>(K key) {
-  if (key == null) return 'null';
+  if (key == null) {
+    throw ArgumentError.value(
+      key,
+      'key',
+      'a null Map key has no JSON spelling and collides with the string key '
+          '"null"; refusing to encode it would silently merge or drop entries',
+    );
+  }
   if (key is String) return key;
   if (key is Enum) return key.name;
   if (key is Duration) return key.inMicroseconds.toString();

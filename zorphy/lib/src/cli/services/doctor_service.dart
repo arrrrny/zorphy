@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import '../models/doctor_result.dart';
 
@@ -137,6 +138,14 @@ class DoctorService {
       }
     }
 
+    // Step 5: project alignment — the pubspec dependency and build.yaml config,
+    // plus fix hints for a stale generated part (a failed build or an
+    // InvalidType remnant). Findings go through the log seam (the CLI prints
+    // it); an absent pubspec.yaml/build.yaml is skipped, not flagged, so the
+    // doctor stays usable on bare directories.
+    _logStalePartHints(buildExitCode, remainingInvalidTypeFiles);
+    _checkProjectAlignment();
+
     return DoctorResult(
       deletedFiles: deletedFiles,
       regeneratedCount: regeneratedCount,
@@ -146,6 +155,69 @@ class DoctorService {
       buildOutput: buildOutput,
       buildExitCode: buildExitCode,
     );
+  }
+
+  /// Fix hint for a project missing the `zorphy_annotation` dependency — the
+  /// same wording the project validator's pubspec check uses, so the doctor and
+  /// `zorphy validate` never disagree on the fix.
+  static const String _missingAnnotationHint =
+      "Add 'zorphy_annotation' to dependencies or dev_dependencies in pubspec.yaml";
+
+  /// Logs one fix hint per stale generated part: a failed build (the parts did
+  /// not regenerate) and every surviving InvalidType remnant (a part that is
+  /// still corrupt after regeneration).
+  void _logStalePartHints(
+    int? buildExitCode,
+    List<String> remainingInvalidTypeFiles,
+  ) {
+    if (buildExitCode != null && buildExitCode != 0) {
+      log?.call(
+        'stale generated part: build_runner failed (exit $buildExitCode); '
+        're-run `dart run build_runner build --delete-conflicting-outputs` '
+        'and fix the generator error',
+      );
+    }
+    for (final filePath in remainingInvalidTypeFiles) {
+      log?.call(
+        'stale generated part: $filePath still contains InvalidType; '
+        'regenerate it or fix the archetype that produces it',
+      );
+    }
+  }
+
+  /// Reads the project config and logs a fix hint when pubspec.yaml omits the
+  /// `zorphy_annotation` dependency or build.yaml does not parse. Absent files
+  /// are skipped (no flag) — the CLI runs doctor on bare directories too.
+  void _checkProjectAlignment() {
+    final pubspec = File(p.join(projectDir, 'pubspec.yaml'));
+    if (pubspec.existsSync()) {
+      try {
+        final root = loadYaml(pubspec.readAsStringSync());
+        if (root is Map) {
+          final declared = <String>{};
+          for (final key in const ['dependencies', 'dev_dependencies']) {
+            final section = root[key];
+            if (section is Map) declared.addAll(section.keys.cast<String>());
+          }
+          if (!declared.contains('zorphy_annotation')) {
+            log?.call(_missingAnnotationHint);
+          }
+        }
+      } on FileSystemException catch (error) {
+        log?.call('could not read pubspec.yaml: $error');
+      } on YamlException catch (error) {
+        log?.call('could not parse pubspec.yaml: $error');
+      }
+    }
+
+    final buildYaml = File(p.join(projectDir, 'build.yaml'));
+    if (buildYaml.existsSync()) {
+      try {
+        loadYaml(buildYaml.readAsStringSync());
+      } on YamlException catch (error) {
+        log?.call('build.yaml does not parse: $error');
+      }
+    }
   }
 
   /// Find all .zorphy.dart files in the project.

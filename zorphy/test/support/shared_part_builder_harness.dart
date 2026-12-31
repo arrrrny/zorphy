@@ -18,12 +18,24 @@ import 'package:build/build.dart';
 import 'package:crypto/crypto.dart';
 import 'package:glob/glob.dart';
 import 'package:package_config/package_config.dart';
+import 'package:test/test.dart';
 
 /// A fresh temp fixture directory under [parent], inside the zorphy package.
+///
+/// The fixture is registered with `addTearDown` so a test that throws — or a
+/// caller that forgets — still removes it; no `test/.shared_part_*_tmp/
+/// fixture_*` leaks into the working tree (issue #1602). The caller-supplied
+/// parent container is deliberately NOT deleted: parallel test files share
+/// that name, and a recursive parent delete collides with a parallel reader
+/// (measured: 3 regressions in test/shared_part_builder).
 Directory makeSharedPartFixtureDir(String parent) {
   final root = Directory(parent).absolute;
   root.createSync(recursive: true);
-  return root.createTempSync('fixture_');
+  final fixture = root.createTempSync('fixture_');
+  addTearDown(() {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  });
+  return fixture;
 }
 
 /// Resolves [fileName] inside [dirPath] to its analyzer [LibraryElement].
