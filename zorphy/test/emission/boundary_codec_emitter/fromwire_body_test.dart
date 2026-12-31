@@ -158,8 +158,10 @@ void main() {
     );
   });
 
-  test('a \$-bearing field key is escaped in the fromWire body (#534)', () async {
-    const source = r'''
+  test(
+    'a \$-bearing field key is escaped in the fromWire body (#534)',
+    () async {
+      const source = r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyEntity()
@@ -168,9 +170,9 @@ class $Item {
   const $Item(this.$price);
 }
 ''';
-    final out = await _compose(source);
-    expect(out, contains(r'\$price'));
-    expect(out, isNot(contains(r"map['$price']")));
-  });
-
+      final out = await _compose(source);
+      expect(out, contains(r'\$price'));
+      expect(out, isNot(contains(r"map['$price']")));
+    },
+  );
 }

@@ -177,13 +177,21 @@ void main() {
     expect(plain, contains('count'));
   });
 
-  test('a \$-bearing discriminator stamp is escaped in the hierarchy (#534)', () {
-    final code = _emitNode(
-      _nodeV(superTypes: [_root()], discriminatorKey: r'k$nd', discriminatorValue: r'v$lue'),
-      {r'$Record': const [BoundaryField(name: 'a', type: 'String')]},
-    );
-    expect(code, contains(r"{'k\$nd': 'v\$lue'}"));
-    expect(code, isNot(contains(r"{'k$nd': 'v$lue'}")));
-  });
-
+  test(
+    'a \$-bearing discriminator stamp is escaped in the hierarchy (#534)',
+    () {
+      final code = _emitNode(
+        _nodeV(
+          superTypes: [_root()],
+          discriminatorKey: r'k$nd',
+          discriminatorValue: r'v$lue',
+        ),
+        {
+          r'$Record': const [BoundaryField(name: 'a', type: 'String')],
+        },
+      );
+      expect(code, contains(r"{'k\$nd': 'v\$lue'}"));
+      expect(code, isNot(contains(r"{'k$nd': 'v$lue'}")));
+    },
+  );
 }

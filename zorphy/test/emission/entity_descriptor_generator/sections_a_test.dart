@@ -311,15 +311,14 @@ void main() {
     });
   });
 
-    test('a \$-bearing principal key is escaped in the descriptor key segments (#534)', () {
-      final product = _node(
-        r'$Packed$',
-        fields: [_fld(r'id$', 'String'), _fld('name', 'String')],
-        principalKeyFields: const [r'id$'],
-      );
-      final code = _render(_ir([product]));
-      expect(code, contains(r'\$'));
-      expect(code, isNot(contains(r"'\$id\$'")));
-    });
-
+  test('a \$-bearing principal key is escaped in the descriptor key segments (#534)', () {
+    final product = _node(
+      r'$Packed$',
+      fields: [_fld(r'id$', 'String'), _fld('name', 'String')],
+      principalKeyFields: const [r'id$'],
+    );
+    final code = _render(_ir([product]));
+    expect(code, contains(r'\$'));
+    expect(code, isNot(contains(r"'\$id\$'")));
+  });
 }
