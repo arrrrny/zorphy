@@ -544,6 +544,52 @@ dev_dependencies:
     });
 
     test(
+      'a cancelled request id is dropped once and then released (no leak)',
+      () async {
+        // Regression for the _cancelledRequestIds leak (issue #1577):
+        // notifications/cancelled adds the id and tools/call drops it, but
+        // nothing ever removed it, so a repeat call with the same id was
+        // dropped too and the set grew without bound. After the fix the id is
+        // reclaimed when handled, so the second call executes the tool.
+        final result = await run([
+          _call(1, 'initialize', {}),
+          '{"jsonrpc":"2.0","method":"notifications/cancelled",'
+              '"params":{"requestId":7}}',
+          _call(7, 'doctor', {'directory': workdir.path}),
+          _call(7, 'doctor', {'directory': workdir.path}),
+        ]);
+        final id7 = <Map<String, dynamic>>[];
+        for (final line in const LineSplitter().convert(result.out)) {
+          final resp = jsonDecode(line) as Map<String, dynamic>;
+          if (resp['id'] == 7) id7.add(resp);
+        }
+        expect(
+          id7,
+          hasLength(2),
+          reason: 'both calls with id 7 must be answered: ${result.out}',
+        );
+        // The first (cancelled) call is dropped: an empty result object.
+        expect(
+          id7[0]['result'],
+          isEmpty,
+          reason: 'the cancelled call must be dropped: ${id7[0]}',
+        );
+        // The repeat call must EXECUTE the tool now that the id is released —
+        // a non-empty result or a JSON-RPC error, never the dropped {}.
+        final second = id7[1];
+        final secondResult = second['result'];
+        final executed =
+            second.containsKey('error') ||
+            (secondResult is Map && secondResult.isNotEmpty);
+        expect(
+          executed,
+          isTrue,
+          reason: 'repeat call with the released id must execute, got: $second',
+        );
+      },
+    );
+
+    test(
       'an unknown tool returns JSON-RPC -32602, not an isError tool result',
       () async {
         final resp = await call(2, 'definitely_not_a_tool', {});
