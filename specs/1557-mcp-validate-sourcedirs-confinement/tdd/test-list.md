@@ -1,27 +1,23 @@
-# TDD Test List — 1557: MCP validate confines sourceDirs to the workspace root
+---
+feature: 1557-mcp-validate-sourcedirs-confinement
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1557: MCP validate confines `sourceDirs` to the workspace root
 
-Feature: `zorphy/lib/src/mcp/zorphy_mcp_server/more_tools.dart` (`_validate`)
-confines every effective `sourceDirs` entry to the workspace root before the
-scanner runs, so absolute escapes, `../` traversal, and symlink escapes are
-rejected instead of scanned. RED evidence lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | An absolute `sourceDirs` outside the workspace is rejected and never scanned | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` | COMPLETE |
-| 2 | A `../` traversal in `sourceDirs` that escapes the workspace is rejected | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` | COMPLETE |
-| 3 | A `sourceDirs` symlink that escapes the workspace is rejected | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` | COMPLETE |
-| 4 | `sourceDirs` resolves against the directory argument (pins the confinement join) | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` | COMPLETE |
-| 5 | Valid workspace-relative `sourceDirs` still pass (AC2 control) | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` | COMPLETE |
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | `validate` rejects an absolute `sourceDirs` outside the workspace, a `../` traversal that escapes it, and a symlink that escapes it, without scanning the outside tree; it resolves relative entries against the `directory` argument | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
+| R2 | valid workspace-relative `sourceDirs` are still accepted (AC2 control) | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
 
-## RED → GREEN evidence
+## Inner loop: unit behaviors
 
-See `tdd/cycle-log.md`: the four confinement tests were RED on the unfixed
-tree (base `4bb94211`) and GREEN after confining each `effectiveSourceDirs`
-entry with `confineWorkspacePath` before the scanner runs.
-
-## Not in this PR (named, not silently dropped)
-
-- Full-suite run — deferred to the merge gate (forklift#1184); the cycle-log
-  records the sliced run plus `dart analyze --fatal-warnings` clean.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | every `effectiveSourceDirs` entry is confined via `confineWorkspacePath(p.join(directory, dir), argument: 'sourceDirs')` before `ProjectValidator` runs | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |

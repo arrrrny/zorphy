@@ -1,31 +1,25 @@
-# TDD Test List — 1563: deep equality/hash on element-level patch ops
+---
+feature: 1563-deep-equality-patch-ops
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1563: deep equality/hash on element-level patch ops
 
-Feature: the element-level patch ops `ListAppend`, `ListUpdateAt`,
-`ListUpsert`, `MapPut`, `SetAdd`, `SetRemove` compare their carried collection
-value with deep `ZorphyCollections.equals`/`hash` (cycle/depth-guarded,
-hash-consistent) instead of shallow `==`, matching the replace-all siblings.
-`SetReplaceAll` is deliberately untouched (#1462). RED evidence lives in
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
 `tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | `ListAppend`/`ListUpdateAt`/`ListUpsert` compare carried collections by deep equality | `zorphy_annotation/test/list_patch_op_test.dart` | COMPLETE |
-| 2 | `MapPut` compares its carried collection value by deep equality | `zorphy_annotation/test/map_patch_op_test.dart` | COMPLETE |
-| 3 | `SetAdd`/`SetRemove` compare their carried collection value by deep equality | `zorphy_annotation/test/set_patch_op_test.dart` | COMPLETE |
-| 4 | The deep `==`/`hashCode` pair holds for all six ops, including cyclic carried values (hash-gated `_deepEqualsWithHashGate`) | `zorphy_annotation/test/equality_test.dart` | COMPLETE |
-| 5 | The deep equality holds through the zorphy runtime path | `zorphy/test/runtime/equality_evaluated_test.dart` | COMPLETE |
-| 6 | Delta and base suites stay green under the deep semantics | `zorphy_annotation/test/list_patch_delta_test.dart`, `zorphy_annotation/test/map_patch_delta_test.dart`, `zorphy_annotation/test/set_patch_delta_test.dart`, `zorphy_annotation/test/patch_base_test.dart`, `zorphy_annotation/test/patch_primitives_test.dart`, `zorphy_annotation/test/patch_values_test.dart`, `zorphy_annotation/test/patch_collections_test.dart` | COMPLETE |
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | the six element-level ops (`ListAppend`, `ListUpdateAt`, `ListUpsert`, `MapPut`, `SetAdd`, `SetRemove`) compare and hash their carried collection values with deep equality; `SetReplaceAll` stays on its #1462 design | #1563 | unit | DONE | `zorphy_annotation/test/list_patch_op_test.dart`, `zorphy_annotation/test/map_patch_op_test.dart`, `zorphy_annotation/test/set_patch_op_test.dart` |
+| R2 | equal cyclic carried values hash consistently — the deep-equality gate confirms an equal verdict against `_deepHash` so `==` and `hashCode` cannot diverge | #1563 | unit | DONE | `zorphy_annotation/test/equality_test.dart`, `zorphy_annotation/test/list_patch_op_test.dart`, `zorphy_annotation/test/map_patch_op_test.dart`, `zorphy_annotation/test/set_patch_op_test.dart` |
 
-## RED → GREEN evidence
+## Inner loop: unit behaviors
 
-See `tdd/cycle-log.md`: cycle 1 RED (8 failures on the unfixed tree) → GREEN
-(+23); the follow-up review round (cyclic hash consistency + doc typo) RED
-(7 failures) → GREEN (+63), with the duplicated-deep-equal-keys regression
-covered in #1551's cycle 3.
-
-## Not in this PR (named, not silently dropped)
-
-- Full mutation sweep of `equality.dart` / the six op files — the merge gate
-  owns it; the cycle-log records the slice runs and clean analyze.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | scalar carried values keep the established `Object.hash(index, key, value)` composition while collections hash deeply (`_hashableElement`) | #1563 | unit | DONE | `zorphy_annotation/test/list_patch_op_test.dart`, `zorphy_annotation/test/set_patch_op_test.dart` |
+| N2 | the scalar fallback preserves argument order for non-collection left operands and the runtime equality caller stays green | #1563 | unit | DONE | `zorphy/test/runtime/equality_evaluated_test.dart` |
+| N3 | patch deltas over the changed ops stay green | #1563 | unit | DONE | `zorphy_annotation/test/list_patch_delta_test.dart`, `zorphy_annotation/test/map_patch_delta_test.dart`, `zorphy_annotation/test/set_patch_delta_test.dart` |

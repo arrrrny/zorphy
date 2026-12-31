@@ -1,34 +1,24 @@
-# TDD Test List — 1560: compact+time and signed-year ISO calendar guard
+---
+feature: 1560-iso-calendar-guard
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1560: compact+time and signed-year ISO calendar in `_hasValidIsoCalendar`
 
-Feature: `_hasValidIsoCalendar` in `zorphy_annotation/lib/src/patch_wire/wire_value.dart`
-owns one anchored grammar for every ISO-8601 spelling `DateTime.tryParse`
-accepts (signed/unsigned 4–6 digit years, extended and compact, optional time
-with fraction, `Z`/`±HH`/`±HHMM`/`±HH:MM` offsets, `[T ]` separator), validates
-every component (month/day incl. leap years, hour 0–23, minute/second 0–59,
-offset hour 0–23 / minute 0–59) and fails closed on anything it does not fully
-match, so out-of-range components and offsets are violations, not
-`DateTime.tryParse` normalizations. RED evidence lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | An out-of-range day in compact+time (`20200142T120000Z`) is a violation, not normalized | `zorphy_annotation/test/patch_wire/wire_value_test.dart` | COMPLETE |
-| 2 | An out-of-range timezone offset (`2020-01-01T00:00:00+24:00`) is a violation, not normalized | `zorphy_annotation/test/patch_wire/wire_value_test.dart` | COMPLETE |
-| 3 | Valid compact+time and signed-year dates still parse on both the `asDateTime` and `mapKey<DateTime>` paths | `zorphy_annotation/test/patch_wire/wire_value_test.dart` | COMPLETE |
-| 4 | Out-of-range extended components and offsets stay rejected | `zorphy_annotation/test/patch_wire/wire_value_test.dart` | COMPLETE |
-| 5 | Blast-radius suites (matrix, wire evaluated/primitives, annotation review fixes) stay green | `zorphy/test/release/wire_capability_matrix_test.dart`, `zorphy/test/runtime/patch_wire_evaluated_test.dart`, `zorphy/test/runtime/patch_wire_primitives_evaluated_test.dart`, `zorphy_annotation/test/patch_wire_review_fixes_test.dart` | COMPLETE |
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | out-of-range day/time components in compact+time (`20200142T120000Z`) and signed-year (`+002020-01-42`) forms are `FieldViolation`s, never silently normalized | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
+| R2 | out-of-range timezone offsets (`+24:00`) are violations, while valid compact+time and signed-year dates still parse on both `asDateTime` and `mapKey<DateTime>` | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
 
-## RED → GREEN evidence
+## Inner loop: unit behaviors
 
-See `tdd/cycle-log.md`: cycle 1 RED — the four G13 tests failed against the
-unfixed matcher (`Expected: null / Actual: <normalized DateTime>`); GREEN
-(+30 on the file, +53/+11 blast radius) after the anchored grammar landed,
-with a 111-string battery and a 13,500-case fuzz showing 0 grammar gaps /
-0 wideners.
-
-## Not in this PR (named, not silently dropped)
-
-- The line-scoped mutation sweep — the cycle-log notes `zmutation_gate` was not
-  installed on that host and records the manual offset-bounds kill and the
-  fuzz-based equivalence argument; the merge gate owns the sweep.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | one anchored grammar validates month/day (incl. leap years), hour/minute/second, and offset hour/minute bounds, failing closed on unmatched strings | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
+| N2 | the wire capability matrix and patch-wire runtime callers stay green for `DateTime` boundary fields | #1560 | unit | DONE | `zorphy/test/release/wire_capability_matrix_test.dart`, `zorphy/test/runtime/patch_wire_evaluated_test.dart` |

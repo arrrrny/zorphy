@@ -1,27 +1,24 @@
-# TDD Test List — 1554: nested `Set<T>` in the boundary codec
+---
+feature: 1554-nested-set-boundary-codec
+loop: outside-in
+spec_criteria: 1
+suite_baseline: green
+---
+# Test List — 1554: nested `Set<T>` in the boundary codec
 
-Feature: the boundary codec handles nested `Set` elements (`List<Set<Child>>`,
-`Map<String, Set<…>>`, `Box.setLists: List<Set<T>>`) by threading
-`known`/`wireTypes`/`typeParams` through encode and decode and running the full
-element-conversion switch (duration/uint8List/uri/node/patch/typeParam), so
-nested sets round-trip as pure JSON instead of emitting raw objects or failing
-a reified cast. RED evidence lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | The wire capability matrix encodes/decodes `List<Set<Duration>>` / `List<Set<Uri>>` / `List<Set<Uint8List>>` / `List<Set<Child>>` / `Map<String, Set<…>>` and `Box.setLists: List<Set<T>>` as pure JSON with a full round trip | `zorphy/test/release/wire_capability_matrix_test.dart` | COMPLETE |
-| 2 | The four pair tests for the changed sources (encode/towire_body/decode_collections/decode) plus the mirror stay green | `zorphy/test/emission/boundary_codec_*_test.dart` (per cycle-log blast radius) | COMPLETE |
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | nested-`Set` boundary fields (`List<Set<Duration>>`, `List<Set<Uri>>`, `List<Set<Uint8List>>`, `List<Set<Child>>`, `Map<String, Set<…>>`, generic `List<Set<T>>`) emit pure-JSON wire output and round-trip through real emitted boundary code | #1554 | unit | DONE | `zorphy/test/release/wire_capability_matrix_test.dart` |
 
-## RED → GREEN evidence
+## Inner loop: unit behaviors
 
-See `tdd/cycle-log.md`: cycle 1 RED — the matrix row failed with the generated
-boundary program exiting 255 (`JsonUnsupportedObjectError` from the nested-set
-encode falling to `_ => null`); cycle 2 GREEN (+1 on the matrix row, +14 full
-matrix, +34 blast radius).
-
-## Not in this PR (named, not silently dropped)
-
-- Full suite — deferred to the merge gate; the cycle-log records the sliced
-  runs and clean analyze/format on the four lib files.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | the encode walk threads `known`/`wireTypes`/`typeParams` through `_wireExpression` → `_encodeElement` → `_encodeListMapElement` and runs the full element conversion switch for nested-set elements | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/encode_test.dart`, `zorphy/test/emission/boundary_codec_emitter/towire_body_test.dart` |
+| N2 | the decode walk threads the same classification into `_nestedSetDecode`, so a nested `Set<Child>` decodes through `Child.fromWire` instead of a reified cast | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/decode_collections_test.dart`, `zorphy/test/emission/boundary_codec_emitter/decode_test.dart` |
+| N3 | the emitted boundary field code keeps its golden output for the changed emitter parts | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/boundary_field_test.dart` |

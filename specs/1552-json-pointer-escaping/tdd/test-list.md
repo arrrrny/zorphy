@@ -1,26 +1,23 @@
-# TDD Test List — 1552: RFC 6901-escape pointer constants in JsonPointerEmitter
+---
+feature: 1552-json-pointer-escaping
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1552: RFC 6901-escape pointer constants in `JsonPointerEmitter.pointerConstFields`
 
-Feature: `JsonPointerEmitter.pointerConstFields` emits each field's wireName as
-an RFC 6901-escaped pointer constant (`~` → `~0`, then `/` → `~1`), so a wire
-name containing `/` or `~` no longer collides with a nested-pointer segment
-and `resolvePath` round-trips. RED evidence lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | `pointerConstFields` escapes wireNames with `/` and `~` per RFC 6901 (`/a~1b`, `/c~0d`) | `zorphy/test/emission/json_pointer_emitter_test.dart` | COMPLETE |
-| 2 | `resolvePath` round-trips escaped pointers via the same constants (arm key and lens path share the constant) | `zorphy/test/emission/json_pointer_emitter_test.dart` | COMPLETE |
-| 3 | An unescaped/plain field name is emitted unchanged (`/plain`) | `zorphy/test/emission/json_pointer_emitter_test.dart` | COMPLETE |
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | `pointerConstFields` RFC-6901-escapes wireNames containing `/` and `~` (`~` → `~0` then `/` → `~1`), while plain names stay unchanged | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |
+| R2 | `resolvePath` round-trips escaped pointers through the same emitted constants (arm keys and lens paths share the escaped constant) | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |
 
-## RED → GREEN evidence
+## Inner loop: unit behaviors
 
-See `tdd/cycle-log.md`: both new tests RED on the pre-fix emitter (`7a7f776b`)
-— unescaped `/a/b` collided with the nested segment, `/a~1b` never matched —
-and GREEN after the fix (`1f9d3af2`).
-
-## Not in this PR (named, not silently dropped)
-
-- Other emitters / the patch member stage (already escapes via
-  `ZorphyPatchWire.pointerToken`) — out of scope per the cycle-log.
-- Full-suite run — deferred to the merge gate.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | the escape order is `~` → `~0` and then `/` → `~1` at the single constant-emission site | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |

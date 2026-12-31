@@ -1,32 +1,25 @@
-# TDD Test List — 1551: Map keys deep in equality.dart to align with deepHash
+---
+feature: 1551-deep-map-key-equality
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1551: Map keys deep in `equality.dart` to align with `deepHash`
 
-Feature: `ZorphyCollections.equals` compares maps whose keys are collections
-(`{[1]: 'a'}` vs `{[1]: 'a'}`) by deep key matching, keeping the O(1)
-`containsKey` fast path for scalar keys and falling back to a symmetric
-consumed-index deep key scan for non-scalar keys, so deep keys compare equal
-and the `==`/`hashCode` contract holds (including swapped-order duplicates).
-RED evidence lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | Maps with list keys compare equal when the keys deep-equal | `zorphy_annotation/test/equality_test.dart` | COMPLETE |
-| 2 | Maps with map keys compare equal when the keys deep-equal | `zorphy_annotation/test/equality_test.dart` | COMPLETE |
-| 3 | Nested collection keys (map keyed by map keyed by list) compare equal | `zorphy_annotation/test/equality_test.dart` | COMPLETE |
-| 4 | A map mixing scalar and collection keys matches correctly; scalar fast path and negative controls stay green | `zorphy_annotation/test/equality_test.dart` | COMPLETE |
-| 5 | Duplicate deep-equal distinct keys in swapped order compare equal (regression) | `zorphy_annotation/test/equality_test.dart` | COMPLETE |
-| 6 | Set-equality and query-filter callers stay green; the zorphy runtime caller is green | `zorphy_annotation/test/set_equality_materialization_test.dart`, `zorphy_annotation/test/query/filter_test.dart`, `zorphy/test/runtime/equality_evaluated_test.dart` | COMPLETE |
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | maps whose keys are collections (`List`, `Map`, nested, mixed with scalars) compare equal when their keys deep-equal, aligning `equals` with `deepHash` | #1551 | unit | DONE | `zorphy_annotation/test/equality_test.dart` |
+| R2 | duplicate deep-equal but distinct non-scalar keys in swapped order compare equal — the match tries each free candidate before giving up | #1551 | unit | DONE | `zorphy_annotation/test/equality_test.dart` |
 
-## RED → GREEN evidence
+## Inner loop: unit behaviors
 
-See `tdd/cycle-log.md`: cycle 1 RED (4 failures on `origin/master`) → GREEN
-(+42); cycle 3 (duplicate deep-equal distinct keys, review finding on #1612)
-RED (+42 -1) → GREEN (+43), with the consumed-once and equivalence-soundness
-argument recorded.
-
-## Not in this PR (named, not silently dropped)
-
-- Full-suite run — deferred to the merge gate; the cycle-log records the
-  sliced runs, clean analyze/format, and the stash-compared zorphy analyze
-  baseline (unchanged by this fix).
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | scalar-key maps keep the O(1) `containsKey` fast path and bounded linear comparison (no O(N^2) regression) | #1551 | unit | DONE | `zorphy_annotation/test/equality_test.dart` |
+| N2 | set-equality and query-filter callers stay green over the new deep map-key comparison | #1551 | unit | DONE | `zorphy_annotation/test/set_equality_materialization_test.dart`, `zorphy_annotation/test/query/filter_test.dart` |
+| N3 | the runtime `equality_evaluated` cardinality/order assertions stay green with the gated deep comparison | #1551 | unit | DONE | `zorphy/test/runtime/equality_evaluated_test.dart` |
