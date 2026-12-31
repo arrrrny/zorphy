@@ -12,6 +12,13 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zorphy/src/mcp/zorphy_mcp_server.dart' as server;
 
+// Monotonic temp-name counter: replaces the wall clock for temp names so
+// fixtures stay unique per process without clock reads (issue #1671 —
+// isolation-only site). The marker lives in shared /tmp and the test asserts
+// it does not exist after a kill, so it needs per-process uniqueness; a
+// monotonic counter gives that deterministically.
+int _tempSeq = 0;
+
 void main() {
   group('new_entity default field (no fields given)', () {
     late Directory workdir;
@@ -95,8 +102,7 @@ void main() {
       // L99: the `process.kill(sigkill)` in the timeout catch must run — a
       // child that would write a marker after the timeout must be killed before
       // it can, and the call must report "was killed".
-      final marker =
-          '/tmp/zorphy_mt_marker_${DateTime.now().microsecondsSinceEpoch}';
+      final marker = '/tmp/zorphy_mt_marker_${_tempSeq++}';
       await expectLater(
         server.runProcessCapturingOutput('python3', [
           '-c',
@@ -548,7 +554,7 @@ dependencies:
       final sample = File('${workdir.path}/PersonSample.json')
         ..writeAsStringSync('{"name":"Ada","address":{"city":"London"}}');
       final outDir = Directory(
-        '${workdir.path}/out_${DateTime.now().microsecondsSinceEpoch}',
+        '${workdir.path}/out_${DateTime.utc(2026, 1, 15, 12, 0, 0).microsecondsSinceEpoch}',
       )..createSync();
       final response = await _callTool('create_entity_from_json', {
         'path': sample.path,
