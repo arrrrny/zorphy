@@ -220,12 +220,17 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // scalar enum field (issue #313). #1451: honor the field's
         // @ZorphyField(unknownEnumValue: …) fallback and the decode mode, so an
         // unrecognized member falls back instead of failing the whole collection.
+        // #1555: the generic argument and `.values` receiver use the BARE static
+        // type (`staticElementType`, trailing `?` stripped) — a nullable `T?`
+        // is not a valid `T extends Enum` type argument nor a `.values`
+        // receiver, so `List<T?>` / `Map<K, T?>` must not emit `T?`. For a
+        // non-nullable enum the two are identical, so behavior is unchanged.
         body = [
           Code(
             '    final $variable = '
-            'ZorphyPatchWire.enumByName<$elementType>('
-            '$elementType.values, $element, $pathVar, violations, '
-            '${_enumByNameArgs(unknownEnumValue, elementType)}'
+            'ZorphyPatchWire.enumByName<$staticElementType>('
+            '$staticElementType.values, $element, $pathVar, violations, '
+            '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
             'mode: mode);',
           ),
           Code('    if ($variable != null) { $assign }'),
