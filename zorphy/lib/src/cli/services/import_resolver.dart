@@ -71,10 +71,10 @@ String? _resolvePackageConfigPath(String? explicit) {
 String? _umbrellaRoot(String packageName, String? packageConfigPath) {
   final configPath = _resolvePackageConfigPath(packageConfigPath);
   if (configPath == null) return null;
-  Map<String, dynamic>? config;
+  Map<String, Object?>? config;
   try {
     config =
-        jsonDecode(File(configPath).readAsStringSync()) as Map<String, dynamic>;
+        jsonDecode(File(configPath).readAsStringSync()) as Map<String, Object?>;
   } on Object catch (_) {
     return null;
   }
@@ -208,6 +208,81 @@ class ImportResolver {
     bool generateSubtypes = false,
     bool isSealed = false,
   }) {
+    // The field-import loop is factored into one shared private helper
+    // (#1582); this method adds only its non-field imports below, in the
+    // original order (field imports, enums, extendsInterface,
+    // explicitSubtypes, Uint8List).
+    final imports = _resolveFieldImports(className, fields);
+
+    if (extendsInterface != null) {
+      final cleanExtends = extendsInterface.replaceAll(RegExp(r'^\$+'), '');
+      if (cleanExtends != className) {
+        final extendsSnakeName = NamingUtils.toSnakeCase(cleanExtends);
+        imports.add("import '../$extendsSnakeName/$extendsSnakeName.dart';");
+      }
+    }
+
+    if (explicitSubtypes != null) {
+      for (final subtype in explicitSubtypes) {
+        final cleanSubtype = subtype
+            .replaceAll(RegExp(r'^\$+'), '')
+            .split(':')
+            .first;
+        if (cleanSubtype != className) {
+          if (!(generateSubtypes && isSealed)) {
+            final subtypeSnakeName = NamingUtils.toSnakeCase(cleanSubtype);
+            imports.add(
+              "import '../$subtypeSnakeName/$subtypeSnakeName.dart';",
+            );
+          }
+        }
+      }
+    }
+
+    if (fields.any(
+      (f) => NamingUtils.extractTypeReferences(f.type).contains('Uint8List'),
+    )) {
+      imports.add("import 'dart:typed_data';");
+    }
+
+    return imports;
+  }
+
+  /// Resolve imports for subtype fields
+  Set<String> resolveSubtypeImports(
+    String className,
+    String parentClassName,
+    List<FieldDefinition> fields,
+  ) {
+    // The field-import loop is factored into one shared private helper
+    // (#1582); this method adds only the trailing Uint8List import, in the
+    // original position (field imports, enums, Uint8List).
+    final imports = _resolveFieldImports(className, fields);
+
+    if (fields.any(
+      (f) => NamingUtils.extractTypeReferences(f.type).contains('Uint8List'),
+    )) {
+      imports.add("import 'dart:typed_data';");
+    }
+
+    return imports;
+  }
+
+  /// The imports implied by [fields]: one relative import per non-primitive
+  /// type reference that is a local sibling directory or a `$` forward
+  /// reference, plus the enums barrel when any type is unresolved.
+  ///
+  /// Shared by `resolveImports` and `resolveSubtypeImports` so the
+  /// field-import rule is defined once (issue #1582). The two public methods
+  /// differ only in their NON-field imports (`extendsInterface` /
+  /// `explicitSubtypes` for `resolveImports`, and the trailing
+  /// `dart:typed_data` import), which they add after calling this in the
+  /// original order. `parentClassName` is not part of the field-import rule
+  /// and is deliberately not read here (it was unused in the original body).
+  Set<String> _resolveFieldImports(
+    String className,
+    List<FieldDefinition> fields,
+  ) {
     final imports = <String>{};
     bool needsEnumImport = false;
 
@@ -266,108 +341,6 @@ class ImportResolver {
 
     if (needsEnumImport) {
       imports.add("import '../enums/index.dart';");
-    }
-
-    if (extendsInterface != null) {
-      final cleanExtends = extendsInterface.replaceAll(RegExp(r'^\$+'), '');
-      if (cleanExtends != className) {
-        final extendsSnakeName = NamingUtils.toSnakeCase(cleanExtends);
-        imports.add("import '../$extendsSnakeName/$extendsSnakeName.dart';");
-      }
-    }
-
-    if (explicitSubtypes != null) {
-      for (final subtype in explicitSubtypes) {
-        final cleanSubtype = subtype
-            .replaceAll(RegExp(r'^\$+'), '')
-            .split(':')
-            .first;
-        if (cleanSubtype != className) {
-          if (!(generateSubtypes && isSealed)) {
-            final subtypeSnakeName = NamingUtils.toSnakeCase(cleanSubtype);
-            imports.add(
-              "import '../$subtypeSnakeName/$subtypeSnakeName.dart';",
-            );
-          }
-        }
-      }
-    }
-
-    if (fields.any(
-      (f) => NamingUtils.extractTypeReferences(f.type).contains('Uint8List'),
-    )) {
-      imports.add("import 'dart:typed_data';");
-    }
-
-    return imports;
-  }
-
-  /// Resolve imports for subtype fields
-  Set<String> resolveSubtypeImports(
-    String className,
-    String parentClassName,
-    List<FieldDefinition> fields,
-  ) {
-    final imports = <String>{};
-    bool needsEnumImport = false;
-
-    for (final field in fields) {
-      // External types: import sibling entities on disk (cross-entity refs);
-      // truly external types remain user-imported.
-      final typeRefs = NamingUtils.extractTypeReferences(field.type);
-
-      for (final typeRef in typeRefs) {
-        if (NamingUtils.isPrimitiveType(typeRef)) continue;
-
-        final cleanTypeRef = typeRef.replaceAll(RegExp(r'^\$+'), '');
-        if (cleanTypeRef == className) continue;
-
-        final typeSnakeName = NamingUtils.toSnakeCase(cleanTypeRef);
-        final potentialEntityPath = p.join(baseOutputDir, typeSnakeName);
-
-        if (field.isExternal) {
-          // External type that IS a local sibling entity: import it.
-          if (Directory(potentialEntityPath).existsSync()) {
-            imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
-          }
-          // Truly external types stay user-imported.
-        } else if (typeRef.startsWith(r'$')) {
-          // Same rule as resolveImports: a `$`-prefixed type with a local
-          // sibling directory keeps the relative import; a KNOWN zuraffa_core
-          // archetype with no directory gets the umbrella (issue #1421); any
-          // other `$`-prefixed type with no directory is a LOCAL forward
-          // reference that keeps the relative import (review of #1422). The
-          // dead `r'\$'` branch that used to shadow the `$` branch is gone.
-          if (Directory(potentialEntityPath).existsSync()) {
-            imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
-          } else if (_isUmbrellaType(cleanTypeRef)) {
-            // A KNOWN zuraffa_core archetype with no local sibling is
-            // umbrella-provided; the barrel supplies it (issue #1421).
-            imports.add("import '${umbrella.effectiveBarrelUri}';");
-          } else {
-            // Any other `$`-prefixed type with no sibling is a LOCAL forward
-            // reference (an entity created later, #308): a missing directory
-            // does not make it umbrella-provided, so preserve the relative
-            // import, which resolves once the sibling is written (review of
-            // #1422).
-            imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
-          }
-        } else if (Directory(potentialEntityPath).existsSync()) {
-          imports.add("import '../$typeSnakeName/$typeSnakeName.dart';");
-        } else {
-          needsEnumImport = true;
-        }
-      }
-    }
-
-    if (needsEnumImport) {
-      imports.add("import '../enums/index.dart';");
-    }
-
-    if (fields.any(
-      (f) => NamingUtils.extractTypeReferences(f.type).contains('Uint8List'),
-    )) {
-      imports.add("import 'dart:typed_data';");
     }
 
     return imports;

@@ -9,6 +9,8 @@
 // `prefixNested`, and a typed error for a non-object root.
 library;
 
+import 'package:meta/meta.dart';
+
 import '../utils/naming_utils.dart';
 
 /// Thrown when the JSON root is not an object. Callers map it to a clean error
@@ -59,9 +61,11 @@ final RegExp _iso8601 = RegExp(
   r'(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$',
 );
 
-/// Dart reserved words — a member named after any of these would not compile.
-/// Mirrors the CLI's keyword set so both paths escape identically.
-const Set<String> _dartKeywords = {
+/// The Dart reserved words — a member named after any of these would not
+/// compile. Shared by the JSON-to-entity engine and the entity creator so
+/// both escape field names identically (issue #1586).
+@internal
+const Set<String> dartKeywords = {
   'abstract',
   'as',
   'assert',
@@ -137,7 +141,7 @@ const Set<String> _dartKeywords = {
 String dartFieldName(String baseKey) {
   var name = NamingUtils.toCamelCase(baseKey);
   if (name.isEmpty) name = 'field';
-  if (_dartKeywords.contains(name)) name = '${name}_';
+  if (dartKeywords.contains(name)) name = '${name}_';
   if (!RegExp(r'^[a-zA-Z_][a-zA-Z0-9_]*$').hasMatch(name)) name = '_$name';
   return name;
 }
@@ -150,11 +154,11 @@ String? wireNameFor(String baseKey, String dartName) =>
 /// Infers the entity schema for [json] (a JSON object) named [name]. Throws
 /// [NonObjectJsonException] when the root is not an object.
 JsonEntitySchema parseJsonSchema(
-  dynamic json,
+  Object? json,
   String name, {
   bool prefixNested = true,
 }) {
-  if (json is! Map<String, dynamic>) {
+  if (json is! Map<String, Object?>) {
     throw NonObjectJsonException(
       'Expected a JSON object at the top level, '
       'got ${json == null ? 'null' : json.runtimeType}',
@@ -164,7 +168,7 @@ JsonEntitySchema parseJsonSchema(
 }
 
 JsonEntitySchema _parseObject(
-  Map<String, dynamic> json,
+  Map<String, Object?> json,
   String name,
   bool prefixNested,
   String? parentPrefix,
@@ -186,7 +190,7 @@ JsonEntitySchema _parseObject(
     final value = entry.value;
     final isNullable = nullableMarker || value == null;
 
-    if (value is Map<String, dynamic>) {
+    if (value is Map<String, Object?>) {
       final child = _parseObject(
         value,
         NamingUtils.toPascalCase(baseKey),
@@ -204,10 +208,10 @@ JsonEntitySchema _parseObject(
       nested.add(child);
     } else if (value is List &&
         value.isNotEmpty &&
-        value.first is Map<String, dynamic>) {
+        value.first is Map<String, Object?>) {
       // A list of objects is a list of the singularized nested entity.
       final child = _parseObject(
-        value.first as Map<String, dynamic>,
+        value.first as Map<String, Object?>,
         NamingUtils.toPascalCase(NamingUtils.singularize(baseKey)),
         prefixNested,
         prefixNested ? fullName : null,
@@ -236,7 +240,7 @@ JsonEntitySchema _parseObject(
   return JsonEntitySchema(fullName, fields, nested);
 }
 
-String _inferPrimitiveType(dynamic value) {
+String _inferPrimitiveType(Object? value) {
   if (value == null) return 'Object';
   if (value is String) {
     // The ISO-8601 gate runs before DateTime.tryParse.

@@ -8,15 +8,11 @@
 // tear-off helpers its constants reference, and the `static final all`
 // registry list.
 
-import 'dart:io';
-
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
 import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/emission/entity_fields_generator.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
-
-import '../support/probe_analysis_options.dart';
 
 ZorphyFieldIr _field(String name, String type, {bool nullable = false}) =>
     ZorphyFieldIr(name: name, type: type, isNullable: nullable);
@@ -366,7 +362,7 @@ void main() {
       expect(code, isNot(contains('static const WeirdKeyField key =')));
     });
 
-    test(r'escapes $ in emitted field literals (compile-safe)', () async {
+    test(r'escapes $ in emitted field literals', () {
       // `$$all` is a legal Dart identifier, but splicing it raw into a
       // single-quoted literal emits `name: '$$all'` — a compile error
       // (`Undefined name 'all'`). The emitter must escape the spliced name so
@@ -391,48 +387,10 @@ void main() {
       expect(code, contains(r'pointer: Packed.$$allPointer,'));
       expect(code, isNot(contains(r"name: '$$all'")));
 
-      // Finding #4: the property #534 actually cares about is that the
-      // generated class compiles — not just that the emitted text looks right.
-      final probe = Directory('test/.fields534_analyze').absolute.path;
-      Directory(probe).createSync(recursive: true);
-      final fixture = Directory(probe).createTempSync('fixture_');
-      addTearDown(() {
-        final rootDir = fixture.parent;
-        if (rootDir.existsSync()) rootDir.deleteSync(recursive: true);
-      });
-      File('${fixture.path}/pubspec.yaml').writeAsStringSync(
-        'name: probe_534\n'
-        'environment:\n'
-        '  sdk: ">=3.11.0 <4.0.0"\n'
-        'dependencies:\n'
-        '  zorphy_annotation:\n'
-        '    path: ${Directory.current.parent.uri.resolve('zorphy_annotation/').toFilePath()}\n',
-      );
-      writeProbeAnalysisOptions(fixture.path);
-      Directory('${fixture.path}/lib').createSync();
-      File('${fixture.path}/lib/emitted.dart').writeAsStringSync(
-        "import 'package:zorphy_annotation/zorphy_annotation.dart';\n\n"
-        "abstract class Packed {\n"
-        r"  String get $$all;"
-        '\n'
-        r"  Packed copyWith({String? $$all});"
-        '\n'
-        r"  static const String $$allPointer = '/\$\$all';"
-        '\n'
-        "}\n\n"
-        "$code",
-      );
-      final pubGet = Process.runSync('dart', [
-        'pub',
-        'get',
-      ], workingDirectory: fixture.path);
-      expect(pubGet.exitCode, 0, reason: '${pubGet.stdout}${pubGet.stderr}');
-      final analyze = Process.runSync('dart', [
-        'analyze',
-        '--fatal-infos',
-        'lib/emitted.dart',
-      ], workingDirectory: fixture.path);
-      expect(analyze.exitCode, 0, reason: '${analyze.stdout}${analyze.stderr}');
+      // The compile side of this behavior (the emitted class must actually
+      // build) lives in entity_fields_generator_compile_test.dart, which spawns
+      // `dart pub get` + `dart analyze` and is deliberately kept out of the
+      // mutation ladder's fast phase (issue #1441).
     });
 
     test(r'registry-rename and $ escape compose (all/allFields/$$all)', () {
