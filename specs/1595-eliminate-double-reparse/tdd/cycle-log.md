@@ -44,56 +44,48 @@ The flipped operator is caught by the new regression — the changed operator is
 asserted, so no mutant on it survives. (Working tree restored to the fix
 immediately after; `git diff HEAD` on the file was empty again.)
 
-## Cycle 2 — **RED evidence (behaviour-preserving):** full-file sweep, base vs head
+## Cycle 2 — **RED evidence** — the removeField getter-filter (setter-first) regression
 
-Line-scoped mutation on the changed source, `zorphy/lib/src/cli/entity_creator.dart`,
-with the entity_creator tests (base: original tests; head: original + the new
-regression). Command form (from the `zorphy/` package):
+The #1595 refactor made `removeField` reuse a single parse and filter the remaining
+getters by name, but that name filter removed the GETTER whenever the selected member
+was a setter (a `set id` can appear before `String get id` in the source), so
+`EntityResult.fields` lost the surviving getter — the old reparse returned it (review
+of #1656). This is a behaviour change, so its RED is a test failure, not a mutation
+sweep. The genuine RED is the setter-first regression, run against the PRISTINE
+`entity_creator.dart` (the `selectedGetter` filter reverted, pre-`4595ca52`):
 
 ```bash
-dart run zuraffa_mutation_test --allow-local-full -f all -o <out> mutation-scope-1595.xml
-# scope <files> = lib/src/cli/entity_creator.dart
-# command = dart test -j 2 test/runtime/entity_creator_test.dart test/cli/entity_creator_test.dart [test/cli/entity_creator_remove_field_reuse_test.dart]
+cd zorphy && dart test -j 2 test/cli/entity_creator_remove_field_reuse_test.dart --name "setter-first"
 ```
-
-**Base** (`origin/master`, original `removeField` with the re-parse, original
-tests):
 
 ```text
-Total tests: 64
-Undetected Mutations: 7 (10.94%)
-Timeouts: 0
-Not covered by tests: 0
-Success: true, Quality rating: B
+00:00 +0 -1: removing a field whose SETTER appears first keeps the surviving getter (setter-first regression) [E]
+  Expected: ['id', 'name']
+    Actual: ['name']
+     Which: at location [0] is 'name' instead of 'id'
+  the getter named id was NOT the removed member (the setter was), so it must survive
+
+00:00 +0 -1: Some tests failed.
 ```
 
-The 7 survivors are at lines 78/80 (`createEnum` wire parsing), 293/376
-(`addVariant` duplicate-check / result fields), 428 (`addIndex` duplicate-check)
-and 578 (`parseSubtypeSpec`) — **all in methods this PR does not touch**. None
-is in `removeField`, the method this PR changes. They are pre-existing
-coverage gaps on the base branch, unrelated to #1595.
+→ `00:00 +0 -1: Some tests failed.`
 
-**Head** (fixed `removeField` — re-parse removed, filter added — plus the new
-regression):
+The name filter applied to EVERY getter with the name instead of only the selected
+member, dropping the surviving `id` getter. With the fix (filter only when the
+selected member is a getter — `4595ca52`), the same test is green:
 
 ```text
-Total tests: 64
-Undetected Mutations: 7 (10.94%)
-Timeouts: 0
-Not covered by tests: 0
-Success: true, Quality rating: B
+00:00 +1: removing a field whose SETTER appears first keeps the surviving getter (setter-first regression)
+00:00 +1: All tests passed!
 ```
 
-The 7 are the SAME pre-existing survivors as base (lines 78/80/293/376/428/578,
-all in untouched methods). The refactor is **coverage-neutral**: it introduces
-no new survivor (the one new operator `!=` is killed — Cycle 1) and eliminates
-none in the full file because the redundant re-parse it removes had **no**
-undetected mutants on base (the existing removeField tests fully covered it;
-base and head both show 0 survivors in the removeField region). The full-file
-count therefore does not reach 0.00% — not because of this change, but because
-the 7 residuals are pre-existing gaps in `createEnum`/`addVariant`/`addIndex`/
-`parseSubtypeSpec`, which #1595 does not touch and closing them would be scope
-creep (and the repo's mutation-ratchet tracks those backlog separately).
+The getter survives because the selected member was the setter, not the getter.
+
+This replaces the previous full-file seven-to-seven survivor comparison: the #1595
+refactor is coverage-neutral (the 7 residuals are pre-existing, in methods this
+change does not touch, identical on base and head), so it never produced a
+qualifying N→0 mutation RED. The genuine RED for the `entity_creator.dart`
+removeField change is the setter-first failure above.
 
 ## Cycle 3 — the memoization (`json_pointer_emitter_internal.dart`)
 
