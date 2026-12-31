@@ -193,18 +193,23 @@ extension ZorphyCompositeKeyDescriptorDigest<
 ///
 /// The generator emits one
 /// `static const <Value>descriptor = _<Value>Descriptor._();` on every
-/// eligible `@ZorphyValue` node, so a registry that accepts
+/// eligible node of a value OR union hierarchy, so a registry that accepts
 /// [ZorphyTypeDescriptor] keeps the type instead of silently dropping it
 /// (`ZfaTypeRegistry` in `zuraffa_core` accepted only
 /// [ZorphyEntityDescriptor], which is how the Vendure input object vanished
-/// from its module's static list).
+/// from its module's static list, and how a `@ZorphyUnion` root such as
+/// `AppFailure` exposed no `descriptor.typeName` for its consumers to key on
+/// — arrrrny/zorphy#1700).
 ///
-/// "Eligible" is narrower than "every value": a `@ZorphyUnion` root belongs to
-/// the union family, and a generic node, a node below a generic ancestor, or a
-/// node with a generic descendant is omitted (its type parameters cannot be
-/// supplied to `fromWire` nor written through by the rebuild switch). The
-/// constant is named `descriptor` when that member is free, else
-/// `valueDescriptor`, else `$$descriptor`; a node whose own or inherited
-/// members occupy all three gets no constant (and no descriptor class) at all.
-abstract interface class ZorphyValueDescriptor<T extends ZorphyValueBase>
+/// "Eligible" is narrower than "every node": a generic node, a node below a
+/// generic ancestor, or a node with a generic descendant is omitted (its type
+/// parameters cannot be supplied to `fromWire` nor written through by the
+/// rebuild switch, and a static member cannot reference the class's own type
+/// parameters). A union root and its variants are NOT omitted for being
+/// unions — they lower to the value archetype and are identity-free like any
+/// other value (arrrrny/zorphy#1700). The constant is named `descriptor` when
+/// that member is free, else `valueDescriptor`, else `$$descriptor`; a node
+/// whose own or inherited members occupy all three gets no constant (and no
+/// descriptor class) at all.
+abstract interface class ZorphyValueDescriptor<T extends ZorphyPolymorphicBase>
     implements ZorphyTypeDescriptor<T> {}

@@ -64,7 +64,7 @@ void _copyTree(Directory source, Directory target) {
 /// `AppFailure`'s wire surface: the emitter smoke carries an `AppFailure?`
 /// field, so the emitted codec calls `AppFailure.fromWire` / `toWire` exactly
 /// as it does against the real generated zuraffa_core.
-void _seedDownstream(Directory downstream) {
+void _seedDownstream(Directory downstream, String annotationConstraint) {
   Directory('${downstream.path}/lib').createSync(recursive: true);
   File('${downstream.path}/pubspec.yaml').writeAsStringSync('''
 name: zuraffa_core
@@ -74,7 +74,7 @@ environment:
   sdk: ">=3.13.0 <4.0.0"
 
 dependencies:
-  zorphy_annotation: ^3.0.0
+  zorphy_annotation: $annotationConstraint
 ''');
   File('${downstream.path}/lib/zuraffa_core.dart').writeAsStringSync('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
@@ -181,7 +181,11 @@ void main() {
     setUp(() {
       sandbox = Directory.systemTemp.createTempSync('zorphy_downstream_guard_');
       downstream = Directory('${sandbox.path}/zuraffa_core')..createSync();
-      _seedDownstream(downstream);
+      // Derive the constraint from the candidate's major version so the fixture
+      // stays green across major bumps (3.x -> 4.0.0).
+      final candidateVersion = _candidateVersion();
+      final major = candidateVersion.split('.').first;
+      _seedDownstream(downstream, '^$major.0.0');
     });
 
     tearDown(() => sandbox.deleteSync(recursive: true));
@@ -393,7 +397,9 @@ final class DownstreamPart implements ZorphyPolymorphicBase {
     setUp(() {
       sandbox = Directory.systemTemp.createTempSync('zorphy_emitter_guard_');
       downstream = Directory('${sandbox.path}/zuraffa_core')..createSync();
-      _seedDownstream(downstream);
+      final candidateVersion = _candidateVersion();
+      final major = candidateVersion.split('.').first;
+      _seedDownstream(downstream, '^$major.0.0');
     });
 
     tearDown(() => sandbox.deleteSync(recursive: true));

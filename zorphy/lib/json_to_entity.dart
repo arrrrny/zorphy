@@ -15,7 +15,7 @@ class JsonToEntity {
 
   /// Parses JSON into an entity definition tree.
   JsonEntityResult parse(
-    Map<String, dynamic> json,
+    Map<String, Object?> json,
     String name, {
     String? parentPrefix,
   }) {

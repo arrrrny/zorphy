@@ -217,7 +217,7 @@ void main() {
         fields: [_fld('id', 'String'), _fld('note', 'String', nullable: true)],
       );
       final code = _render(_ir([product]));
-      expect(code, contains('Field<Product, Object?>('));
+      expect(code, contains('ZorphyDescriptorField<Product, Object?>('));
       expect(code, contains('(entity) => entity.id'));
       expect(
         code,
@@ -655,16 +655,56 @@ void main() {
         expect(code, contains('return Circle.fromWire(raw, mode: mode);'));
       });
 
-      test('a union root gets no value descriptor', () {
-        // `@ZorphyUnion` lowers to the value archetype but implements
-        // ZorphyUnionBase, not ZorphyValueBase, so a
-        // `ZorphyValueDescriptor<AsyncStatus>` would not type-check.
-        final union = value(r'$AsyncStatus', isUnion: true);
-        expect(_fields(_ir([union])), isEmpty);
-        expect(
-          _render(_ir([union])),
-          isNot(contains('_AsyncStatusDescriptor')),
+      test('a union hierarchy gets a value descriptor on every member (issue #1700)', () {
+        // arrrrny/zorphy#1700: a @ZorphyUnion root and every variant are
+        // identity-free wire types — the real parser stamps `isUnion` on the
+        // root AND every variant (hierarchy_resolver/resolve_phases.dart) —
+        // so each carries the static ZorphyValueDescriptor with a typeName,
+        // the accessor a consumer keys stable identities on instead of a
+        // hand-written switch.
+        final variantA = value(r'$Idle', fields: [_fld('since', 'String')]);
+        final variantB = value(r'$Busy', fields: [_fld('since', 'String')]);
+        final root = value(
+          r'$Status',
+          concreteLeaf: false,
+          directSubTypes: [variantA, variantB],
+          allConcreteLeaves: [variantA, variantB],
+          isUnion: true,
+          fields: const [],
         );
+        final irLikeA = variantA.copyWith(superTypes: [root], isUnion: true);
+        final irLikeB = variantB.copyWith(superTypes: [root], isUnion: true);
+        final irLikeRoot = root.copyWith(directSubTypes: [irLikeA, irLikeB]);
+        final ir = _ir([irLikeRoot, irLikeA, irLikeB]);
+
+        expect(
+          _fields(ir).keys,
+          unorderedEquals([r'$Status', r'$Idle', r'$Busy']),
+        );
+        final code = _render(ir);
+        expect(
+          code,
+          contains(
+            'final class _StatusDescriptor implements ZorphyValueDescriptor<Status> {',
+          ),
+        );
+        expect(code, contains("return 'Status';"));
+        expect(
+          code,
+          contains(
+            'final class _IdleDescriptor implements ZorphyValueDescriptor<Idle> {',
+          ),
+        );
+        expect(
+          code,
+          contains(
+            'final class _BusyDescriptor implements ZorphyValueDescriptor<Busy> {',
+          ),
+        );
+        // The union root's static fromWire/toWire are what the descriptor
+        // delegates to; the generated AppFailure part has the same shape.
+        expect(code, contains('return Status.fromWire(raw, mode: mode);'));
+        expect(code, contains('return Idle.fromWire(raw, mode: mode);'));
       });
 
       test('a generic value node is skipped', () {

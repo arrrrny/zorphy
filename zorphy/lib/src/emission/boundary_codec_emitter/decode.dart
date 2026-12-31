@@ -31,7 +31,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         // unless `@ZorphyField(unknownEnumValue: …)` supplied a fallback, which
         // resolves unrecognized names in tolerant mode without failing the
         // whole object (issue #1275).
-        final fallback = _fallbackForEnumType(field.unknownEnumValue, base);
+        final fallback = enumFallbackFor(field.unknownEnumValue, _strip(base));
         return fallback == null
             ? 'ZorphyPatchWire.enumByName<$base>('
                   '$base.values, $rawVar, $path, violations)'
@@ -267,7 +267,10 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         ? keyType.substring(0, keyType.length - 1).trim()
         : keyType;
     final enumKey = field.enumElementTypes.contains(bareKey);
-    final keyFallback = _fallbackForEnumType(field.unknownEnumValue, bareKey);
+    final keyFallback = enumFallbackFor(
+      field.unknownEnumValue,
+      _strip(bareKey),
+    );
     // A non-String key type comes back from a JSON transport as a String
     // (`{1: 'a'}` encodes as `{'1': 'a'}`), so the key is decoded back through
     // `ZorphyPatchWire.mapKey` instead of being trusted as a String. An enum

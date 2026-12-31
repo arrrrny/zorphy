@@ -4,30 +4,13 @@
 part of '../boundary_codec_emitter.dart';
 
 extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
-  /// The enum type named by an `unknownEnumValue` fallback expression
-  /// (`E.unknown`, or a prefixed `prefix.E.unknown`), or `null` when it cannot
-  /// be named. An `unknownValue:` argument is only assignable to `E?`, so a
-  /// fallback must match the reader's COMPLETE resolved enum identity before
-  /// it is forwarded: `p.E.unknown` matches `p.E` only, never a local `E`, and
-  /// a `Map<KeyEnum, ValueEnum>` field's fallback must not reach a key reader
-  /// of another enum type.
-  String? _fallbackForEnumType(String? unknownEnumValue, String enumType) {
-    if (unknownEnumValue == null) return null;
-    final memberDot = unknownEnumValue.lastIndexOf('.');
-    if (memberDot <= 0) return null;
-    final qualifier = unknownEnumValue.substring(0, memberDot).trim();
-    return qualifier == _stripNullable(enumType).trim()
-        ? unknownEnumValue
-        : null;
-  }
-
   /// The named `enumByName` arguments for a collection element decode: the
   /// field's `@ZorphyField(unknownEnumValue: …)` fallback when set AND its enum
   /// type matches [enumType] (always threading the decode `mode` separately —
   /// issue #1451). Returns `''` when there is no matching fallback so the
   /// emitted call keeps the default `unknownValue`.
   String _enumByNameArgs(String? unknownEnumValue, String enumType) {
-    final fallback = _fallbackForEnumType(unknownEnumValue, enumType);
+    final fallback = enumFallbackFor(unknownEnumValue, _strip(enumType));
     return fallback == null ? '' : 'unknownValue: $fallback, ';
   }
 
@@ -220,12 +203,17 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // scalar enum field (issue #313). #1451: honor the field's
         // @ZorphyField(unknownEnumValue: …) fallback and the decode mode, so an
         // unrecognized member falls back instead of failing the whole collection.
+        // #1555: the generic argument and `.values` receiver use the BARE static
+        // type (`staticElementType`, trailing `?` stripped) — a nullable `T?`
+        // is not a valid `T extends Enum` type argument nor a `.values`
+        // receiver, so `List<T?>` / `Map<K, T?>` must not emit `T?`. For a
+        // non-nullable enum the two are identical, so behavior is unchanged.
         body = [
           Code(
             '    final $variable = '
-            'ZorphyPatchWire.enumByName<$elementType>('
-            '$elementType.values, $element, $pathVar, violations, '
-            '${_enumByNameArgs(unknownEnumValue, elementType)}'
+            'ZorphyPatchWire.enumByName<$staticElementType>('
+            '$staticElementType.values, $element, $pathVar, violations, '
+            '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
             'mode: mode);',
           ),
           Code('    if ($variable != null) { $assign }'),

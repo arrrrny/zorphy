@@ -76,11 +76,12 @@ void main() {
     });
 
     test('a target outside the hierarchy fails loudly', () {
+      final dynamic patch = SystemEventPatch(source: PatchValue.set('x'));
       expect(
-        () => SystemEventPatch(source: PatchValue.set('x')).apply(
-          // ignore: argument_type_not_assignable
-          _Stranger(id: 's') as dynamic,
-        ),
+        // A dynamic receiver is intentional: it is what makes apply reject an
+        // alien target with a runtime TypeError instead of a compile error.
+        // ignore: avoid_dynamic_calls
+        () => patch.apply(_Stranger(id: 's') as dynamic),
         throwsA(isA<TypeError>()),
         reason:
             'apply is narrowed to SystemEvent, so an alien target is refused '

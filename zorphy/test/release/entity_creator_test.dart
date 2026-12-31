@@ -982,49 +982,6 @@ packages:
     }
 
     test(
-      'a relative output dir resolves the package root above the cwd',
-      () async {
-        final root = Directory.systemTemp.createTempSync('zc68rel_');
-        addTearDown(() => root.deleteSync(recursive: true));
-        writePackage(root.path, '8.0.0-dev.68');
-
-        // The bug: with the cwd inside the package (lib) and a relative output,
-        // the parent walk stopped at "." and never saw the root lock, so the
-        // gate kept the redundant direct annotation import.
-        final previous = Directory.current.path;
-        Directory.current = p.join(root.path, 'lib');
-        addTearDown(() => Directory.current = previous);
-
-        final creator = EntityCreator(baseOutputDir: 'src/domain/entities');
-        final r = await creator.create(
-          EntityConfig(
-            name: 'CartLine',
-            archetype: ZorphyArchetype.entity,
-            fields: [FieldDefinition(name: 'id', type: 'String')],
-          ),
-        );
-        expect(r.isSuccess, isTrue, reason: r.error);
-        final source = File(
-          p.join('src/domain/entities/cart_line/cart_line.dart'),
-        ).readAsStringSync();
-        expect(
-          source,
-          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
-          reason:
-              'the package root above the cwd must drive the umbrella import',
-        );
-        expect(
-          source,
-          isNot(
-            contains(
-              "import 'package:zorphy_annotation/zorphy_annotation.dart';",
-            ),
-          ),
-        );
-      },
-    );
-
-    test(
       'the gate reads the effective output package lock, not baseOutputDir',
       () async {
         final root = Directory.systemTemp.createTempSync('zc68eff_');

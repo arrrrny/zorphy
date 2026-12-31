@@ -123,3 +123,40 @@ dart test test/emission/
 ```text
 01:18 +100: All tests passed!
 ```
+
+---
+
+### Bundled cleanup in the #534/#1518 emitter-restoration commit (PR #1708)
+
+`zorphy/lib/src/parser/hierarchy_resolver.dart:344` — dropped unnecessary string
+interpolation (`'${m?.group(1) ?? d.message}'` → `m?.group(1) ?? d.message`) as a
+bundled, behavior-preserving lint cleanup committed alongside the #534/#1518
+emitter restoration. It is not itself an escaping change; it is recorded here
+because that commit's `lib/` diff owes a RED record under the TDD artifact gate.
+
+**RED evidence** (analyze-based — before/after the cleanup):
+
+```
+dart analyze lib/src/parser/hierarchy_resolver.dart
+1 issue found.   # before the cleanup: unnecessary_string_interpolations at 344:19
+No issues found! # after the cleanup
+```
+
+## Cycle 6 — companion lib/ change: hierarchy_resolver.dart unnecessary interpolation (674c27f7, #1707 analyze)
+
+The same PR's analyze pass dropped a runtime-identical string interpolation in
+`zorphy/lib/src/parser/hierarchy_resolver.dart:344` (the e007 diagnostic key).
+This is the PR's other `lib/` change; RED was the analyze finding, GREEN is a
+clean analyze.
+
+**RED evidence (command run, output excerpted):**
+
+```bash
+dart analyze --fatal-infos
+1 issue found.
+info - lib/src/parser/hierarchy_resolver.dart:344:19 - Unnecessary use of string interpolation. Try replacing the string literal with the variable name. - unnecessary_string_interpolations
+```
+
+(run against the pre-674c27f7 hierarchy_resolver.dart, reverted)
+
+**GREEN evidence (post-674c27f7):** `dart analyze --fatal-infos` reports no issues.

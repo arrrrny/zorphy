@@ -98,7 +98,8 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
     ];
     final key = node.discriminatorKey;
     final body = <Code>[
-      if (leaves.isNotEmpty) const Code('final value = this;'),
+      if (leaves.isNotEmpty)
+        declareFinal('value').assign(refer('this')).statement,
     ];
     // `is` promotion, not an `as` cast: the dispatch is total and the
     // promotion is what hands the leaf's own `toWire` the call.
@@ -182,7 +183,9 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       (BoundaryField field) => field.wireKey == 'schemaVersion',
     );
     final body = <Code>[
-      const Code('final violations = <FieldViolation>[];'),
+      declareFinal('violations')
+          .assign(literalList(<Object?>[], referType('FieldViolation')))
+          .statement,
       if (!declaresSchemaVersionField)
         Code(
           'var rawMap = raw;\n'
@@ -202,7 +205,7 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
           '}',
         )
       else
-        const Code('var rawMap = raw;'),
+        declareVar('rawMap').assign(refer('raw')).statement,
       // Recursion guard (issue #384): a self-referencing tree decoded without a
       // depth bound would recurse until the isolate overflows. Bail with a
       // structured `max_depth_exceeded` violation BEFORE reading any field,
@@ -269,11 +272,16 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
       if (field.ignore) {
         if (field.defaultValue == null && !field.isNullable) {
           body.add(
-            Code(
-              "violations.add(FieldViolation(path: '/${field.wireKey}', "
-              "expected: 'an ignored field needs a constructor default or a "
-              "nullable type', actual: 'none', code: 'ignored_field'));",
-            ),
+            refer('violations').property('add').call([
+              refer('FieldViolation').call(const [], {
+                'path': escapedStringLiteral('/${field.wireKey}'),
+                'expected': escapedStringLiteral(
+                  'an ignored field needs a constructor default or a nullable type',
+                ),
+                'actual': escapedStringLiteral('none'),
+                'code': escapedStringLiteral('ignored_field'),
+              }),
+            ]).statement,
           );
         }
         continue;

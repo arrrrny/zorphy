@@ -137,7 +137,15 @@ void main() {
         principalKeyFields: ['sellerId', 'sku'],
         fields: [_fld('sellerId', 'String'), _fld('sku', 'String')],
       );
-      expect(_render(_ir([single])), contains('get principalKeyField {'));
+      final singleCode = _render(_ir([single]));
+      expect(singleCode, contains('get principalKeyField {'));
+      expect(
+        singleCode,
+        contains('return principalKeyFields.single;'),
+        reason:
+            'the single-key getter body is the typed .single return '
+            '(#1692 conversion)',
+      );
       expect(
         _render(_ir([composite])),
         isNot(contains('get principalKeyField {')),
@@ -177,7 +185,9 @@ void main() {
       expect(code, contains("_keySegment('sku', entity.sku);"));
       expect(
         code,
-        contains('Field<Listing, Object?>? fieldByPath(String jsonPointer)'),
+        contains(
+          'ZorphyDescriptorField<Listing, Object?>? fieldByPath(String jsonPointer)',
+        ),
       );
       expect(code, contains('return _descriptorByPointer(jsonPointer);'));
       expect(code, contains('return a.conflictingPaths(b);'));
@@ -299,5 +309,16 @@ void main() {
       expect(code, contains('return upcastProduct;'));
       expect(code, isNot(contains('return migrateWire;')));
     });
+  });
+
+  test('a \$-bearing principal key is escaped in the descriptor key segments (#534)', () {
+    final product = _node(
+      r'$Packed$',
+      fields: [_fld(r'id$', 'String'), _fld('name', 'String')],
+      principalKeyFields: const [r'id$'],
+    );
+    final code = _render(_ir([product]));
+    expect(code, contains(r'\$'));
+    expect(code, isNot(contains(r"'\$id\$'")));
   });
 }

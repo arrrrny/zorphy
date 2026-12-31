@@ -127,12 +127,17 @@ final class EntityDescriptorGenerator {
     ];
 
     // Every descriptor field carries a write bridge (zorphy#301): the value is
-    // widened to `Object?` by the `Field<T, Object?>` slot, so the generated
-    // closure casts it to the field's real type and rebuilds through copyWith
-    // (a sealed root dispatches to its concrete leaf). A correctly typed value
-    // writes through; a mistyped one raises TypeError.
+    // widened to `Object?` by the `ZorphyDescriptorField<T, Object?>` slot, so
+    // the generated closure casts it to the field's real type and rebuilds
+    // through copyWith (a sealed root dispatches to its concrete leaf). A
+    // correctly typed value writes through; a mistyped one raises TypeError.
+    //
+    // The emitted name is the transparent `ZorphyDescriptorField` alias, not
+    // bare `Field`: a generated part is directive-free and can only name
+    // symbols its owner imports, and a library importing only zuraffa_core
+    // does not have `Field` in scope (its barrel hides it, #2618) — #1667.
     String fieldDescriptor(_DescriptorField field, {bool writable = true}) =>
-        "Field<$name, Object?>(${dartStringLiteral(field.name)}, "
+        "ZorphyDescriptorField<$name, Object?>(${dartStringLiteral(field.name)}, "
         '(entity) => entity.${field.name}, '
         '(entity, value) => '
         '${writable ? _rebuild(node, field.name, field.type, localQualNames: localQualNames) : 'entity'})';
@@ -223,7 +228,7 @@ final class EntityDescriptorGenerator {
           (f) => f
             ..name = '_descriptorAllFields'
             ..static = true
-            ..type = referType('List<Field<$name, Object?>>')
+            ..type = referType('List<ZorphyDescriptorField<$name, Object?>>')
             ..modifier = FieldModifier.final$
             ..assignment = Code('[${lookup.fieldConstructors.join(', ')}]'),
         ),
@@ -253,7 +258,7 @@ final class EntityDescriptorGenerator {
           (m) => m
             ..name = '_descriptorByPointer'
             ..static = true
-            ..returns = referType('Field<$name, Object?>?')
+            ..returns = referType('ZorphyDescriptorField<$name, Object?>?')
             ..requiredParameters.add(
               Parameter(
                 (p) => p
@@ -436,7 +441,7 @@ void _collectEntries(
     final getClosure = '(entity) => $get';
     final setClosure = '(entity, value) => $set';
     outFields.add(
-      '(Field<${root.cleanName}, Object?>('
+      '(ZorphyDescriptorField<${root.cleanName}, Object?>('
       '${dartStringLiteral(field.name)}, $getClosure, $setClosure))',
     );
     // Reference the entity's own `#802` pointer constant for a top-level

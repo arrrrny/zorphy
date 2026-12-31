@@ -10,15 +10,38 @@
 @Timeout(Duration(minutes: 4))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart';
 import 'package:package_config/package_config.dart';
+import 'package:source_gen/source_gen.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
 
 import '../support/shared_part_builder_harness.dart';
+
+/// Counts `readAsString` calls on the build input, so a test can prove the
+/// input is not re-read from disk once the AST is available (#1587).
+class _CountingBuildStep extends CapturingBuildStep {
+  // CapturingBuildStep exposes a positional this._resolver and body-defaulted
+  // inputId/packageConfig, so clean super parameters are impractical here.
+  // ignore: use_super_parameters
+  _CountingBuildStep(
+    Resolver resolver,
+    Map<String, String> initialDigests, {
+    AssetId? inputId,
+  }) : super(resolver, initialDigests, inputId: inputId);
+
+  int inputReads = 0;
+
+  @override
+  Future<String> readAsString(AssetId id, {Encoding encoding = utf8}) async {
+    if (id == inputId) inputReads++;
+    return super.readAsString(id, encoding: encoding);
+  }
+}
 
 void main() {
   late Directory tempDir;
@@ -139,6 +162,104 @@ abstract class \$Shape {
   );
 
   test(
+    'the IR cache evicts the oldest entry on overflow instead of clearing all',
+    () async {
+      write('lib/nodes.dart', '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+''');
+      final root = await resolve('lib/nodes.dart');
+      final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+        'lib/nodes.dart': 'd1',
+      });
+      final originalLimit = SharedPartCacheDebug.irLimit;
+      SharedPartCacheDebug.irLimit = 2;
+      try {
+        final ir1 = await resolveSharedPartIrWithCacheForTest(buildStep, [
+          root,
+        ], root);
+        buildStep.digests['lib/nodes.dart'] = 'd2';
+        final ir2 = await resolveSharedPartIrWithCacheForTest(buildStep, [
+          root,
+        ], root);
+        buildStep.digests['lib/nodes.dart'] = 'd3';
+        await resolveSharedPartIrWithCacheForTest(buildStep, [root], root);
+        // Overflow of a bound-2 cache: the OLDEST (d1) must be evicted and the
+        // two newest (d2, d3) retained — not the whole cache cleared.
+        expect(
+          SharedPartCacheDebug.irLength,
+          2,
+          reason: 'the cache must hold its bound after overflow, not drop to 1',
+        );
+        buildStep.digests['lib/nodes.dart'] = 'd2';
+        final ir2Again = await resolveSharedPartIrWithCacheForTest(buildStep, [
+          root,
+        ], root);
+        expect(
+          identical(ir2Again, ir2),
+          isTrue,
+          reason:
+              'the newest-but-one entry (d2) was evicted — overflow must '
+              'evict the oldest, not clear all (#1592)',
+        );
+        buildStep.digests['lib/nodes.dart'] = 'd1';
+        final ir1Again = await resolveSharedPartIrWithCacheForTest(buildStep, [
+          root,
+        ], root);
+        expect(
+          identical(ir1Again, ir1),
+          isFalse,
+          reason: 'the oldest entry (d1) should have been evicted',
+        );
+      } finally {
+        SharedPartCacheDebug.irLimit = originalLimit;
+      }
+    },
+  );
+
+  test('the library-IR cache evicts the oldest entry on overflow instead of clearing all', () async {
+    write('lib/a.dart', "import 'b.dart';\nclass A {}\n");
+    write('lib/b.dart', "import 'c.dart';\nclass B {}\n");
+    write('lib/c.dart', 'class C {}\n');
+    final libs = await resolveLibrariesFromSession('${tempDir.path}/lib', [
+      'a.dart',
+      'b.dart',
+      'c.dart',
+    ]);
+    final byId = <AssetId, LibraryElement>{};
+    for (final l in libs) {
+      byId[AssetId('test_pkg', 'lib/${l.uri.pathSegments.last}')] = l;
+      byId[AssetId('test_pkg', l.uri.pathSegments.last)] = l;
+    }
+    final buildStep = CapturingBuildStep(MultiLibraryResolver(byId), {
+      'lib/a.dart': 'd1',
+      'lib/b.dart': 'd2',
+      'lib/c.dart': 'd3',
+    });
+    final originalLimit = SharedPartCacheDebug.libraryIrLimit;
+    SharedPartCacheDebug.libraryIrLimit = 2;
+    try {
+      await resolveSharedPartIrWithCacheForTest(buildStep, libs, libs.first);
+      // A three-library closure against a bound-2 library cache: the OLDEST
+      // parsed library must be evicted and the two newest retained.
+      expect(
+        SharedPartCacheDebug.libraryIrLength,
+        2,
+        reason:
+            'the library cache must hold its bound after overflow, not '
+            'drop to 1 (#1592)',
+      );
+    } finally {
+      SharedPartCacheDebug.libraryIrLimit = originalLimit;
+    }
+  });
+
+  test(
     'a cross-library hierarchy builds and emits the colocated part',
     () async {
       // The base lives in lib/shape.dart, a cross-library child in
@@ -182,4 +303,67 @@ class \$ShapeTriangle extends \$Shape {
       expect(output.trim().isNotEmpty, isTrue);
     },
   );
+
+  test('#1587: the input library is not re-read via readAsString once the AST '
+      'is available', () async {
+    write('nodes.dart', '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+part 'nodes.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+''');
+    // SingleLibraryResolver carries the resolved CompilationUnit, so the
+    // builder's AST-based path (canInspect == true) is exercised — the path
+    // where _validatePartDirective must reuse the parsed AST instead of
+    // re-reading the source. Before the #1587 fix this reads the input once;
+    // after it, zero times.
+    final resolver = await resolveSharedPartRootResolver(
+      tempDir.path,
+      'nodes.dart',
+    );
+    final buildStep = _CountingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
+    await zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep);
+    expect(
+      buildStep.written.containsKey('lib/nodes.zorphy.dart'),
+      isTrue,
+      reason: 'the build did not emit the colocated part',
+    );
+    expect(
+      buildStep.inputReads,
+      0,
+      reason:
+          '_validatePartDirective re-read the input via readAsString even '
+          'though the AST was already resolved (#1587); it must reuse the '
+          'parsed CompilationUnit instead.',
+    );
+  });
+
+  test('#1587: a missing part directive with the AST available throws and '
+      'does not re-read the input', () async {
+    write('nodes.dart', '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Shape {
+  String get id;
+}
+'''); // deliberately no `part 'nodes.zorphy.dart';`
+    final resolver = await resolveSharedPartRootResolver(
+      tempDir.path,
+      'nodes.dart',
+    );
+    final buildStep = _CountingBuildStep(resolver, {'lib/nodes.dart': 'd1'});
+    await expectLater(
+      zorphySharedPartBuilder(BuilderOptions.empty).build(buildStep),
+      throwsA(isA<InvalidGenerationSourceError>()),
+    );
+    expect(
+      buildStep.inputReads,
+      0,
+      reason: 'the AST path threw before re-reading the input (#1587)',
+    );
+  });
 }

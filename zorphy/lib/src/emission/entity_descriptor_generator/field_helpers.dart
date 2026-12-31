@@ -41,6 +41,12 @@ extension _EntityDescriptorFields on EntityDescriptorGenerator {
       // the static descriptor field may not take its name.
       for (final owner in <ZorphyNodeIr>[node, ...node.superTypes])
         for (final getter in owner.computedGetters) getter.name,
+      // A forwarded user member or variant factory is a static member of the
+      // class, so the static descriptor field may not take its name (review
+      // finding on arrrrny/zorphy#1702) — it would otherwise be declared
+      // twice and the generated part would not compile.
+      for (final member in node.userMembers) member.name,
+      for (final factory in node.variantFactories) factory.name,
     };
     final family = node.archetype == ArchetypeKind.value
         ? 'valueDescriptor'
