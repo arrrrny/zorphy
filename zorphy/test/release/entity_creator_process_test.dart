@@ -2,8 +2,6 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:zorphy/src/cli/entity_creator.dart';
-import 'package:zorphy/src/cli/models/entity_config.dart';
 
 /// The zorphy package root, located by upward search rather than a relative
 /// `Directory.current.parent` lookup. Under `dart test`, `Platform.script` is
