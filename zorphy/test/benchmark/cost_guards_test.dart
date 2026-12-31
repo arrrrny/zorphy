@@ -211,18 +211,17 @@ Future<int?> _resolvedAnalyzerMajor(Directory root) async {
 /// 2-core host: the old 4-minute deadline killed tijuana mid-generation under
 /// load (`compiling builders/aot`, exit -1 TIMEOUT), and cold generation here
 /// measures ~88s. 10 minutes clears the loaded cold case with margin.
-const Duration benchmarkDeadline = Duration(minutes: 4);
+const Duration benchmarkDeadline = Duration(minutes: 10);
 
 /// The package:test timeout — deliberately ABOVE [benchmarkDeadline] so the
 /// internal kill (which tears down the process tree and reports the captured
 /// output) fires first, rather than package:test tearing down an isolate whose
 /// children may still be alive.
-const Duration testTimeout = Duration(minutes: 5);
+const Duration testTimeout = Duration(minutes: 12);
 
 void main() {
   group('Chord v2 cost guards (ISSUE-018 / #234)', () {
-    test('the benchmark deadline clears cold generation under load (#1689)',
-        () {
+    test('the benchmark deadline clears cold generation under load (#1689)', () {
       // The reported defect: a 4-minute internal deadline killed the benchmark
       // during cold build_runner generation on a loaded host (exit -1 TIMEOUT).
       // The deadline must exceed cold generation under load with margin, and
@@ -230,14 +229,16 @@ void main() {
       expect(
         benchmarkDeadline,
         greaterThanOrEqualTo(const Duration(minutes: 8)),
-        reason: 'the internal deadline must clear cold build_runner generation '
+        reason:
+            'the internal deadline must clear cold build_runner generation '
             'on a loaded 2-core host (tijuana was killed mid-generation by the '
             'old 4-minute deadline under load)',
       );
       expect(
         testTimeout,
         greaterThan(benchmarkDeadline),
-        reason: 'the harness timeout must exceed the internal deadline so the '
+        reason:
+            'the harness timeout must exceed the internal deadline so the '
             'internal kill reports the captured output first',
       );
     });

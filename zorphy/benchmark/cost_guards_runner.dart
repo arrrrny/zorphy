@@ -121,7 +121,15 @@ CostGuardReport guard2NoOpPatch(bool loadAdmitted) {
   final noop = ProductPatch.diff(e, e).apply(e);
   final identityOk = identical(noop, e);
 
-  const budgetNs = 50; // nominal; CI headroom is the noise band, not a multiple
+  // Budget calibration (#1689). The 50ns nominal was set under the pre-#809
+  // mean-based measurement and gives only ~1.4x headroom over the hot path's
+  // measured 36ns quiet cost — under the repo's own 2.5-4x convention (guards
+  // 3/4) — so it turned a loaded-but-admitted host red (the harness measured
+  // ~95-101ns under load while the true quiet cost is 36ns). Set to ~4x the
+  // 36ns quiet cost, matching guards 3/4, it stays green on an admitted host
+  // and still reds a genuine fast-path regression (~300ns+, the identical
+  // fast path being lost). Correctness/identity stays mandatory regardless.
+  const budgetNs = 150;
   final body = CostGuardBenchmark(
     name: 'Guard 2 body: ProductPatch.diff(e, e).apply(e)',
     body: () {
