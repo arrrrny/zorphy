@@ -195,8 +195,12 @@ final class JsonPointerEmitter {
               _fields._nestedTarget(entry.value.type) != null,
         )
         .toList();
-    final all = <String, _Field>{...visible, ...subtypeOnly};
-    final constNames = _constNames(className, visible.keys.toSet(), all);
+    final constNames = _constNames(
+      className,
+      visible.keys.toSet(),
+      visible,
+      subtypeOnly,
+    );
 
     return Method((m) {
       m.name = 'resolvePath';
@@ -230,8 +234,10 @@ final class JsonPointerEmitter {
   Map<String, String> _constNames(
     String className,
     Set<String> memberNames,
-    Map<String, _Field> all,
+    Map<String, _Field> visible,
+    Map<String, _Field> subtypeOnly,
   ) {
+    final all = <String, _Field>{...visible, ...subtypeOnly};
     return allocatePointerConstNames(memberNames, all.keys, className);
   }
 
