@@ -117,14 +117,17 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType(name),
             ),
           )
-          ..body = literalMap(
-            {
-              for (final key in keyFields)
-                literalString(key): refer('entity').property(key),
-            },
-            referType('String'),
-            referType('Object?'),
-          ).returned.statement;
+          // Escaped key literals (zorphy#534): `literalString` leaves a
+          // `$`-bearing key raw (`'$price'`), so build the map as a template
+          // with `dartStringLiteral` — the same idiom as [keyDigestOf] below —
+          // giving the key `'\$price'` and the value the field getter
+          // `entity.$price`. Format matches the previous inline `literalMap`
+          // (`{k: v, ...}`), so non-`$` descriptors stay byte-identical.
+          ..body = Code(
+            'return <String, Object?>{'
+            '${keyFields.map((key) => "${dartStringLiteral(key)}: entity.$key").join(', ')}'
+            '};',
+          );
       }),
     );
 
@@ -162,14 +165,13 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType(name),
             ),
           )
-          ..body = keyFields
-              .map(
-                (key) => refer('_keySegment')
-                    .call([literalString(key), refer('entity').property(key)]),
-              )
-              .reduce((a, b) => a.operatorAdd(b))
-              .returned
-              .statement;
+          // Escaped key literals (zorphy#534): same template idiom as
+          // [keyDigestOf] — `literalString` would leave the key raw.
+          ..body = Code(
+            'return '
+            '${keyFields.map((key) => "_keySegment(${dartStringLiteral(key)}, entity.$key)").join(' + ')}'
+            ';',
+          );
       }),
     );
 
