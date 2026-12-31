@@ -19,6 +19,12 @@ class _Entity {
   final int v;
 }
 
+final class FieldItem {
+  final int quantity;
+
+  const FieldItem(this.quantity);
+}
+
 void main() {
   group('readField (the shared safe field read)', () {
     test('reads the field value through the getter', () {
@@ -66,6 +72,29 @@ void main() {
     test('a read-only field (getValue only) leaves setValue null', () {
       final field = Field<_Entity, int>('age', (e) => e.v);
       expect(field.getValue!(_Entity(3)), 3);
+      expect(field.setValue, isNull);
+    });
+  });
+
+  group('ZorphyDescriptorField', () {
+    test('aliases Field and preserves name and read/write accessors', () {
+      final Field<FieldItem, int> field = ZorphyDescriptorField<FieldItem, int>(
+        'quantity',
+        (item) => item.quantity,
+        (item, value) => FieldItem(value as int),
+      );
+
+      expect(field.name, 'quantity');
+      expect(field.getValue!(const FieldItem(7)), 7);
+      expect(field.setValue!(const FieldItem(1), 8).quantity, 8);
+    });
+
+    test('supports const descriptor-only fields', () {
+      const ZorphyDescriptorField<FieldItem, int> field =
+          ZorphyDescriptorField<FieldItem, int>('quantity');
+
+      expect(field.name, 'quantity');
+      expect(field.getValue, isNull);
       expect(field.setValue, isNull);
     });
   });
