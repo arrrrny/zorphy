@@ -164,8 +164,10 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           )
           ..body = keyFields
               .map(
-                (key) => refer('_keySegment')
-                    .call([escapedStringLiteral(key), refer('entity').property(key)]),
+                (key) => refer('_keySegment').call([
+                  escapedStringLiteral(key),
+                  refer('entity').property(key),
+                ]),
               )
               .reduce((a, b) => a.operatorAdd(b))
               .returned

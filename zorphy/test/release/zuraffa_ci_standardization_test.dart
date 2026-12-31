@@ -26,12 +26,12 @@ void main() {
     return collected.join('\n');
   }
 
-  test('root pubspec.yaml declares zuraffa_ci ^1.5.13 in dev_dependencies', () {
+  test('root pubspec.yaml declares zuraffa_ci 1.5.8 in dev_dependencies', () {
     final devDeps = section(
       File('$root/pubspec.yaml').readAsStringSync(),
       'dev_dependencies',
     );
-    expect(devDeps, contains('zuraffa_ci: ^1.5.13'));
+    expect(devDeps, contains('zuraffa_ci: 1.5.8'));
   });
 
   test('root pubspec.lock resolves zuraffa_ci hosted with no path leak', () {

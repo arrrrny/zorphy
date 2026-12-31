@@ -37,9 +37,8 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
             .assign(
               literalMap(
                 {
-                  escapedStringLiteral(node.discriminatorKey): escapedStringLiteral(
-                    node.discriminatorValue,
-                  ),
+                  escapedStringLiteral(node.discriminatorKey):
+                      escapedStringLiteral(node.discriminatorValue),
                 },
                 referType('String'),
                 referType('Object?'),
