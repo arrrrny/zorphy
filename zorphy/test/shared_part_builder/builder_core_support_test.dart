@@ -328,42 +328,69 @@ abstract class \$${pascal(stem)} {
     },
   );
 
-  test(
-    'Windows-style paths convert to POSIX relative package URIs (#1567)',
-    () {
-      // #1567: the old p.posix.relative read `\` as a literal character, so a
-      // Windows path produced a non-POSIX relative. The fix resolves with the
-      // path's own separator style and re-emits POSIX `/`. Exercised with
-      // Windows-style strings because a POSIX filesystem never yields `\`.
-      expect(
-        SharedPartCacheDebug.posixRelative(r'C:\pkg\lib\a.dart', r'C:\pkg\lib'),
-        'a.dart',
-      );
-      expect(
-        SharedPartCacheDebug.posixRelative(
-          r'C:\pkg\lib\sub\b.dart',
-          r'C:\pkg\lib',
-        ),
-        'sub/b.dart',
-      );
-      expect(
-        SharedPartCacheDebug.posixRelative(
-          r'C:\pkg\lib\a\b\c.dart',
-          r'C:\pkg\lib',
-        ),
-        'a/b/c.dart',
-      );
-      // Negative control: POSIX input (forward slashes, no backslash) is
-      // unchanged — the fix must not regress the POSIX path.
-      expect(
-        SharedPartCacheDebug.posixRelative('/pkg/lib/a.dart', '/pkg/lib'),
-        'a.dart',
-      );
-      // Adversarial: parent traversal outside libDir normalizes to POSIX '..'.
-      expect(
-        SharedPartCacheDebug.posixRelative(r'C:\other\c.dart', r'C:\pkg\lib'),
-        '../../other/c.dart',
-      );
-    },
-  );
+  test('Windows-style paths convert to POSIX relative package URIs (#1567)', () {
+    // #1567: the old p.posix.relative read `\` as a literal character, so a
+    // Windows path produced a non-POSIX relative. The fix resolves with the
+    // path's own separator style and re-emits POSIX `/`. Exercised with
+    // Windows-style strings because a POSIX filesystem never yields `\`.
+    expect(
+      SharedPartCacheDebug.posixRelative(r'C:\pkg\lib\a.dart', r'C:\pkg\lib'),
+      'a.dart',
+    );
+    expect(
+      SharedPartCacheDebug.posixRelative(
+        r'C:\pkg\lib\sub\b.dart',
+        r'C:\pkg\lib',
+      ),
+      'sub/b.dart',
+    );
+    expect(
+      SharedPartCacheDebug.posixRelative(
+        r'C:\pkg\lib\a\b\c.dart',
+        r'C:\pkg\lib',
+      ),
+      'a/b/c.dart',
+    );
+    // Negative control: POSIX input (forward slashes, no backslash) is
+    // unchanged — the fix must not regress the POSIX path.
+    expect(
+      SharedPartCacheDebug.posixRelative('/pkg/lib/a.dart', '/pkg/lib'),
+      'a.dart',
+    );
+    // Adversarial: parent traversal outside libDir normalizes to POSIX '..'.
+    expect(
+      SharedPartCacheDebug.posixRelative(r'C:\other\c.dart', r'C:\pkg\lib'),
+      '../../other/c.dart',
+    );
+    // Mixed separators: entityPath with Windows `\` and libDirPath with POSIX
+    // `/` must still resolve correctly. The old `||` detector catches this, but
+    // the `||` → `&&` mutant requires BOTH to have backslashes and fails here.
+    expect(
+      SharedPartCacheDebug.posixRelative(r'C:\pkg\lib\a.dart', 'C:/pkg/lib'),
+      'a.dart',
+      reason: 'Windows entityPath + POSIX libDirPath must resolve',
+    );
+    expect(
+      SharedPartCacheDebug.posixRelative(
+        r'C:\pkg\lib\sub\b.dart',
+        'C:/pkg/lib',
+      ),
+      'sub/b.dart',
+      reason: 'Windows entityPath + POSIX libDirPath with subdirectory',
+    );
+    // Reverse: POSIX entityPath with Windows libDirPath.
+    expect(
+      SharedPartCacheDebug.posixRelative('C:/pkg/lib/a.dart', r'C:\pkg\lib'),
+      'a.dart',
+      reason: 'POSIX entityPath + Windows libDirPath must resolve',
+    );
+    expect(
+      SharedPartCacheDebug.posixRelative(
+        'C:/pkg/lib/sub/b.dart',
+        r'C:\pkg\lib',
+      ),
+      'sub/b.dart',
+      reason: 'POSIX entityPath + Windows libDirPath with subdirectory',
+    );
+  });
 }
