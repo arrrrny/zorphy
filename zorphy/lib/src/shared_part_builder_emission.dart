@@ -296,52 +296,14 @@ String? _resolveConsumerLibraryPath(
   return null;
 }
 
-/// The filesystem root of [packageName] read from the nearest
-/// `.dart_tool/package_config.json` walking up from the build working
-/// directory. Returns null when no config lists the package with a file root.
+/// The filesystem root of [packageName] as a URI, from the single
+/// authoritative walk-up helper in `builder_core_support.dart`
+/// (`findPackageConfigRoot`, #1582) that the build graph also uses.
+/// Returns null when no config in the chain lists [packageName] with a file
+/// root that has a `lib/` directory.
 Uri? _filesystemRootFromCwd(String packageName) {
-  final Directory start;
-  try {
-    start = Directory.current;
-  } on FileSystemException {
-    // The build working directory was removed mid-build: there is no cwd to
-    // walk up from, so there is no on-disk root to recover (review of #1424).
-    return null;
-  }
-  var dir = start;
-  for (var i = 0; i < 32; i++) {
-    final configFile = File('${dir.path}/.dart_tool/package_config.json');
-    if (configFile.existsSync()) {
-      try {
-        final config =
-            jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
-        for (final raw in (config['packages'] as List<dynamic>? ?? const [])) {
-          final entry = raw as Map<String, dynamic>;
-          if (entry['name'] != packageName) continue;
-          final rootUri = Uri.parse(entry['rootUri'] as String);
-          // rootUri is relative to the directory holding package_config.json
-          // (i.e. <dir>/.dart_tool/); resolve it there, verifying lib/ exists.
-          final base = Uri.file('${dir.path}/.dart_tool/');
-          final root = rootUri.isAbsolute ? rootUri : base.resolveUri(rootUri);
-          if (root.scheme == 'file' &&
-              Directory('${root.toFilePath()}/lib').existsSync()) {
-            return root;
-          }
-          final alt = Uri.file(dir.path).resolveUri(rootUri);
-          if (alt.scheme == 'file' &&
-              Directory('${alt.toFilePath()}/lib').existsSync()) {
-            return alt;
-          }
-        }
-      } on Object catch (_) {
-        // malformed/unreadable config: keep walking up
-      }
-    }
-    final parent = dir.parent;
-    if (parent.path == dir.path) break; // reached the filesystem root
-    dir = parent;
-  }
-  return null;
+  final path = findPackageConfigRoot(packageName);
+  return path == null ? null : Uri.file(path);
 }
 
 /// The package name for an `asset:`/non-file URI: the AssetId's package when
