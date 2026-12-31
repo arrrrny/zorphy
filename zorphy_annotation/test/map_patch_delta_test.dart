@@ -81,4 +81,54 @@ void main() {
       );
     });
   });
+
+  group('MapPatchDelta.apply keeps one working copy (#1591)', () {
+    test('a multi-op map delta folds into one working map', () {
+      const e = 200;
+      const k = 200;
+      final target = <_KeyCounter, int>{
+        for (var i = 0; i < e; i++) _KeyCounter(i): i,
+      };
+      final ops = <MapPatchOp<_KeyCounter, int>>[
+        for (var i = 0; i < k; i++) ...[
+          MapPatchOp<_KeyCounter, int>.remove(_KeyCounter(i)),
+          MapPatchOp<_KeyCounter, int>.put(_KeyCounter(e + i), i),
+        ],
+      ];
+      final delta = MapPatchDelta<_KeyCounter, int>(ops);
+      _KeyCounter.hc = 0;
+      final result = delta.apply(target);
+      final hc = _KeyCounter.hc;
+      expect(
+        hc,
+        lessThan(10 * e + 10 * k),
+        reason: 'one working map; the old per-op rebuild is O(K*E) hashes',
+      );
+      expect(result.length, e);
+      expect(target.length, e);
+      expect(result.containsKey(_KeyCounter(e + k - 1)), isTrue);
+      expect(result.containsKey(_KeyCounter(0)), isFalse);
+    });
+  });
+}
+
+// --- helper for the #1591 allocation test ---
+
+/// Counts hashCode invocations while returning a STABLE hashCode (id), so the
+/// key stays usable in maps. The old per-op rebuild re-hashes every key per op
+/// (O(K*E)); the single working copy hashes them once (O(E+K)).
+class _KeyCounter {
+  final int id;
+  _KeyCounter(this.id);
+  static int hc = 0;
+  @override
+  int get hashCode {
+    hc++;
+    return id.hashCode;
+  }
+
+  @override
+  bool operator ==(Object other) => other is _KeyCounter && other.id == id;
+  @override
+  String toString() => '_KeyCounter($id)';
 }

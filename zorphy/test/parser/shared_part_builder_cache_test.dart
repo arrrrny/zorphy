@@ -212,14 +212,15 @@ void main() {
       await resolveWithDigest('k2');
       expect(SharedPartCacheDebug.irLength, 2);
 
-      // A third key meets the bound exactly: `>=` clears, `>` does not.
+      // A third key overflows the bound: the OLDEST (k1) is evicted and the
+      // bound is held (2) — the whole cache is no longer cleared.
       await resolveWithDigest('k3');
-      expect(SharedPartCacheDebug.irLength, 1);
+      expect(SharedPartCacheDebug.irLength, 2);
 
       await resolveWithDigest('k4');
       expect(SharedPartCacheDebug.irLength, 2);
 
-      // Lowered under the retained length: `>=` still clears, `==` does not.
+      // Lowered below the retained length: eviction holds the new bound.
       SharedPartCacheDebug.irLimit = 1;
       await resolveWithDigest('k5');
       expect(SharedPartCacheDebug.irLength, 1);
@@ -243,12 +244,15 @@ void main() {
       await resolveWithDigest('l2');
       expect(SharedPartCacheDebug.libraryIrLength, 2);
 
+      // A third key overflows the bound: the OLDEST parsed library is evicted
+      // and the bound is held (2) — the whole cache is no longer cleared.
       await resolveWithDigest('l3');
-      expect(SharedPartCacheDebug.libraryIrLength, 1);
+      expect(SharedPartCacheDebug.libraryIrLength, 2);
 
       await resolveWithDigest('l4');
       expect(SharedPartCacheDebug.libraryIrLength, 2);
 
+      // Lowered below the retained length: eviction holds the new bound.
       SharedPartCacheDebug.libraryIrLimit = 1;
       await resolveWithDigest('l5');
       expect(SharedPartCacheDebug.libraryIrLength, 1);
