@@ -229,6 +229,20 @@ Future<String> _createEntity(Map<String, Object?> arguments) async {
     generateSubtypes: generateSubtypes,
   );
   _confineDerivedTargets(p.join(outputDir, config.snakeName), config.snakeName);
+  // Confine every derived subtype target, not just the parent entity
+  // (issue #1558): a subtype carrying `/` or `..` would create a directory or
+  // write a file outside the workspace root. The derivation mirrors
+  // `generateSubtypeFiles` (parse at the first colon, strip a leading `$`,
+  // format the class name, snake-case it), so the confined paths are the exact
+  // ones that will be written.
+  if (generateSubtypes && subtypes.isNotEmpty) {
+    for (final subtype in subtypes) {
+      final spec = EntityCreator.parseSubtypeSpec(subtype);
+      final rawName = spec.name.trim().replaceAll(RegExp(r'^\$+'), '');
+      final subSnake = EntityConfig(name: rawName).snakeName;
+      _confineDerivedTargets(p.join(outputDir, subSnake), subSnake);
+    }
+  }
   final result = await EntityCreator(baseOutputDir: outputDir).create(config);
   if (!result.isSuccess) {
     throw StateError(result.error ?? 'Unknown Zorphy creation error');
