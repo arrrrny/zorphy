@@ -94,12 +94,6 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
       for (final leaf in localLeaves)
         if (!leaf.isComputedMember(field)) leaf,
     ];
-    if (leaves.isEmpty) return 'entity';
-    final arms = [
-      for (final leaf in leaves)
-        '${leaf.cleanName} _node => '
-            '_node.copyWith($field: $valueExpr),',
-    ];
     final uncovered = allLeaves.where((l) => !leaves.contains(l)).toList();
     final lq = localQualNames;
     // A non-generic root also admits generic (type-parameterized) leaves that
@@ -120,6 +114,19 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
       (l) => lq == null || lq.contains(l.qualifiedName),
     );
     final otherGap = !_emitsSealed(node) || _omitsGenericLeaf(node);
+    if (leaves.isEmpty) {
+      // No local arms to write through: refuse when a foreign leaf is
+      // uncovered (the silent 'entity' would drop the write); otherwise the
+      // no-op below is correct (#972 computed members / open parent).
+      return foreignGap
+          ? 'switch (entity) { _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged") }'
+          : 'entity';
+    }
+    final arms = [
+      for (final leaf in leaves)
+        '${leaf.cleanName} _node => '
+            '_node.copyWith($field: $valueExpr),',
+    ];
     final fallback = foreignGap
         ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'
         : (otherGap || computedGap ? ' _ => entity' : '');
