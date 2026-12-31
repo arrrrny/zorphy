@@ -108,7 +108,8 @@ class Harness {
     // Post-publish artifacts the script copies back / regenerates.
     Directory('${repo.path}/zorphy/example').createSync(recursive: true);
     _write(repo, 'zorphy/example/pubspec.lock', '# lock\n');
-    Directory('${repo.path}/zorphy_migrator/example').createSync(recursive: true);
+    Directory('${repo.path}/zorphy_migrator/example')
+        .createSync(recursive: true);
     _write(repo, 'zorphy_migrator/example/pubspec.lock', '# lock\n');
     _write(repo, 'zorphy/api.txt', '// api\n');
     _write(
