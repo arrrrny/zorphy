@@ -128,4 +128,16 @@ void canonicalJsonTests() {
       },
     );
   });
+
+  // #1568: hasCanonicalJsonForm must require the closing '>'. An unclosed
+  // generic (`List<int`) previously satisfied the `open >= 0` branch and was
+  // accepted as canonical; the fix rejects any generic whose text does not
+  // end with '>'.
+  group('unclosed generics are not canonical (#1568)', () {
+    test('an unclosed List/Map is rejected, never accepted', () {
+      expect(hasCanonicalJsonForm('List<int'), isFalse);
+      expect(hasCanonicalJsonForm('Map<String, int'), isFalse);
+      expect(hasCanonicalJsonForm('List<DateTime'), isFalse);
+    });
+  });
 }

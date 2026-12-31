@@ -4,20 +4,6 @@ import 'compare.dart';
 
 part 'filter/leaf_filters.dart';
 
-/// Reads [field]'s value from [item].
-///
-/// A descriptor without a getter cannot be evaluated in memory; that is a
-/// [StateError] naming the field, never a raw null-check [TypeError].
-TValue _readField<TEntity, TValue>(Field<TEntity, TValue> field, TEntity item) {
-  final getValue = field.getValue;
-  if (getValue == null) {
-    throw StateError(
-      'Field "${field.name}" has no getValue; it cannot be evaluated in memory.',
-    );
-  }
-  return getValue(item);
-}
-
 /// Structural equality for the collection values a filter can hold.
 ///
 /// Collection comparison delegates to the hardened [ZorphyCollections.equals]
@@ -82,7 +68,7 @@ class Eq<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Returns true when the field value equals [value].
-  bool matches(TEntity item) => _deepEquals(_readField(field, item), value);
+  bool matches(TEntity item) => _deepEquals(readField(field, item), value);
 }
 
 /// Not equal filter (e.g., field != value)
@@ -101,7 +87,7 @@ class Neq<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Returns true when the field value differs from [value].
-  bool matches(TEntity item) => !_deepEquals(_readField(field, item), value);
+  bool matches(TEntity item) => !_deepEquals(readField(field, item), value);
 }
 
 /// Greater than filter
@@ -121,7 +107,7 @@ class Gt<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is greater than [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison > 0;
   }
 }
@@ -143,7 +129,7 @@ class Gte<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is greater than or equal to [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison >= 0;
   }
 }
@@ -165,7 +151,7 @@ class Lt<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is less than [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison < 0;
   }
 }
@@ -187,7 +173,7 @@ class Lte<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is less than or equal to [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison <= 0;
   }
 }

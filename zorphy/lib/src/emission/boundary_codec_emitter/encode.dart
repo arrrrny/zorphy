@@ -251,13 +251,23 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         final source = conversion == null ? 'e' : 'e.map((v) => $conversion)';
         final list = 'List<Object?>.of($source, growable: false)';
         return setNullable ? 'e == null ? null : $list' : list;
+      case _Shape.number:
+        // A `List<num>`/`Map<K, num>` element must widen like the scalar `num`
+        // field (:128) and the nested Set element (:207): the decode side
+        // always widens via `_boundaryDouble`, so emitting the raw element
+        // truncated an int to a double on the round-trip (#1565). A `double`
+        // element is already a double and a `widenNumbers: false` emitter
+        // keeps the int, so neither is touched here.
+        if (widenNumbers && _stripNullable(inner) == 'num') {
+          return 'e.toDouble()';
+        }
+        return null;
       case _Shape.list:
       case _Shape.map:
-      case _Shape.number:
       case _Shape.scalar:
-        // No conversion: a nested collection, a `num`/`double` element and a
-        // plain scalar are already wire values. Unchanged from before the
-        // recursion guard, which used the same `_ => name` fallback.
+        // No conversion: a nested collection or a plain scalar is already a
+        // wire value. Unchanged from before the recursion guard, which used
+        // the same `_ => name` fallback.
         return null;
     }
   }
