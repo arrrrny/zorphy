@@ -6,10 +6,15 @@
 # `specs/*/tdd/cycle-log.md`, `zorphy/specs/*/tdd/cycle-log.md`, or
 # `zorphy_annotation/specs/*/tdd/cycle-log.md` — with a RED record (a
 # `**RED evidence**` marker plus the failing command/output) for each behavior
-# it adds or changes. A RED record is one of three shapes: (1) a test failure,
-# (2) a behaviour-preserving mutation sweep under the unchanged-test lock, or
-# (3) an analyze-based red (`dart analyze` reporting a non-zero issue count
-# before the fix — the generated code did not compile; no unchanged-test lock).
+# it adds or changes. A RED record is one of four shapes: (1) a test failure,
+# (2) a behaviour-preserving mutation sweep under the unchanged-test lock that
+# removes previously-surviving mutants (head `0 (0.00%)`), (3) an analyze-based
+# red (`dart analyze` reporting a non-zero issue count before the fix — the
+# generated code did not compile; no unchanged-test lock), or (4) a
+# detection-neutral pure move — a behaviour-preserving partition/rename/move
+# whose honest head survivor count EQUALS the base count (never a head `0`),
+# under the explicit `(detection-neutral)` marker or, for pre-shape records like
+# PR #1723, the `(behaviour-preserving)` marker with equal counts.
 # zorphy was ~85% TDD because the discipline was opt-in and unaudited; this gate
 # makes it mechanical — CI, not memory, enforces it.
 #
@@ -387,6 +392,41 @@ while IFS= read -r log; do
         RED_FOUND=1
         break
     fi
+
+    # Shape 4 — detection-neutral RED (#1725): a behaviour-preserving PURE MOVE
+    # (a partition/facade split, a rename, a file move) leaves mutation detection
+    # unchanged, so its honest head survivor count EQUALS the base count — never
+    # the head `0 (0.00%)` shape 2 demands. Shape 2's premise (a simplification
+    # that removes previously-surviving mutants) does not hold for a move that
+    # leaves the survivor count identical. A detection-neutral record therefore
+    # attests the SAME non-zero count on both sides — base `Undetected Mutations:
+    # <N>` and head `Undetected Mutations: <N>`, N > 0 and equal — accepted under
+    # the explicit `(detection-neutral)` marker and, for records written before
+    # this shape (PR #1723), under the `(behaviour-preserving)` marker whose
+    # counts are equal. A single count (base-only), a decrease to a different N
+    # (neither neutral nor a shape-2 simplification), and a zero claim (N=0) are
+    # all rejected. Allowed ONLY under the unchanged-test lock, for the same
+    # reason shape 2 is: the executable falsification is the mutation sweep
+    # itself, and an unchanged suite cannot certify a behaviour change.
+    if [ "$TESTS_LOCKED" -eq 1 ] \
+        && { grep -q -- '\*\*RED evidence (detection-neutral)' <<< "$ADDED" \
+             || grep -q -- '\*\*RED evidence (behaviour-preserving)' <<< "$ADDED"; } \
+        && grep -Eq -- 'dart run (zuraffa_)?mutation_test' <<< "$ADDED" \
+        && grep -Eq -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED"; then
+        # Require a base AND a head side carrying the SAME non-zero count: at
+        # least one value appearing twice. A single count carries no head side;
+        # a decrease to a different N is neither neutral (equal) nor a shape-2
+        # simplification (head 0); a zero claim is not N > 0.
+        NEUTRAL_DUP="$(
+            grep -oE -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED" \
+                | grep -oE -- '[1-9][0-9]*' \
+                | sort | uniq -d
+        )"
+        if [ -n "$NEUTRAL_DUP" ]; then
+            RED_FOUND=1
+            break
+        fi
+    fi
 done <<< "$CHANGED_LOGS"
 
 if [ "$RED_FOUND" -ne 1 ]; then
@@ -401,7 +441,7 @@ if [ "$RED_FOUND" -ne 1 ]; then
         LOCK_STATE="is BROKEN (an existing test was modified), so shape 2 is unavailable"
     fi
     echo "tdd_artifact_gate: FAIL — lib/ changed and a cycle-log was touched, but no" >&2
-    echo "  acceptable RED record was added to it. A record is one of three shapes:" >&2
+    echo "  acceptable RED record was added to it. A record is one of four shapes:" >&2
     echo "    1. a test failure — the **RED evidence** marker, a 'dart test' or" >&2
     echo "       'flutter test' command, and a line showing it fail: '→ +0 -1'," >&2
     echo "       'Some tests failed', 'FAIL', or 'Error:'." >&2
@@ -416,6 +456,15 @@ if [ "$RED_FOUND" -ne 1 ]; then
     echo "       analyze ('No issues found', '0 issues') is not a red. No" >&2
     echo "       unchanged-test lock: the analyze red is about generated code" >&2
     echo "       compiling, not a weakened test." >&2
+    echo "    4. a detection-neutral RED — the **RED evidence (detection-neutral)**" >&2
+    echo "       marker (or the **(behaviour-preserving)** marker with equal counts," >&2
+    echo "       as PR #1723 recorded), a 'dart run zuraffa_mutation_test'" >&2
+    echo "       command, and a base 'Undetected Mutations: <N>' AND a head" >&2
+    echo "       'Undetected Mutations: <N>' with the SAME N > 0 — a behaviour-" >&2
+    echo "       preserving pure move leaves the survivor count unchanged, so it" >&2
+    echo "       carries no head '0 (0.00%)' and is not forced into one. The" >&2
+    echo "       unchanged-test lock $LOCK_STATE. A single count, a decrease to a" >&2
+    echo "       different N, and a zero claim are NOT accepted here." >&2
     echo "  The marker's parenthetical SELECTS the shape: mutation-sweep" >&2
     echo "  evidence under the plain marker matches neither shape and reads here" >&2
     echo "  as absent; a zero analyze count is likewise not a red." >&2

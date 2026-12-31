@@ -1187,7 +1187,8 @@ exec "$realGrep" "\$@"
       // `(detection-neutral)` shape must accept the equal non-zero counts.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
         'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _detectionNeutralRed,
       }, 'refactor: partition a file, detection-neutral');
 
@@ -1210,7 +1211,8 @@ exec "$realGrep" "\$@"
       // the real pure-move PR is not blocked again.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
         'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
             _behaviourPreservingEqualCounts,
       }, 'refactor: partition a file, old marker equal counts');
@@ -1233,7 +1235,8 @@ exec "$realGrep" "\$@"
       // base == head == N.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
         'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
             _detectionNeutralUnequalRed,
       }, 'refactor: partition, claimed neutral but counts differ');
@@ -1255,7 +1258,8 @@ exec "$realGrep" "\$@"
       // attestation.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
         'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
             _detectionNeutralBaseOnlyRed,
       }, 'refactor: partition, neutral record with base count only');
@@ -1277,9 +1281,9 @@ exec "$realGrep" "\$@"
       // attestation, and the neutral shape must not accept a zero.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
-        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
-            _detectionNeutralZeroRed,
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _detectionNeutralZeroRed,
       }, 'refactor: partition, neutral record claiming zero survivors');
 
       final result = runGate(base, head);
@@ -1303,7 +1307,8 @@ exec "$realGrep" "\$@"
         'zorphy/test/runtime/example_test.dart': '// original test\n',
       }, 'chore: seed an existing test');
       final head = commit({
-        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
         'zorphy/test/runtime/example_test.dart': '// weakened test\n',
         'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _detectionNeutralRed,
       }, 'refactor: partition a file AND modify an existing test');
