@@ -281,8 +281,9 @@ Future<Map<String, Object?>> _dispatch(
       final arguments =
           rawArguments as Map<String, Object?>? ?? const <String, Object?>{};
       // Honour a cancellation that arrived before this call: drop it, do not
-      // execute the tool.
-      if (_cancelledRequestIds.contains(id)) {
+      // execute the tool, and reclaim the id (#1577) so the set stays bounded
+      // — a cancelled id is removed once handled, not retained forever.
+      if (_cancelledRequestIds.remove(id)) {
         return _success(id, <String, dynamic>{});
       }
       try {

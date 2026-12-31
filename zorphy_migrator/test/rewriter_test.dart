@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zorphy_migrator/src/model.dart';
 import 'package:zorphy_migrator/src/rewriter.dart';
@@ -338,6 +340,67 @@ void main() {
         ]),
       );
     });
+  });
+
+  group('Rewriter.unifiedDiff large localized edit', () {
+    test('uses trimmed slices to bound the LCS table allocation', () {
+      final source = File('lib/src/rewriter.dart').readAsStringSync();
+
+      expect(source, contains('final table = _lcsTable(ma, mb);'));
+      expect(source, isNot(contains('final table = _lcsTable(a, b);')));
+    });
+
+    test('a 30k-line document with one localized edit diffs only the hunk', () {
+      // Regression for #1594: the LCS table must be built only for the
+      // changed hunk, not the whole 30k x 30k document (~7G ints on the old
+      // implementation — the reported O(m*n) allocation).
+      final original = lines(30000);
+      final revised = replace(original, 'line15000', 'LINE15000');
+
+      expect(
+        Rewriter().unifiedDiff(original, revised, 'lib/x.dart'),
+        doc([
+          ..._headers,
+          '@@ -14997,7 +14997,7 @@',
+          ' line14997',
+          ' line14998',
+          ' line14999',
+          '-line15000',
+          '+LINE15000',
+          ' line15001',
+          ' line15002',
+          ' line15003',
+          '',
+        ]),
+      );
+    });
+
+    test(
+      'a 1k-line document with a middle change splices prefix and suffix',
+      () {
+        // Fast unit pin of the trim splice: long common prefix AND suffix,
+        // one change in the middle — the diff must equal the untrimmed result.
+        final original = lines(1000);
+        final revised = replace(original, 'line500', 'LINE500');
+
+        expect(
+          Rewriter().unifiedDiff(original, revised, 'lib/x.dart'),
+          doc([
+            ..._headers,
+            '@@ -497,7 +497,7 @@',
+            ' line497',
+            ' line498',
+            ' line499',
+            '-line500',
+            '+LINE500',
+            ' line501',
+            ' line502',
+            ' line503',
+            '',
+          ]),
+        );
+      },
+    );
   });
 
   group('Rewriter.ensureJsonAnnotationImport', () {

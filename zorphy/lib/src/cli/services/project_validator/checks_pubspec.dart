@@ -31,8 +31,8 @@ extension _ProjectValidatorPubspec on ProjectValidator {
       return findings;
     }
 
-    Map<String, dynamic>? dependencies;
-    Map<String, dynamic>? devDependencies;
+    Map<String, Object?>? dependencies;
+    Map<String, Object?>? devDependencies;
     try {
       final root = loadYaml(pubspecFile.readAsStringSync());
       if (root is! Map) {
@@ -48,10 +48,10 @@ extension _ProjectValidatorPubspec on ProjectValidator {
       final rawDependencies = root['dependencies'];
       final rawDevDependencies = root['dev_dependencies'];
       if (rawDependencies is Map) {
-        dependencies = rawDependencies.cast<String, dynamic>();
+        dependencies = rawDependencies.cast<String, Object?>();
       }
       if (rawDevDependencies is Map) {
-        devDependencies = rawDevDependencies.cast<String, dynamic>();
+        devDependencies = rawDevDependencies.cast<String, Object?>();
       }
     } on FileSystemException catch (e) {
       findings.add(
@@ -127,6 +127,6 @@ extension _ProjectValidatorPubspec on ProjectValidator {
 
   /// Whether [map] declares [key]; `null` when the section is absent, so a
   /// missing section reads as "not declared" rather than throwing.
-  bool _hasKey(Map<String, dynamic>? map, String key) =>
+  bool _hasKey(Map<String, Object?>? map, String key) =>
       map?.containsKey(key) ?? false;
 }

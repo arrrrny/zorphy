@@ -131,3 +131,16 @@ uses) instead of `runtimeType.toString()`; `tdd/test-list.md` was added.
 - `cd zorphy && dart test test/release/tdd_backfill_completeness_test.dart
   test/release/intent_identity_runtime_type_test.dart`
   → `00:00 +6: All tests passed!`
+
+## Cycle 4 — #1592: bounded cache eviction + memoized DartFormatter
+
+**RED evidence (the three new regression tests against the unfixed code):**
+the IR/library caches cleared wholesale on overflow (dropping to 1 instead of
+evicting the oldest and keeping the bound), and `_format` built a fresh
+`DartFormatter` per call (not reused across identical keys).
+
+- `cd zorphy && dart test -j 2 test/shared_part_builder/builder_core_build_test.dart test/shared_part_builder_emission_test.dart`
+  → `00:29 +17 -3: Some tests failed.`
+  - `the IR cache evicts the oldest entry on overflow instead of clearing all` → `Expected: <2>  Actual: <1>` (overflow `.clear()` dropped the IR cache to 1 instead of evicting the oldest and retaining 2)
+  - `the library-IR cache evicts the oldest entry on overflow instead of clearing all` → `Expected: <2>  Actual: <1>` (same `.clear()` defect in the library IR cache)
+  - `_format formatter memoization (#1592) reuses one DartFormatter for identical (languageVersion, trailingCommas) and rebuilds on change` → `Expected: <1>  Actual: <2>` (a fresh `DartFormatter` per call; not reused)
