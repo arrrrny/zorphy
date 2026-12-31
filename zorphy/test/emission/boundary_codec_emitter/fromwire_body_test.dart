@@ -110,4 +110,51 @@ void main() {
     expect(betaCode, isNot(contains('raw_local')));
     expect(betaCode, isNot(contains('localPointer')));
   });
+  test('the declared-schemaVersion arm and the typed ignored-field violation '
+      '(#1692 conversion)', () {
+    // A node that DECLARES a schemaVersion field owns the reserved wire key:
+    // the fromWire body keeps the plain `var rawMap = raw;` alias instead of
+    // the envelope prologue, and an ignored field without a default or
+    // nullability records the typed `ignored_field` FieldViolation.
+    final node = ZorphyNodeIr(
+      className: r'$Cfg',
+      qualifiedName: 'cfg.dart#\$Cfg',
+      cleanName: 'Cfg',
+      archetype: ArchetypeKind.value,
+      isSealedRoot: true,
+      isAbstractIntermediate: false,
+      isConcreteLeaf: true,
+      superTypes: const [],
+      directSubTypes: const [],
+      allConcreteLeaves: const [],
+      discriminatorKey: 'kind',
+      discriminatorValue: 'cfg',
+      fields: const [],
+    );
+    final fields = {
+      nodeMapKey(node): const [
+        BoundaryField(name: 'schemaVersion', type: 'int'),
+        BoundaryField(name: 'note', type: 'String', ignore: true),
+      ],
+    };
+    const emitter = BoundaryCodecEmitter();
+    final code = ZorphyEmitter().emitSpecs([
+      Class((c) {
+        c.name = 'Probe';
+        c.methods.add(emitter.fromWire(node, fields));
+      }),
+    ]);
+    final flat = code.replaceAll(RegExp(r'\s+'), ' ');
+
+    expect(code, contains('var rawMap = raw;'));
+    expect(code, isNot(contains('persistedVersion')));
+    expect(
+      flat,
+      contains(
+        "violations.add( FieldViolation( path: '/note', expected: 'an "
+        "ignored field needs a constructor default or a nullable type', "
+        "actual: 'none', code: 'ignored_field', ), );",
+      ),
+    );
+  });
 }
