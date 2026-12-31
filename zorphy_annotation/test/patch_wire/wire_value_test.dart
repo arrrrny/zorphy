@@ -380,7 +380,6 @@ void main() {
 
   group('ZorphyPatchWire.mapKeyOf', () {
     test('spells every supported key type', () {
-      expect(ZorphyPatchWire.mapKeyOf<int?>(null), 'null');
       expect(ZorphyPatchWire.mapKeyOf<String>('a/b'), 'a/b');
       expect(ZorphyPatchWire.mapKeyOf<_Status>(_Status.closed), 'closed');
       expect(
@@ -413,6 +412,26 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('refuses a null key: it would collide with the string "null" on the wire (AC2)', () {
+      // A JSON object key is always a String; a null key has no JSON spelling,
+      // and the old `null -> 'null'` conflated it with the literal string key
+      // "null", silently merging or dropping entries. Refuse it instead (#1572).
+      expect(
+        () => ZorphyPatchWire.mapKeyOf<String?>(null),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('null'),
+          ),
+        ),
+      );
+      expect(() => ZorphyPatchWire.mapKeyOf<int?>(null), throwsArgumentError);
+      // The string "null" is a legitimate key and still spells normally.
+      expect(ZorphyPatchWire.mapKeyOf<String?>('null'), 'null');
+      expect(ZorphyPatchWire.mapKeyOf<String>('null'), 'null');
     });
   });
 
