@@ -74,7 +74,7 @@ environment:
   sdk: ">=3.13.0 <4.0.0"
 
 dependencies:
-  zorphy_annotation: ^3.0.0
+  zorphy_annotation: ^4.0.0
 ''');
   File('${downstream.path}/lib/zuraffa_core.dart').writeAsStringSync('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
