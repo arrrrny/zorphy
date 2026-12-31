@@ -20,8 +20,6 @@ class Field<TEntity, TValue> {
   const Field(this.name, [this.getValue, this.setValue]);
 }
 
-<<<<<<< HEAD
-=======
 /// Reads [field]'s value from [item] through the descriptor's getter.
 ///
 /// A descriptor without a getter cannot be evaluated in memory; this throws a
@@ -38,7 +36,6 @@ TValue readField<TEntity, TValue>(Field<TEntity, TValue> field, TEntity item) {
   return getValue(item);
 }
 
->>>>>>> origin/master
 /// The descriptor-facing name for [Field] that generated code emits.
 ///
 /// A generated `.zorphy.dart` part is directive-free: it can only name symbols
