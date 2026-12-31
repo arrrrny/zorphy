@@ -3,7 +3,10 @@
 ../zorphy_annotation/lib/src/archetype_bases.dart 17
 ../zorphy_annotation/lib/src/archetypes.dart 2
 ../zorphy_annotation/lib/src/boundary.dart 38
-../zorphy_annotation/lib/src/equality.dart 90
+../zorphy_annotation/lib/src/equality.dart 0
+../zorphy_annotation/lib/src/equality/collections.dart 52
+../zorphy_annotation/lib/src/equality/core.dart 86
+../zorphy_annotation/lib/src/equality/hash.dart 42
 ../zorphy_annotation/lib/src/intent.dart 26
 ../zorphy_annotation/lib/src/lens.dart 0
 ../zorphy_annotation/lib/src/list_patch_delta.dart 44
