@@ -108,8 +108,6 @@ class Harness {
     // Post-publish artifacts the script copies back / regenerates.
     Directory('${repo.path}/zorphy/example').createSync(recursive: true);
     _write(repo, 'zorphy/example/pubspec.lock', '# lock\n');
-    // Mirror the real repo: the post-publish refresh copies
-    // zorphy_migrator/example/pubspec.lock too (commit fa1a66f1).
     Directory('${repo.path}/zorphy_migrator/example')
         .createSync(recursive: true);
     _write(repo, 'zorphy_migrator/example/pubspec.lock', '# lock\n');
@@ -146,14 +144,12 @@ class Harness {
     );
     _write(fixture, 'lib/zuraffa_core.dart', '// fixture\n');
 
-    // Mirror the real repo: build outputs are gitignored, so the #1569
-    // release-commit guard does not false-positive on stubbed `dart pub get`.
-    _write(repo, '.gitignore', '.dart_tool/\n');
-
     // Git repo with a local bare origin so the script's pushes succeed offline.
     _git(repo, ['init', '-b', 'master']);
     _git(repo, ['config', 'user.email', 'harness@example.com']);
     _git(repo, ['config', 'user.name', 'Harness']);
+    // .gitignore prevents .dart_tool/ from triggering the #1569 dirty-tree guard.
+    _write(repo, '.gitignore', '.dart_tool/\n*.iml\n');
     _git(repo, ['add', '-A']);
     _git(repo, ['commit', '-m', 'skeleton']);
     _git(tmp, ['init', '--bare', 'origin.git']);
@@ -220,11 +216,16 @@ class Harness {
       'CHANGELOG.md',
       '# $name changelog\n\n## [Unreleased]\n\n- work\n',
     );
-    _write(
-      dir,
-      'lib/src/version.dart',
-      "const String packageVersion = '$version';\n",
-    );
+    // zorphy_annotation does not carry lib/src/version.dart; only create it
+    // for the packages that actually have it, so the #1569 dirty-tree guard
+    // does not abort on an untracked file.
+    if (name != 'zorphy_annotation') {
+      _write(
+        dir,
+        'lib/src/version.dart',
+        "const String packageVersion = '$version';\n",
+      );
+    }
     _write(dir, 'pubspec.lock', '# lock\n');
   }
 
