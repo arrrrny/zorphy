@@ -111,5 +111,33 @@ void main() {
             'expected 24 after converting 208/275 (see the test header).',
       );
     });
+
+    test('sections_a.dart leaves only its irreducible/deferred templates (5)',
+        () {
+      // Remaining 5 after this increment converts line 100 (`return
+      // principalKeyFields.single;`):
+      //  - 85 principalKeyFields: the elements are the `fieldDescriptor`
+      //    String-seam's rendered text (a String Function, sections_a.dart:17)
+      //    — a String-returning seam cannot be lifted into Expression nodes
+      //    without changing its contract (documented in-code) — irreducible;
+      //  - 140 validateKey: the body is `_validateKeyBody(...)` (key_helpers.dart),
+      //    a String-returning helper in an unnamed file — converting needs that
+      //    helper to return a typed body (out-of-scope edit) — blocked;
+      //  - 191 _keySegment: the body is the const `_keySegmentBody`
+      //    (key_helpers.dart) whose return string interpolates `$field`/`$tag`/
+      //    `$text` at runtime — no InterpolatedString node — irreducible;
+      //  - 215/254 keyDigestOf/keyComponent: single-code-site bodies that build
+      //    a throw-if/switch or a `+`-chain; deferred this slice pending a
+      //    clean typed rebuild verified against the descriptor goldens
+      //    (emitter block/switch formatting risk).
+      expect(
+        _countRawCode('entity_descriptor_generator/sections_a.dart'),
+        5,
+        reason:
+            'sections_a.dart raw Code( count is '
+            '${_countRawCode('entity_descriptor_generator/sections_a.dart')}, '
+            'expected 5 after converting 100 (see the test header).',
+      );
+    });
   });
 }
