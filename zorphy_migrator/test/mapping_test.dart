@@ -582,5 +582,55 @@ void main() {
       expect(source, contains('static URLRequest get empty =>'));
       expect(source, isNot(contains('URLRequest get empty()')));
     });
+
+    // A malformed (truncated) static factory parses to a holder with no
+    // method declaration: the fix skips it with a diagnostic instead of
+    // throwing StateError, while a valid factory still renders.
+    test('a malformed static factory is skipped without throwing and valid'
+        ' ones survive', () {
+      final source = ZorphyRenderer().render(
+        exchangeable(
+          name: 'URLRequest',
+          fields: const [
+            FreezedField(name: 'url', type: 'String', isRequired: true),
+          ],
+          staticMethods: const [
+            '  static URLRequest_ good() {\n    return URLRequest_();\n  }',
+            'static URLRequest_ truncated', // no body: malformed declaration
+          ],
+        ),
+      );
+
+      expect(source, contains('static URLRequest good()'));
+      expect(source, isNot(contains('static URLRequest truncated')));
+    });
+
+    // The malformed and empty factories are skipped and recorded as
+    // structured diagnostics; the valid one still renders.
+    test('a skipped static factory records a structured diagnostic', () {
+      final renderer = ZorphyRenderer();
+      final source = renderer.render(
+        exchangeable(
+          name: 'URLRequest',
+          fields: const [
+            FreezedField(name: 'url', type: 'String', isRequired: true),
+          ],
+          staticMethods: const [
+            'static URLRequest_ truncated', // malformed: no body
+            '', // empty declaration
+            '  static URLRequest_ good() {\n    return URLRequest_();\n  }',
+          ],
+        ),
+      );
+
+      // Both the malformed and the empty factory are skipped, each with a
+      // diagnostic naming the class and the snippet.
+      expect(renderer.warnings, hasLength(2));
+      expect(renderer.warnings.first, contains('URLRequest'));
+      expect(renderer.warnings.first, contains('skipped static factory'));
+      // The valid factory still renders; the skipped ones do not appear.
+      expect(source, contains('static URLRequest good()'));
+      expect(source, isNot(contains('truncated')));
+    });
   });
 }

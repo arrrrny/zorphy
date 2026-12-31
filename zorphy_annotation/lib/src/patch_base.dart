@@ -106,28 +106,6 @@ abstract class PatchBase<TEntity, TEnum extends Enum>
   /// hand-written patches working when a key is not escaped.
   String wireNameFor(TEnum key) => key.name;
 
-  /// The exact set of paths BOTH this patch and [other] change — the conflict
-  /// set a three-way sync surfaces as `AppFailure.conflict`.
-  ///
-  /// Disjoint edits return an empty set; an overlapping scalar or a concurrent
-  /// atomic list replacement returns the shared pointer. A whole-value
-  /// replacement also conflicts with any edit BENEATH it at a JSON-pointer
-  /// token boundary (`/previousAddress` conflicts with
-  /// `/previousAddress/street`), while sibling leaves under one object
-  /// (`/address/street`, `/address/city`) stay disjoint.
-  Set<String> conflictingPaths(PatchBase<TEntity, TEnum> other) {
-    final mine = changedPaths;
-    final theirs = other.changedPaths;
-    final conflicts = <String>{};
-    for (final a in mine) {
-      for (final b in theirs) {
-        final path = zorphyConflictPath(a, b);
-        if (path != null) conflicts.add(path);
-      }
-    }
-    return conflicts;
-  }
-
   /// Applies [next] over this patch — the three-way-merge name for [compose].
   ///
   /// This is an ALIAS of [compose] with identical left-to-right semantics
