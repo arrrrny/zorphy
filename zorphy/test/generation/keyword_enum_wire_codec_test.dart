@@ -67,13 +67,13 @@ abstract class $Model {
 ''';
 
 Future<String> _buildModelPart(Directory dir) async {
-  final LibraryElement root =
-      await resolveSharedPartRoot(dir.path, 'model.dart');
-  final buildStep = CapturingBuildStep(
-    SingleLibraryResolver(root),
-    {'lib/model.dart': 'd1'},
-    inputId: AssetId('test_pkg', 'lib/model.dart'),
+  final LibraryElement root = await resolveSharedPartRoot(
+    dir.path,
+    'model.dart',
   );
+  final buildStep = CapturingBuildStep(SingleLibraryResolver(root), {
+    'lib/model.dart': 'd1',
+  }, inputId: AssetId('test_pkg', 'lib/model.dart'));
   await zorphyBuilder(BuilderOptions.empty).build(buildStep);
   return buildStep.written.values.single;
 }
@@ -233,43 +233,48 @@ void main() {
 ''';
 
 void main() {
-  test(
-    'a keyword-escaped enum with a wire codec round-trips through the '
-    'generated boundary codec (#1719)',
-    () async {
-      // Inside the package so the generated part's `package:` imports resolve
-      // when the probe is run (same mechanism as the union-interface fixture).
-      final root = Directory('test/.issue1719_kw_tmp').absolute
-          ..createSync(recursive: true);
-      final dir = root.createTempSync('fixture_');
-      addTearDown(() {
-        if (dir.existsSync()) dir.deleteSync(recursive: true);
-      });
-      File('${dir.path}/kw.dart').writeAsStringSync(_kwSource);
-      File('${dir.path}/model.dart').writeAsStringSync(_modelSource);
-      // Build the entity's part with the real builder (the parser detects the
-      // Kw wire codec; the emitter routes the field through fromWire/toWire).
-      final part = await _buildModelPart(dir);
-      File('${dir.path}/model.zorphy.dart').writeAsStringSync(part);
-      File('${dir.path}/main.dart').writeAsStringSync(_probe);
+  test('a keyword-escaped enum with a wire codec round-trips through the '
+      'generated boundary codec (#1719)', () async {
+    // Inside the package so the generated part's `package:` imports resolve
+    // when the probe is run (same mechanism as the union-interface fixture).
+    final root = Directory('test/.issue1719_kw_tmp').absolute
+      ..createSync(recursive: true);
+    final dir = root.createTempSync('fixture_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    File('${dir.path}/kw.dart').writeAsStringSync(_kwSource);
+    File('${dir.path}/model.dart').writeAsStringSync(_modelSource);
+    // Build the entity's part with the real builder (the parser detects the
+    // Kw wire codec; the emitter routes the field through fromWire/toWire).
+    final part = await _buildModelPart(dir);
+    File('${dir.path}/model.zorphy.dart').writeAsStringSync(part);
+    File('${dir.path}/main.dart').writeAsStringSync(_probe);
 
-      final result = Process.runSync(
-        Platform.resolvedExecutable,
-        ['run', 'main.dart'],
-        workingDirectory: dir.path,
-        stdoutEncoding: const SystemEncoding(),
-        stderrEncoding: const SystemEncoding(),
-      );
-      final output = '${result.stdout}\n${result.stderr}';
-      expect(result.exitCode, 0, reason: 'probe failed:\n$output');
-      expect(output, contains('ALL KEYWORD-ENUM WIRE CHECKS PASSED'),
-          reason: 'output:\n$output');
-      expect(output, contains('scalar decodes by wire value: OK'));
-      expect(output, contains('encode writes the wire value, not the Dart name: OK'));
-      expect(
-        output,
-        contains('enum map keys decode by wire value and re-encode by wire value: OK'),
-      );
-    },
-  );
+    final result = Process.runSync(
+      Platform.resolvedExecutable,
+      ['run', 'main.dart'],
+      workingDirectory: dir.path,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    final output = '${result.stdout}\n${result.stderr}';
+    expect(result.exitCode, 0, reason: 'probe failed:\n$output');
+    expect(
+      output,
+      contains('ALL KEYWORD-ENUM WIRE CHECKS PASSED'),
+      reason: 'output:\n$output',
+    );
+    expect(output, contains('scalar decodes by wire value: OK'));
+    expect(
+      output,
+      contains('encode writes the wire value, not the Dart name: OK'),
+    );
+    expect(
+      output,
+      contains(
+        'enum map keys decode by wire value and re-encode by wire value: OK',
+      ),
+    );
+  });
 }

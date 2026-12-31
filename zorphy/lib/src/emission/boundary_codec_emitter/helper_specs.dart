@@ -340,11 +340,13 @@ Method _entriesHelper() => Method((m) {
 Method _boundaryEnumFromWireHelper() => Method((m) {
   m
     ..name = '_boundaryEnumFromWire'
-    ..types.add(TypeReference(
-      (t) => t
-        ..symbol = 'T'
-        ..bound = referType('Enum'),
-    ))
+    ..types.add(
+      TypeReference(
+        (t) => t
+          ..symbol = 'T'
+          ..bound = referType('Enum'),
+      ),
+    )
     ..returns = refer('T?')
     ..requiredParameters.addAll([
       _param('values', 'List<T>'),
