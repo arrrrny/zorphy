@@ -136,4 +136,26 @@ void main() {
       );
     },
   );
+
+  test('the when/maybeWith callbacks are lowerFirst\'d and maybeWith is emitted', () async {
+    final out = await _compose(_unionSource);
+    expect(out, contains('maybeWhen<'), reason: 'maybeWith method emitted');
+    // the switch callbacks use the lowerFirst'd clean names, not the raw $ColorX
+    expect(out, contains('colorRed(value)'), reason: '_lowerFirst applied to ColorRed');
+    expect(out, contains('colorBlue(value)'), reason: '_lowerFirst applied to ColorBlue');
+  });
+
+  test('a leaf whose lowerFirst collides with a reserved name is uniquified', () {
+    // 'callback' lowerFirsts to the reserved name 'callback', so the arm
+    // parameter must be uniquified to 'callback2' (polymorphic_matcher_emitter.dart:246-254).
+    final leaf = _leaf(r'alpha.dart#$Callback', 'callback');
+    final root = _root([leaf]);
+    final classIr = _fullIr(root, [leaf]);
+    final out = PolymorphicMatcherEmitter.withEmitter(
+      ZorphyEmitter(),
+      localQualNames: {r'alpha.dart#$Root', r'alpha.dart#$Callback'},
+      classIr: classIr,
+    ).emit(root: root, fields: const {});
+    expect(out, contains('callback2'), reason: 'reserved-name collision uniquified to callback2');
+  });
 }
