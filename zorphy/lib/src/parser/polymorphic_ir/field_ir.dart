@@ -132,6 +132,14 @@ final class ZorphyFieldIr {
   /// unreachable and a `List<Enum>` reproduced the top-level Gap-1 bug).
   final Set<String> enumElementTypes;
 
+  /// The enum type names in this field's type tree (own type or elements)
+  /// that declare a complete wire codec — a static `fromWire(String)` AND an
+  /// instance `toWire()` (issue #1719). The boundary codec encodes these via
+  /// `toWire()` and decodes them via `fromWire` instead of by name/enumByName.
+  /// Clean names (`$`-stripped, `?`-stripped), looked up by the emitter with
+  /// `_stripNullable`.
+  final Set<String> enumWireTypes;
+
   /// The names of types appearing in this field's type (itself or as a type
   /// argument) that declare a static `fromWire` - i.e. are Zorphy wire types of
   /// their own.
@@ -181,6 +189,7 @@ final class ZorphyFieldIr {
     this.isEnum = false,
     this.enumValues = const [],
     this.enumElementTypes = const {},
+    this.enumWireTypes = const {},
     this.wireElementTypes = const {},
     this.wireInterfaceCodecs = const {},
     this.hasCanonicalCommandForm = true,

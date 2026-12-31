@@ -326,6 +326,80 @@ Method _entriesHelper() => Method((m) {
     ]);
 });
 
+/// Decodes an enum that declares its own wire codec — a static
+/// `fromWire(String)` plus an instance `toWire()` (issue #1719) — by calling
+/// `<T>.fromWire(raw)` and falling back to the name-based tolerant resolution
+/// when the wire value is not a `String` or `fromWire` rejects it.
+///
+/// `fromWire` may THROW on an unknown member (the vendure `LanguageCode` throws
+/// `ArgumentError`), and the generated codec must not propagate that: the catch
+/// falls through to `ZorphyPatchWire.enumByName`, so `unknownEnumValue` and the
+/// decode `mode` behave exactly as on the name path — a `FieldViolation` under
+/// strict mode, the fallback under tolerant. An unrecognized wire value can
+/// never throw out of `fromWire`.
+Method _boundaryEnumFromWireHelper() => Method((m) {
+  m
+    ..name = '_boundaryEnumFromWire'
+    ..types.add(TypeReference(
+      (t) => t
+        ..symbol = 'T'
+        ..bound = referType('Enum'),
+    ))
+    ..returns = refer('T?')
+    ..requiredParameters.addAll([
+      _param('values', 'List<T>'),
+      _param('raw', 'Object?'),
+      _param('parse', 'T? Function(String)'),
+      _param('path', 'String'),
+      _param('violations', 'List<FieldViolation>'),
+    ])
+    ..optionalParameters.add(
+      Parameter(
+        (p) => p
+          ..name = 'unknownValue'
+          ..type = referType('T?')
+          ..named = true
+          ..defaultTo = Code('null'),
+      ),
+    )
+    ..optionalParameters.add(
+      Parameter(
+        (p) => p
+          ..name = 'mode'
+          ..type = referType('ZorphyWireMode')
+          ..named = true
+          ..defaultTo = Code('ZorphyWireMode.tolerant'),
+      ),
+    )
+    ..body = Block.of([
+      _if(
+        refer('raw').isA(referType('String')),
+        Block.of([
+          // The try/catch is literal source: `fromWire` may throw on an unknown
+          // member and the codec must not propagate it. The catch returns the
+          // name-based resolution (never empty — no `empty_catches` lint), and
+          // a `null` result from a non-throwing `fromWire` also falls through
+          // to the final return below.
+          Code(
+            'try {'
+            ' final parsed = parse(raw);'
+            ' if (parsed != null) return parsed;'
+            ' } on Object {'
+            ' return ZorphyPatchWire.enumByName<T>('
+            'values, raw, path, violations, '
+            'unknownValue: unknownValue, mode: mode);'
+            ' }',
+          ),
+        ]),
+      ),
+      Code(
+        'return ZorphyPatchWire.enumByName<T>('
+        'values, raw, path, violations, '
+        'unknownValue: unknownValue, mode: mode);',
+      ),
+    ]);
+});
+
 Parameter _param(String name, String type) => Parameter((p) {
   p
     ..name = name
