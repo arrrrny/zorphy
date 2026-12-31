@@ -546,6 +546,25 @@ void main() {
             '<path>`, then lower the budget:'
             '\n${unmeasured.join('\n')}',
       );
+
+      // AC4 of #1441: a `no-report` probe verdict is INCONCLUSIVE, not a settled
+      // measurement — it means the sweep produced no report, so an exclusion
+      // resting on one is unproven and must not be accepted. Re-probe it to a
+      // real verdict (promotable/excluded with counts) or remove it from the
+      // registry:
+      // `dart run zuraffa_mutation_gate:zmutation_gate exclusions --probe <path>`.
+      final noReportSettle = excludes
+          .where((String path) => rows[path]?.verdict == 'no-report')
+          .toList(growable: false);
+      expect(
+        noReportSettle,
+        isEmpty,
+        reason:
+            'A declared exclusion resting on an inconclusive `no-report` probe '
+            'is not a measurement. Re-probe it to a real verdict or remove it '
+            'from $exclusionRegistryPath:\n'
+            '${noReportSettle.join('\n')}',
+      );
     });
 
     test('the probe record has no stale bookkeeping', () {

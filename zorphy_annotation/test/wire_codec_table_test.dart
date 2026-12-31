@@ -26,6 +26,14 @@ final class _Dog {
   int get hashCode => age.hashCode;
 }
 
+/// A throwable whose own [toString] throws: the diagnostic renderer must
+/// contain that failure instead of letting it escape the catch (PR #1639
+/// review finding on `zorphy_annotation/lib/src/wire_codec_table.dart`).
+final class _ThrowingToString {
+  @override
+  String toString() => throw StateError('toString boom');
+}
+
 ZorphyWireCodecEntry<Object?> _catEntry() => ZorphyWireCodecEntry<Object?>(
   typeName: 'cat',
   matches: (value) => value is _Cat,
@@ -231,6 +239,183 @@ void main() {
       ) as BoundaryErr<Object?>;
       expect(threw.targetType, 'boom');
       expect(threw.violations.single.path, '');
+    });
+  });
+
+  group('#1572 — decodeWireResult surfaces the decoder diagnostic, never silent (AC1)', () {
+    test(
+      'an Exception from a value-only decode carries its type and message',
+      () {
+        final table = ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'boom',
+            matches: (value) => value is _Cat,
+            encode: (value) => <String, Object?>{},
+            decode: (wire) => throw Exception('bad payload'),
+          ),
+        ]);
+        final result = table.decodeWireResult(
+          'boom',
+          const <String, Object?>{},
+        );
+        expect(result, isA<BoundaryErr<Object?>>());
+        final err = result as BoundaryErr<Object?>;
+        expect(err.violations.single.actual, contains('Exception'));
+        expect(err.violations.single.actual, contains('bad payload'));
+      },
+    );
+
+    test('an Exception from decodeResult carries its type and message', () {
+      final table = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => null,
+          decodeResult: (wire, {ZorphyWireMode? mode, int? maxDepth}) {
+            throw Exception('result boom');
+          },
+        ),
+      ]);
+      final result = table.decodeWireResult('boom', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      final err = result as BoundaryErr<Object?>;
+      expect(err.violations.single.actual, contains('Exception'));
+      expect(err.violations.single.actual, contains('result boom'));
+    });
+
+    test('an Error from a value-only decode is captured with its type and message, not swallowed silently (AC1)', () {
+      // Errors are programmer errors (e.g. a TypeError from a malformed wire),
+      // but the table stays total and fail-closed: the throwable is captured
+      // with its runtimeType + message, never the generic 'decoder threw'.
+      final table = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => throw StateError('programmer bug'),
+        ),
+      ]);
+      final result = table.decodeWireResult('boom', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      final err = result as BoundaryErr<Object?>;
+      expect(err.violations.single.actual, contains('StateError'));
+      expect(err.violations.single.actual, contains('programmer bug'));
+    });
+
+    test(
+      'an Error from decodeResult is captured with its type and message (AC1)',
+      () {
+        final table = ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'boom',
+            matches: (value) => value is _Cat,
+            encode: (value) => <String, Object?>{},
+            decode: (wire) => null,
+            decodeResult: (wire, {ZorphyWireMode? mode, int? maxDepth}) {
+              throw StateError('result bug');
+            },
+          ),
+        ]);
+        final result = table.decodeWireResult(
+          'boom',
+          const <String, Object?>{},
+        );
+        expect(result, isA<BoundaryErr<Object?>>());
+        final err = result as BoundaryErr<Object?>;
+        expect(err.violations.single.actual, contains('StateError'));
+        expect(err.violations.single.actual, contains('result bug'));
+      },
+    );
+
+    test(
+      'a pathological decoder message is clipped in the diagnostic (AC1)',
+      () {
+        final pathological = 'x' * 300;
+        final table = ZorphyWireCodecTable<Object?>([
+          ZorphyWireCodecEntry<Object?>(
+            typeName: 'boom',
+            matches: (value) => value is _Cat,
+            encode: (value) => <String, Object?>{},
+            decode: (wire) => throw Exception(pathological),
+          ),
+        ]);
+        final result = table.decodeWireResult(
+          'boom',
+          const <String, Object?>{},
+        );
+        expect(result, isA<BoundaryErr<Object?>>());
+        final actual =
+            (result as BoundaryErr<Object?>).violations.single.actual;
+        expect(actual, contains('Exception'));
+        // Clipped to the 200-char budget + the ellipsis marker, not the full 300-char message.
+        expect(actual.length, 201);
+        expect(actual.endsWith('…'), isTrue);
+        expect(actual.contains('Exception: '), isTrue);
+        expect(actual.contains(pathological.substring(0, 100)), isTrue);
+      },
+    );
+
+    test('negative control: a good wire decodes and a null-returning decoder still reports rejected', () {
+      final good = ZorphyWireCodecTable<Object?>([_catEntry()]);
+      expect(
+        good.decodeWireResult('cat', {'name': 'Tom'}),
+        isA<BoundaryOk<Object?>>(),
+      );
+      final nullReturning = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'nullish',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => null,
+        ),
+      ]);
+      final rejected = nullReturning.decodeWireResult(
+        'nullish',
+        const <String, Object?>{},
+      ) as BoundaryErr<Object?>;
+      expect(rejected.violations.single.actual, 'rejected');
+    });
+
+    test('a throwable whose toString() throws is contained: BoundaryErr with the fallback, never a throw (AC1 hardening)', () {
+      final table = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => throw _ThrowingToString(),
+        ),
+      ]);
+      // Never throws out of decodeWireResult: the diagnostic render failure
+      // is contained and the bounded fallback is reported. The literal pins
+      // the fallback (mutation scope: the fallback string is a changed
+      // literal that must be test-killed, AGENTS.md rule 4.4).
+      final result = table.decodeWireResult('boom', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      expect(
+        (result as BoundaryErr<Object?>).violations.single.actual,
+        'decoder threw',
+      );
+    });
+
+    test('a throwable whose toString() throws is contained on the decodeResult path too (AC1 hardening)', () {
+      final table = ZorphyWireCodecTable<Object?>([
+        ZorphyWireCodecEntry<Object?>(
+          typeName: 'boom',
+          matches: (value) => value is _Cat,
+          encode: (value) => <String, Object?>{},
+          decode: (wire) => null,
+          decodeResult: (wire, {ZorphyWireMode? mode, int? maxDepth}) {
+            throw _ThrowingToString();
+          },
+        ),
+      ]);
+      final result = table.decodeWireResult('boom', const <String, Object?>{});
+      expect(result, isA<BoundaryErr<Object?>>());
+      expect(
+        (result as BoundaryErr<Object?>).violations.single.actual,
+        'decoder threw',
+      );
     });
   });
 }

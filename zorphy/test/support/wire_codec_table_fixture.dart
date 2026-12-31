@@ -4,6 +4,7 @@ import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
+import 'package:test/test.dart';
 
 /// The annotated fixture both wire-codec table halves resolve and execute.
 ///
@@ -54,6 +55,9 @@ Future<PolymorphicIr> resolveWireCodecTableFixture(Directory tmpRoot) async {
   final root = tmpRoot.absolute;
   root.createSync(recursive: true);
   final fixture = root.createTempSync('fixture_');
+  addTearDown(() {
+    if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+  });
   File('${fixture.path}/intents.dart').writeAsStringSync(wireCodecTableFixture);
   final libraryPath = '${fixture.path}/intents.dart';
   final collection = AnalysisContextCollection(includedPaths: [fixture.path]);
