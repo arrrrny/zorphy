@@ -176,10 +176,12 @@
     <file>lib/src/cli/services/version_checker_internal.dart</file>
     <file>lib/src/cli/services/version_checker_hooks.dart</file>
     <file>lib/validator.dart</file>
+    <file>lib/src/validator_principal_key.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/cli/entity_creator/creation_helpers.dart</file>
     <file>lib/src/cli/entity_creator/enum_helpers.dart</file>
     <file>lib/src/cli/entity_creator/field_helpers.dart</file>
+    <file>lib/src/cli/entity_creator/entity_generation.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/ast_helpers.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/boundary_rows.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/descriptor_rows.dart</file>
@@ -270,6 +272,7 @@
     <file>lib/src/emission/entity_descriptor_generator.dart</file>
     <file>lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart</file>
     <file>lib/src/emission/json_pointer_emitter_internal.dart</file>
+    <file>lib/src/emission/json_pointer_resolution.dart</file>
     <file>lib/src/emission/json_pointer_emitter.dart</file>
     <file>lib/src/emission/boundary_codec_emitter.dart</file>
     <file>lib/src/emission/entity_fields_generator.dart</file>

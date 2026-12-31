@@ -97,12 +97,14 @@ const int mutationBacklogBudget = 0;
 /// commit. `mutating_commands.dart` was swept in the same batch with 5 survivors
 /// and is deliberately neither promoted nor added to the backlog (AGENTS.md
 /// rule 8: a survivor is an assertion/source-shape finding, not a backlog row).
-// 127 on the merged tree: this branch's 2-file batch (build_commands,
-// entity_commands) unioned with master's #1441 batch, offset by the scope
-// growth master absorbed from the concurrent merges (new hand-written lib
-// sources auto-scope under the all-file rollout). Still a decrease vs
-// master's 128.
-const int mutationUngradedBudget = 127;
+// 132 on the merged tree: the #1581 split relocates graded monolith content
+// into four NEW part files (entity_generation, mapping_factories,
+// validator_principal_key, json_pointer_resolution) that no sweep has graded
+// yet, on top of the 127 the union ledger carried. The monoliths themselves
+// shrank by the same content, so total mutants are unchanged; the ratchet
+// grades the four parts and walks 132 back down. Raised from 127 with this
+// written reason per AGENTS.md rule 7 (PR #1647).
+const int mutationUngradedBudget = 132;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
