@@ -4,8 +4,10 @@ Scope: split `zorphy_annotation/lib/src/equality.dart` into a facade plus
 `equality/collections.dart`, `equality/core.dart`, `equality/hash.dart`
 (part files behind the library, the patch_wire #838 pattern). This is a
 **behaviour-preserving pure move**: the facade + three parts reassemble the
-pre-change file byte-for-byte (verified against the pristine 492-line HEAD
-version), the public API and all behaviour are unchanged, and no test was
+pre-change file code-identical apart from the 3 `part` directives and each
+part's header comment / `part of` line (verified against the pristine 492-line
+HEAD version — zero code-line changes), the public API and all behaviour are
+unchanged, and no test was
 modified or added (unchanged-test lock holds).
 
 The real problem this solves is the **slice**: the monolithic file carried 180
@@ -95,7 +97,9 @@ weakening it or inventing a green.)
 - `dart analyze --fatal-warnings` (zorphy_annotation + zorphy) — clean, no issues.
 - `dart format --output=none --set-exit-if-changed` on the touched paths — clean.
 - partition reassembly — the facade header + the three parts' content == the
-  pristine 492-line HEAD file byte-for-byte (no mutants left in the parts).
+  pristine 492-line HEAD file code-identical apart from the 3 `part` directives
+  and per-part header comments / `part of` lines (zero code-line changes; no
+  mutants left in the parts).
 - slice guard: `dart test -j 2 test/release/mutation_weights_inventory_test.dart`
   (zorphy) — green; census + every row < 160 with the real per-file counts
   52/86/42 (= 180).

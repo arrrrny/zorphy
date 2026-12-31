@@ -1,4 +1,4 @@
-/// Core deep-equality engine: the `ZophyCollections` facade class, the
+/// Core deep-equality engine: the `ZorphyCollections` facade class, the
 /// cycle/depth-guarded `_deepCollections` walk, the memo, the scalar-key
 /// logic, and the set/deep-key comparison (issue #1718).
 ///
