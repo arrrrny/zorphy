@@ -36,8 +36,16 @@
 # committed floors are the ratchet — see coverage_floor_ratchet_test.dart,
 # which keeps zorphy's number from going down).
 #
-# Exit codes: 0 pass (or nothing to cover yet), 1 below a floor or a red suite,
-# 2 usage, 3 the suite itself failed red.
+# Exit codes: 0 pass (or nothing to cover yet, or platform-inconclusive), 1
+# below a floor or a red suite, 2 usage, 3 the suite itself failed red.
+#
+# An off-platform floor shortfall is NOT a red: when the host OS differs from the
+# job's `runs-on`, the Linux-calibrated floor is measured on the foreign OS and
+# the engine prints `zci-off-platform-inconclusive` and exits 1 for that package
+# (zuraffa_ci#68). The gate reports that as platform-inconclusive (exit 0 with
+# an explicit message) instead of failing — issue #1686. Any other non-zero
+# (exit 1 without the marker = a real on-platform shortfall, or exit 3 = a red
+# suite) still fails.
 #
 # Where the engine comes from, in order:
 #   1. $ZURAFFA_CI_PACKAGE        — an explicit checkout
@@ -129,6 +137,10 @@ fi
 
 mkdir -p coverage
 fail=0
+inconclusive=0
+off_platform_marker='zci-off-platform-inconclusive'
+out_file="$(mktemp)"
+trap 'rm -f "$out_file"' EXIT
 for pkg in "${PACKAGES[@]}"; do
     if [ -n "$MIN" ]; then
         pkg_min="$MIN"
@@ -145,7 +157,39 @@ for pkg in "${PACKAGES[@]}"; do
         *) lcov="coverage/${pkg}-lcov.info" ;;
     esac
     echo "check_coverage: measuring $pkg (floor ${pkg_min}%)" >&2
-    ( cd "$ROOT_DIR/$pkg" && "${ZCI_CMD[@]}" coverage --min "$pkg_min" --lcov "$lcov" ) || fail=1
+    # Stream the engine output live — the engine watchdog must see it, and a
+    # buffered long suite would look hung — while keeping it for the marker
+    # check below.
+    set +e
+    ( cd "$ROOT_DIR/$pkg" && "${ZCI_CMD[@]}" coverage --min "$pkg_min" --lcov "$lcov" ) 2>&1 | tee "$out_file"
+    ps=("${PIPESTATUS[@]}")
+    set -e
+    rc="${ps[0]}"
+    tee_rc="${ps[1]}"
+    if [ "$tee_rc" -ne 0 ]; then
+        # The capture stream failed; the engine's verdict cannot be trusted
+        # (the marker check reads the capture), so fail closed.
+        fail=1
+    elif [ "$rc" -eq 0 ]; then
+        continue
+    elif [ "$rc" -eq 1 ] && grep -q -- "$off_platform_marker" "$out_file"; then
+        # Off-platform-calibrated floor shortfall: platform-inconclusive, not a
+        # red. The floor was calibrated for another OS, so this is not a source
+        # failure (zuraffa_ci#68, issue #1686).
+        inconclusive=1
+        echo "check_coverage: $pkg: platform-inconclusive — off-platform floor shortfall (calibrated for another OS), not a source failure" >&2
+    else
+        # Real on-platform floor shortfall (exit 1, no marker) or a red suite
+        # (exit 3): fail closed.
+        fail=1
+    fi
 done
 
-exit "$fail"
+if [ "$fail" -ne 0 ]; then
+    exit 1
+fi
+if [ "$inconclusive" -ne 0 ]; then
+    echo "check_coverage: COVERAGE INCONCLUSIVE — every shortfall is an off-platform floor calibration; the Linux-calibrated floor was not verified on this host" >&2
+    exit 0
+fi
+exit 0
