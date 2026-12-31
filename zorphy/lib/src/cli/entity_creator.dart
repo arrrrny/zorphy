@@ -235,11 +235,19 @@ class EntityCreator {
       // Prune the imports the remaining library no longer references — decided
       // from the WHOLE remaining file (review of #1497, #12/#13/#14). No
       // imports are added: a removal never creates a new import need.
-      final remainingUnit = parseString(content: withoutMember).unit;
-      final remainingTarget = _findEntityClass(remainingUnit, className);
-      final remaining = remainingTarget == null
-          ? const <FieldDefinition>[]
-          : _classGetters(remainingTarget.body);
+      // Reuse the single parse above: the remaining getters are the target
+      // class's getters minus the removed member, so the re-parse of
+      // `withoutMember` that recomputed the same list is dropped (#1595).
+      // Filter out the getters only when the SELECTED member was the getter:
+      // when a setter named the same was removed (it can appear first), the
+      // getter survives in the text and must survive this list too (review of
+      // #1595).
+      final selectedGetter = member is ast.MethodDeclaration && member.isGetter;
+      final remaining = selectedGetter
+          ? _classGetters(target.body)
+                .where((field) => field.name != fieldName)
+                .toList()
+          : _classGetters(target.body).toList();
       final rewritten = _rewriteImports(withoutMember);
       final formatted = DartFormatter(
         languageVersion: DartFormatter.latestLanguageVersion,
