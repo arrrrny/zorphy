@@ -179,6 +179,9 @@ final class _LegacyIntent implements ZorphyIntentBase {
 /// the supported generated-part floor is 3.8.1, and the remedy is regeneration.
 const _kFloorMessage = {
   'floor': 'generated before zorphy 3.8.1',
+  // the digest capability interface first appears in the 3.8.2 emitter,
+  // so the digest path's floor is one patch later than the wire's:
+  'digestFloor': 'generated before zorphy 3.8.2',
   'remedy': 'regenerate its .zorphy.dart part',
 };
 
@@ -402,7 +405,7 @@ void main() {
             (error) => error.message,
             'message',
             allOf(
-              contains(_kFloorMessage['floor']),
+              contains(_kFloorMessage['digestFloor']),
               contains(_kFloorMessage['remedy']),
               contains('_IntentFrom370'), // the runtime type is interpolated
             ),
@@ -420,7 +423,7 @@ void main() {
             (error) => error.message,
             'message',
             allOf(
-              contains(_kFloorMessage['floor']),
+              contains(_kFloorMessage['digestFloor']),
               contains(_kFloorMessage['remedy']),
             ),
           ),
@@ -437,7 +440,7 @@ void main() {
             (error) => error.message,
             'message',
             allOf(
-              contains(_kFloorMessage['floor']),
+              contains(_kFloorMessage['digestFloor']),
               contains(_kFloorMessage['remedy']),
             ),
           ),
@@ -455,7 +458,7 @@ void main() {
             (error) => error.message,
             'message',
             allOf(
-              contains(_kFloorMessage['floor']),
+              contains(_kFloorMessage['digestFloor']),
               contains(_kFloorMessage['remedy']),
             ),
           ),

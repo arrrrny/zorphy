@@ -71,7 +71,7 @@ extension ZorphyIntentDigestCall on ZorphyIntentBase {
   /// runtime to the value's own digest when the part declares
   /// [ZorphyIntentDigestible]; on a concrete class that declares one, the
   /// instance member wins as usual. A pre-floor part (generated before
-  /// zorphy 3.8.1, which did not declare the capability) throws a named
+  /// zorphy 3.8.2, which first declared the capability) throws a named
   /// [UnsupportedError] instead of a dynamic member lookup.
   String intentDigest() {
     // `this` is not promotable inside an extension, so the interface member is
@@ -81,7 +81,7 @@ extension ZorphyIntentDigestCall on ZorphyIntentBase {
       return (this as ZorphyIntentDigestible).intentDigest();
     }
     throw UnsupportedError(
-      '$runtimeType was generated before zorphy 3.8.1, the supported '
+      '$runtimeType was generated before zorphy 3.8.2, the supported '
       'generated-part floor, and has no intent digest capability; regenerate '
       'its .zorphy.dart part.',
     );

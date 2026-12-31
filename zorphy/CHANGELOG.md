@@ -10,7 +10,6 @@
   earlier are pre-floor and are rejected by the annotation's base-typed calls
   with a named error. No emitter change in this release.
 
-## [Unreleased]
 
 ### Changed
 

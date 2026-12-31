@@ -140,7 +140,7 @@ void main() {
           (error) => error.message,
           'message',
           allOf(
-            contains('generated before zorphy 3.8.1'),
+            contains('generated before zorphy 3.8.2'),
             contains('regenerate its .zorphy.dart part'),
           ),
         ),
