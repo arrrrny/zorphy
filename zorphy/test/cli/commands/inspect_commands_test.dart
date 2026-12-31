@@ -5,6 +5,32 @@ import 'package:args/command_runner.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/cli/commands/inspect_commands.dart';
 
+/// The zorphy package root, located by upward search rather than a relative
+/// `Directory.current.parent` lookup. Under `dart test`, `Platform.script` is
+/// a compiled kernel dill, not the source file, so the process CWD (the runner
+/// sets it to the package root, and no test mutates it any more) is the
+/// primary seed; the script parent is a fallback for direct `dart run`. Both
+/// walk up to `pubspec.yaml` + `lib/zorphy.dart`.
+Directory _packageRoot() {
+  final seeds = <Directory>[
+    Directory.current,
+    File.fromUri(Platform.script).parent,
+  ];
+  for (final seed in seeds) {
+    var dir = seed;
+    while (true) {
+      if (File('${dir.path}/pubspec.yaml').existsSync() &&
+          File('${dir.path}/lib/zorphy.dart').existsSync()) {
+        return dir;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+  }
+  fail('could not locate the zorphy package root');
+}
+
 /// Runs [command] and captures what it writes to its injected output and
 /// error sinks.
 Future<(int?, String, String)> _run(
@@ -95,25 +121,24 @@ class NotArchetype {}
     });
 
     test('defaults the output directory to lib/src/domain/entities when --output is omitted', () async {
-      // Isolate the working directory: the default path must not exist here,
-      // so run from the empty temp dir and restore the original cwd.
-      final original = Directory.current.path;
-      Directory.current = tmp.path;
-      try {
-        final (code, output, _) = await _run(
-          (out, err) => ListCommand(output: out, errorOutput: err),
-          ['list'],
-        );
-        expect(code, 0);
-        expect(
-          output,
-          contains(
-            'No entities found. Directory does not exist: lib/src/domain/entities',
-          ),
-        );
-      } finally {
-        Directory.current = original;
-      }
+      // Isolate the working directory WITHOUT mutating it: run the real CLI in
+      // a child whose cwd is the empty temp dir, so the default relative
+      // 'lib/src/domain/entities' resolves there and the process-global CWD is
+      // never leaked into concurrent files (the defect this test used to carry).
+      final pkgConfig = '${_packageRoot().path}/.dart_tool/package_config.json';
+      final binPath = '${_packageRoot().path}/bin/zorphy_cli.dart';
+      final result = await Process.run('dart', [
+        '--packages=$pkgConfig',
+        binPath,
+        'list',
+      ], workingDirectory: tmp.path);
+      expect(result.exitCode, 0);
+      expect(
+        result.stdout,
+        contains(
+          'No entities found. Directory does not exist: lib/src/domain/entities',
+        ),
+      );
     });
   });
 
@@ -509,8 +534,8 @@ dependencies:
           await File('${proj.path}/lib/src/domain/entities/person.dart')
               .writeAsString('@ZorphyEntity()\nabstract class \$Person {}\n');
           final pkgConfig =
-              '${Directory.current.path}/.dart_tool/package_config.json';
-          final binPath = '${Directory.current.path}/bin/zorphy_cli.dart';
+              '${_packageRoot().path}/.dart_tool/package_config.json';
+          final binPath = '${_packageRoot().path}/bin/zorphy_cli.dart';
           // Run the real CLI in a child whose cwd is proj, so the DEFAULT
           // 'lib/src/domain/entities' (relative) resolves there. The / -> * mutants
           // would point at a nonexistent default and find nothing.

@@ -29,6 +29,32 @@ import 'package:test/test.dart';
 
 import '../support/probe_analysis_options.dart';
 
+/// The zorphy package root, located by upward search rather than a relative
+/// `Directory.current.parent` lookup. Under `dart test`, `Platform.script` is
+/// a compiled kernel dill, not the source file, so the process CWD (the runner
+/// sets it to the package root, and no test mutates it any more) is the
+/// primary seed; the script parent is a fallback for direct `dart run`. Both
+/// walk up to `pubspec.yaml` + `lib/zorphy.dart`.
+Directory _packageRoot() {
+  final seeds = <Directory>[
+    Directory.current,
+    File.fromUri(Platform.script).parent,
+  ];
+  for (final seed in seeds) {
+    var dir = seed;
+    while (true) {
+      if (File('${dir.path}/pubspec.yaml').existsSync() &&
+          File('${dir.path}/lib/zorphy.dart').existsSync()) {
+        return dir;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+  }
+  fail('could not locate the zorphy package root');
+}
+
 /// zuraffa_core 8.0.0-dev.68 requires SDK ^3.14.0; the 3.13 CI legs skip.
 final bool _requiresNewerDart =
     Version.parse(Platform.version.split(' ').first) < Version(3, 14, 0);
@@ -49,11 +75,13 @@ void main() {
         final probe = Directory(p.join(root.path, 'probe'))
           ..createSync(recursive: true);
         // The zorphy + zorphy_annotation under test (this checkout), by path.
-        // The test runs with cwd = the zorphy package root, so the package
-        // under test is Directory.current and the annotation is its sibling.
-        final zorphyPkg = Directory.current.path;
+        // Located by upward search via _packageRoot(), not the process cwd
+        // (which is shared process-global under `dart test -j`), so the
+        // annotation is read as the zorphy package's sibling with no CWD
+        // dependency.
+        final zorphyPkg = _packageRoot().path;
         final annotationPkg = p.join(
-          Directory.current.parent.path,
+          _packageRoot().parent.path,
           'zorphy_annotation',
         );
 
