@@ -77,13 +77,11 @@ void main() {
 
     test('a target outside the hierarchy fails loudly', () {
       final dynamic patch = SystemEventPatch(source: PatchValue.set('x'));
-      // The dynamic receiver is deliberate: a statically-typed patch cannot
-      // accept an alien (non-SystemEvent) target, and this test drives the
-      // dynamic call to verify apply refuses it at runtime with a TypeError.
-      // ignore: avoid_dynamic_calls
-      void act() => patch.apply(_Stranger(id: 's') as dynamic);
       expect(
-        act,
+        // `patch` is dynamic by design: bypass static typing to exercise the
+        // generated runtime refusal of an alien target (see test name/reason).
+        // ignore: avoid_dynamic_calls
+        () => patch.apply(_Stranger(id: 's') as dynamic),
         throwsA(isA<TypeError>()),
         reason:
             'apply is narrowed to SystemEvent, so an alien target is refused '

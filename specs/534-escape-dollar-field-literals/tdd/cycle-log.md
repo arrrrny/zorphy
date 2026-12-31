@@ -123,3 +123,53 @@ dart test test/emission/
 ```text
 01:18 +100: All tests passed!
 ```
+## Cycle 5 — RED then GREEN: remaining raw splices in the descriptor/boundary emitters (PR #1706)
+
+Cycles 1–4 covered the fields/patch/mock emitters. This PR closes the residual raw
+splashes in `entity_descriptor_generator/sections_a.dart` (`typeName`, the key-map
+key, `_keySegment`) and `boundary_codec_emitter/toWireBody`/`fromWireBody`
+(`discriminatorKey`/`discriminatorValue`, the ignored-field path). On the branch
+these route through the canonical `escapedStringLiteral` helper
+(`emission_name_helpers.dart`: pre-escapes `\` and `$`, passes `raw: false`), so a
+`$`-bearing name is a properly escaped literal while an ordinary name stays
+byte-identical to the raw-less form — the paired tests keep matching. This commit
+also carries the analyze/format cleanups (`hierarchy_resolver` interpolation, the
+builder_core/intermediate_patch/patch_collection_delta/indexes_class sites) and
+the #1692 format fix.
+
+**RED evidence (command run against the unfixed emitters — the fix stashed, HEAD
+tree reverted — output excerpted):**
+
+```bash
+dart test test/emission/dollar_field_name_escape_test.dart
+```
+
+  → `00:12 +0 -3: Some tests failed.` — all three #534 behavior tests fail on the
+raw-splice emitters, excerpt:
+
+```text
+  test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere no raw splice of a $-bearing field name survives
+  test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere the composed library compiles clean under --fatal-infos
+  test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere the emitted literals carry the escaped form
+```
+
+**GREEN evidence (command run, output excerpted):**
+
+```bash
+dart test test/emission/dollar_field_name_escape_test.dart \
+  test/contract_test/raw_string_literal_guard_test.dart \
+  test/emission/entity_descriptor_generator/sections_a_test.dart \
+  test/emission/boundary_codec_emitter/towire_body_test.dart \
+  test/emission/boundary_codec_emitter/fromwire_body_test.dart
+```
+
+```text
+00:25 +31: All tests passed!
+```
+
+The helper `_escapedLiteral`/`_needsEscaping` pre-escapes via `dartStringContents`
+only when the value carries `$`, `'` or `\`, and otherwise passes the plain content
+with `raw: false` — so emitted output stays byte-identical to the raw-less form for
+ordinary names (the paired tests keep matching) while a `$`-bearing name is a
+properly escaped literal. `dart analyze` reports no issues and
+`dart format --set-exit-if-changed` is clean over the tree.
