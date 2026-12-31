@@ -14,6 +14,11 @@ final Field<Item, String?> name = Field<Item, String?>('name', (i) => i.name);
 /// A descriptor-only field: no getter, so it cannot be evaluated in memory.
 final Field<Item, String> noGetter = Field<Item, String>('noGetter');
 
+class _Entity {
+  const _Entity(this.v);
+  final int v;
+}
+
 void main() {
   group('readField (the shared safe field read)', () {
     test('reads the field value through the getter', () {
@@ -37,6 +42,31 @@ void main() {
     test('a present getter returning null is not a missing getter', () {
       final nullable = Field<Item, String?>('nullable', (i) => i.name);
       expect(readField(nullable, const Item(1, null)), isNull);
+    });
+  });
+
+  group('Field', () {
+    test('stores the name and exposes the read/write accessors', () {
+      final field = Field<_Entity, int>(
+        'age',
+        (e) => e.v,
+        (e, v) => _Entity(v as int),
+      );
+      expect(field.name, 'age');
+      expect(field.getValue!(_Entity(7)), 7);
+      expect(field.setValue!(_Entity(1), 42).v, 42);
+    });
+
+    test('getValue/setValue are null when not supplied', () {
+      final field = Field<_Entity, int>('age');
+      expect(field.getValue, isNull);
+      expect(field.setValue, isNull);
+    });
+
+    test('a read-only field (getValue only) leaves setValue null', () {
+      final field = Field<_Entity, int>('age', (e) => e.v);
+      expect(field.getValue!(_Entity(3)), 3);
+      expect(field.setValue, isNull);
     });
   });
 }

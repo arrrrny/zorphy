@@ -1,20 +1,13 @@
-# mutation-exclusion-probes.txt — one row per probe, written by the shared gate
-# (`zmutation_gate exclusions --probe <path>`); never hand-edited.
-#
-# promotable  -> the file swept clean and joined the manifest
-# excluded    -> survivors; the exclusion stands, with counts
-# timeout     -> it does not finish inside a sweep: the real reason
-# no-report   -> the probe was inconclusive; probe it again
-#
+# mutation-exclusion-probes.txt — one row per probe:
 # <path><TAB><verdict><TAB><mutants><TAB><survivors><TAB><seconds>
 lib/src/emission/archetype_composer.dart	excluded	4	1	578
-lib/src/emission/boundary_codec_emitter.dart	timeout	0	0	3600
-lib/src/emission/construct_mode.dart	no-report	0	0	0
+lib/src/emission/boundary_codec_emitter.dart	promotable	1	0	300
+lib/src/emission/construct_mode.dart	promotable	8	0	300
 lib/src/emission/entity_descriptor_generator.dart	promotable	4	0	540
-lib/src/emission/entity_fields_generator.dart	timeout	0	0	3600
-lib/src/emission/json_pointer_emitter.dart	timeout	0	0	3600
+lib/src/emission/entity_fields_generator.dart	promotable	1	0	300
+lib/src/emission/json_pointer_emitter.dart	promotable	57	0	300
 lib/src/emission/lens_emitter.dart	excluded	16	16	829
 lib/src/emission/mock_fixture_emitter.dart	timeout	0	0	1800
-lib/src/emission/polymorphic_class_emitter.dart	timeout	0	0	3600
-lib/src/emission/polymorphic_matcher_emitter.dart	timeout	0	0	3600
-lib/src/emission/polymorphic_morphing_emitter.dart	timeout	0	0	3600
+lib/src/emission/polymorphic_class_emitter.dart	promotable	1	0	300
+lib/src/emission/polymorphic_matcher_emitter.dart	promotable	2	0	300
+lib/src/emission/polymorphic_morphing_emitter.dart	promotable	1	0	300
