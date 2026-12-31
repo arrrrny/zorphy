@@ -1,5 +1,20 @@
 part of '../entity_creator.dart';
 
+/// The class-name formatter `NamingUtils.toPascalCase` is too aggressive for
+/// nested entity names: `_formatClassName` PascalCases each separator-delimited
+/// segment but preserves the `/` and `.` path separators a nested entity name
+/// carries (#1558), so `a/b.my_thing` formats to `A/b.MyThing`.
+String _formatClassName(String name) {
+  final n = name.replaceAll(r'$', '');
+  final parts = n.split(RegExp(r'[_\s\-]+'));
+  return parts
+      .map((part) {
+        if (part.isEmpty) return '';
+        return part[0].toUpperCase() + part.substring(1);
+      })
+      .join('');
+}
+
 void _validateConfig(EntityConfig config) {
   if (config.effectiveArchetype == ZorphyArchetype.intent &&
       config.replaySafe == null) {
