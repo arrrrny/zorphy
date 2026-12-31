@@ -30,7 +30,10 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..name = 'typeName'
           ..type = MethodType.getter
           ..returns = referType('String')
-          ..body = literalString(name).returned.statement;
+          ..body = literalString(
+            name,
+            raw: name.contains(r'$') || name.contains(r'\'),
+          ).returned.statement;
       }),
     );
 
@@ -117,14 +120,11 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType(name),
             ),
           )
-          ..body = literalMap(
-            {
-              for (final key in keyFields)
-                literalString(key): refer('entity').property(key),
-            },
-            referType('String'),
-            referType('Object?'),
-          ).returned.statement;
+          ..body = Code(
+            'return <String, Object?>{'
+            '${keyFields.map((key) => '${dartStringLiteral(key)}: entity.$key').join(', ')}'
+            '};',
+          );
       }),
     );
 
@@ -162,14 +162,10 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType(name),
             ),
           )
-          ..body = keyFields
-              .map(
-                (key) => refer('_keySegment')
-                    .call([literalString(key), refer('entity').property(key)]),
-              )
-              .reduce((a, b) => a.operatorAdd(b))
-              .returned
-              .statement;
+          ..body = Code(
+            'return '
+            '${keyFields.map((key) => '_keySegment(${dartStringLiteral(key)}, entity.${key})').join(' + ')};',
+          );
       }),
     );
 
