@@ -43,6 +43,150 @@ bool _wireBoolFlag(
   );
 }
 
+/// Predicate builders on [ZorphyField], extracted here so that
+/// `zorphy_field.dart` need not import this library (issue #1578 — the
+/// 2-file import cycle). The builders remain callable through the barrel:
+/// `zorphy_annotation.dart` and `zorphy.dart` both re-export this library.
+extension ZorphyFieldPredicatesX<T extends Object?, V extends Object?>
+    on ZorphyField<T, V> {
+  /// Matches when the field equals [value].
+  ZorphyFilter<T> equals(V value) => ZorphyEquals<T, V>(this, value);
+
+  /// Matches when the field differs from [value].
+  ZorphyFilter<T> notEquals(V value) => ZorphyNotEquals<T, V>(this, value);
+
+  /// Matches when the field is one of [values].
+  ZorphyFilter<T> isIn(Iterable<V> values) =>
+      ZorphyIn<T, V>(this, List<V>.unmodifiable(values));
+
+  /// Matches when the field is one of [values] — the `Set`-typed spelling of
+  /// [isIn] for a membership query over a closed kind (an enum, a status flag,
+  /// a seller id), where the caller naturally holds a set (issue #845).
+  ///
+  /// Emits the same `in` wire op as [isIn], so a remote datasource sees one
+  /// predicate shape either way.
+  ZorphyFilter<T> oneOf(Set<V> values) =>
+      ZorphyIn<T, V>(this, List<V>.unmodifiable(values));
+
+  /// Matches when the field is absent (`null` at runtime).
+  ZorphyFilter<T> isNull() => ZorphyIsNull<T>(this);
+
+  /// Matches when the field is present (non-`null` at runtime).
+  ZorphyFilter<T> isNotNull() => ZorphyIsNotNull<T>(this);
+
+  /// An ascending order over this field.
+  ///
+  /// [nullsFirst] states where a `null` value lands: `false` (the default)
+  /// sorts nulls after every present value, `true` sorts them before — the
+  /// placement is a caller decision, never a side effect of the direction
+  /// (issue #845).
+  ZorphySort<T> asc({bool nullsFirst = false}) =>
+      ZorphySort<T>(field: this, descending: false, nullsFirst: nullsFirst);
+
+  /// A descending order over this field; [nullsFirst] as in [asc].
+  ZorphySort<T> desc({bool nullsFirst = false}) =>
+      ZorphySort<T>(field: this, descending: true, nullsFirst: nullsFirst);
+
+  /// Matches when this field's value — or any element of it, when the value
+  /// is an [Iterable] — matches [inner], a predicate over the nested value
+  /// (issue #303).
+  ///
+  /// [inner] is `ZorphyFilter<dynamic>`, not `ZorphyFilter<V>`: a scalar `V`
+  /// and an element of an `Iterable<V>` both erase to `dynamic`, the only
+  /// common supertype — tightening it would break the iterable case.
+  ZorphyFilter<T> nested(ZorphyFilter<dynamic> inner) =>
+      ZorphyNested<T, V>(this, inner);
+}
+
+/// An `int` field named `…Millis` (`lastRefreshedAtMillis`) is a **temporal
+/// millis** value — an epoch-millisecond instant, not a plain number. It takes
+/// this family unchanged (`nextRefreshAtMillis.lessOrEqual(now).matches(…)`
+/// and `inRange(from, to)` compare the instant numerically); the name is the
+/// contract, so a query reads as a time comparison (issue #845).
+extension ZorphyComparableFieldX<T, V extends Comparable<Object>>
+    on ZorphyField<T, V> {
+  /// Matches when the field orders before [value].
+  ZorphyFilter<T> lessThan(V value) => ZorphyLessThan<T, V>(this, value);
+
+  /// Matches when the field orders before or at [value].
+  ZorphyFilter<T> lessThanOrEqual(V value) =>
+      ZorphyLessThanOrEqual<T, V>(this, value);
+
+  /// Matches when the field orders after [value].
+  ZorphyFilter<T> greaterThan(V value) => ZorphyGreaterThan<T, V>(this, value);
+
+  /// Matches when the field orders after or at [value].
+  ZorphyFilter<T> greaterThanOrEqual(V value) =>
+      ZorphyGreaterThanOrEqual<T, V>(this, value);
+
+  /// The issue-named spelling of [lessThanOrEqual]: `lessOrEqual` (issue #845).
+  ZorphyFilter<T> lessOrEqual(V value) => lessThanOrEqual(value);
+
+  /// The issue-named spelling of [greaterThanOrEqual]: `greaterOrEqual`
+  /// (issue #845).
+  ZorphyFilter<T> greaterOrEqual(V value) => greaterThanOrEqual(value);
+
+  /// Matches when the field lies within [lo]..[hi], **both bounds inclusive**
+  /// (issue #845: "offers priced below Y" over a `double`).
+  ZorphyFilter<T> inRange(V lo, V hi) =>
+      greaterThanOrEqual(lo).and(lessThanOrEqual(hi));
+}
+
+/// The same ordering family over a **nullable** scalar — `int?`, `String?`,
+/// `double?` (issue #845).
+///
+/// The non-nullable [ZorphyComparableFieldX] cannot serve these: `int?` is not
+/// a `Comparable<Object>`, so `rank.lessThan(3)` had no operator at all and a
+/// nullable range could only be hand-written. A `null` value never satisfies
+/// any predicate built here — absence is [ZorphyField.isNull]'s business, and
+/// an unset `nextRefreshAtMillis` is **not** "due now".
+extension ZorphyNullableComparableFieldX<T, V extends Comparable<Object>>
+    on ZorphyField<T, V?> {
+  /// Matches when the field is present and orders before [value].
+  ZorphyFilter<T> lessThan(V value) => ZorphyLessThan<T, V?>(this, value);
+
+  /// Matches when the field is present and orders before or at [value].
+  ZorphyFilter<T> lessThanOrEqual(V value) =>
+      ZorphyLessThanOrEqual<T, V?>(this, value);
+
+  /// Matches when the field is present and orders after [value].
+  ZorphyFilter<T> greaterThan(V value) => ZorphyGreaterThan<T, V?>(this, value);
+
+  /// Matches when the field is present and orders after or at [value].
+  ZorphyFilter<T> greaterThanOrEqual(V value) =>
+      ZorphyGreaterThanOrEqual<T, V?>(this, value);
+
+  /// The issue-named spelling of [lessThanOrEqual] (issue #845).
+  ZorphyFilter<T> lessOrEqual(V value) => lessThanOrEqual(value);
+
+  /// The issue-named spelling of [greaterThanOrEqual] (issue #845).
+  ZorphyFilter<T> greaterOrEqual(V value) => greaterThanOrEqual(value);
+
+  /// Matches when the field is present and lies within [lo]..[hi], both
+  /// bounds inclusive (issue #845: `nextRefreshAtMillis <= now` with a
+  /// nullable millis field).
+  ZorphyFilter<T> inRange(V lo, V hi) =>
+      greaterThanOrEqual(lo).and(lessThanOrEqual(hi));
+}
+
+/// The `bool` family: `bool` has no ordering, so equality is spelled
+/// [only] — `active.only(true)` / `active.only(false)` (issue #845).
+extension ZorphyBoolFieldX<T> on ZorphyField<T, bool> {
+  /// Matches when the field is exactly [value].
+  ZorphyFilter<T> only(bool value) => ZorphyEquals<T, bool>(this, value);
+}
+
+/// Substring predicates for `String` fields.
+extension ZorphyStringFieldX<T> on ZorphyField<T, String> {
+  /// Matches when the field contains [substring].
+  ZorphyFilter<T> contains(String substring, {bool caseSensitive = true}) =>
+      ZorphyContains<T>(this, substring, caseSensitive: caseSensitive);
+
+  /// Matches when the field starts with [prefix].
+  ZorphyFilter<T> startsWith(String prefix) =>
+      ZorphyStartsWith<T>(this, prefix);
+}
+
 /// A typed predicate over an entity [T], built from its [ZorphyField]s.
 sealed class ZorphyFilter<T> {
   const ZorphyFilter();
@@ -213,14 +357,20 @@ sealed class ZorphyFilter<T> {
   /// original always yields the same view, so cycle detection by identity also
   /// catches an untyped `Map<dynamic, dynamic>` child that references itself
   /// (issue #1444 — the old `is Map<String, Object?>` check skipped it).
+  ///
+  /// Each distinct node is validated once: a `visited` set short-circuits
+  /// already-validated subgraphs, so a shared diamond DAG costs O(V + E) in
+  /// this walk instead of re-traversing shared branches exponentially (#1549).
   static void _checkNestedWire(Map<String, Object?> wire, int maxDepth) {
     final views = <Object, Map<String, Object?>>{};
+    final visited = <Map<String, Object?>>{};
     final pending = <(Map<String, Object?>, int, bool)>[(wire, 0, false)];
     final onPath = <Map<String, Object?>>{};
     while (pending.isNotEmpty) {
       final (node, depth, leaving) = pending.removeLast();
       if (leaving) {
         onPath.remove(node);
+        visited.add(node);
         continue;
       }
       if (depth > maxDepth) {
@@ -229,9 +379,11 @@ sealed class ZorphyFilter<T> {
           'the nested filter exceeds the remaining maxDepth $maxDepth',
         );
       }
-      if (!onPath.add(node)) {
+      if (onPath.contains(node)) {
         throw _badWire(node, 'the filter wire is cyclic');
       }
+      if (visited.contains(node)) continue; // validated once — do not re-walk
+      onPath.add(node);
       pending.add((node, depth, true));
       for (final child in _wireChildren(node, views)) {
         pending.add((child, depth + 1, false));

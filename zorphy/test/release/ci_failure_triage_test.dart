@@ -46,28 +46,53 @@ void main() {
     });
 
     test('every invocation shape the workflow uses is accepted', () {
-      if (Process.runSync('gh', ['--version']).exitCode != 0) {
-        markTestSkipped('gh is not installed here');
-        return;
-      }
+      // Hermetic (#1597): drive the triage with a stub `gh` on PATH instead of
+      // skipping when the real client is absent — the triage logic is fully
+      // testable offline, and a silent skip is the anti-mask defect. The stub
+      // logs every invocation, so the run also proves it was served by the stub
+      // and did not fall back to a missing real gh.
+      final hermeticBin = Directory.systemTemp.createTempSync(
+        'ci-triage-hermetic-gh',
+      );
+      addTearDown(() {
+        if (hermeticBin.existsSync()) hermeticBin.deleteSync(recursive: true);
+      });
+      final ghShim = File('${hermeticBin.path}/gh')..writeAsStringSync(_fakeGh);
+      Process.runSync('chmod', ['+x', ghShim.path]);
+      final ghLog = File('${hermeticBin.path}/gh.log')..writeAsStringSync('');
+
       // Parsed only: `--dry-run` keeps it from reading a repository at all, so
       // this asserts the flag set rather than a live call. A regression here is
       // a workflow that fails at 23:00 every hour.
-      final result = Process.runSync('bash', [
-        script.path,
-        '--repo',
-        'owner/name',
-        '--since-hours',
-        '24',
-        '--max-issues',
-        '3',
-        '--dry-run',
-      ]);
+      final result = Process.runSync(
+        'bash',
+        [
+          script.path,
+          '--repo',
+          'owner/name',
+          '--since-hours',
+          '24',
+          '--max-issues',
+          '3',
+          '--dry-run',
+        ],
+        environment: {
+          'PATH': '${hermeticBin.path}:${Platform.environment['PATH']}',
+          'FAKE_GH_LOG': ghLog.path,
+          'GITHUB_REPOSITORY': '',
+        },
+      );
 
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
       expect(
         result.stderr as String,
         isNot(contains('unknown argument')),
         reason: 'the workflow passes exactly this shape',
+      );
+      expect(
+        ghLog.readAsLinesSync(),
+        isNotEmpty,
+        reason: 'expected the stub gh on PATH to serve the triage run',
       );
     });
   });

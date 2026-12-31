@@ -203,12 +203,22 @@ extension _ZorphySharedPartBuilderGraph on _ZorphySharedPartBuilder {
     final exporters = <LibraryElement, List<LibraryElement>>{};
     final libDir = Directory('$rootPath/lib');
     if (!libDir.existsSync()) return _PkgGraph(libraries, importers, exporters);
-    for (final entity in libDir.listSync(recursive: true)) {
+    final entities = libDir.listSync(recursive: true)
+      ..sort(
+        (a, b) => _BuilderCoreSupport._posixRelative(
+          a.path,
+          libDir.path,
+        ).compareTo(_BuilderCoreSupport._posixRelative(b.path, libDir.path)),
+      );
+    for (final entity in entities) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (_isGeneratedPart(entity.path)) continue;
-      // #1439: POSIX-relative via p.posix.relative (not a raw OS-separator
-      // substring) so AssetId paths are correct on Windows.
-      final rel = p.posix.relative(entity.path, from: libDir.path);
+      // #1567: POSIX-relative via the path's own separator style (see
+      // _BuilderCoreSupport._posixRelative) — not a forced-POSIX p.posix.relative,
+      // which read `\` as a literal character on Windows. Sorted by the same
+      // POSIX relative path so the graph order is deterministic and
+      // OS-independent.
+      final rel = _BuilderCoreSupport._posixRelative(entity.path, libDir.path);
       final lib = await _resolveLibrary(resolver, packageName, rel);
       if (lib == null) continue;
       libraries.add(lib);
