@@ -6,6 +6,7 @@ import '../common/name_type.dart';
 import '../emission/emitter.dart';
 import '../helpers.dart' as helpers;
 import 'emission_name_helpers.dart';
+import 'wire_emission_helpers.dart';
 
 part 'polymorphic_patch_emitter/member_stage.dart';
 part 'polymorphic_patch_emitter/member_stage_apply.dart';

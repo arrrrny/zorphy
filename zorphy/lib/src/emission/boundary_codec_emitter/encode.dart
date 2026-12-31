@@ -109,7 +109,10 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         );
         final mapped = element == null ? name : '$name.map((e) => $element)';
         final wire = 'List<Object?>.of($mapped, growable: false)';
-        final comparator = _setSortComparator(type.inner, type.elementShape);
+        final comparator = setSortComparator(
+          _strip(type.inner),
+          isEnum: type.elementShape == _Shape.enumValue,
+        );
         // Parenthesized: a cascade binds looser than the conditional that
         // wraps a nullable field, so an unparenthesized `..sort()` would sort
         // the nullable result instead of the encoded list.
@@ -251,13 +254,23 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
         final source = conversion == null ? 'e' : 'e.map((v) => $conversion)';
         final list = 'List<Object?>.of($source, growable: false)';
         return setNullable ? 'e == null ? null : $list' : list;
+      case _Shape.number:
+        // A `List<num>`/`Map<K, num>` element must widen like the scalar `num`
+        // field (:128) and the nested Set element (:207): the decode side
+        // always widens via `_boundaryDouble`, so emitting the raw element
+        // truncated an int to a double on the round-trip (#1565). A `double`
+        // element is already a double and a `widenNumbers: false` emitter
+        // keeps the int, so neither is touched here.
+        if (widenNumbers && _stripNullable(inner) == 'num') {
+          return 'e.toDouble()';
+        }
+        return null;
       case _Shape.list:
       case _Shape.map:
-      case _Shape.number:
       case _Shape.scalar:
-        // No conversion: a nested collection, a `num`/`double` element and a
-        // plain scalar are already wire values. Unchanged from before the
-        // recursion guard, which used the same `_ => name` fallback.
+        // No conversion: a nested collection or a plain scalar is already a
+        // wire value. Unchanged from before the recursion guard, which used
+        // the same `_ => name` fallback.
         return null;
     }
   }
@@ -302,32 +315,5 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       return 'e == null ? null : $element';
     }
     return element;
-  }
-
-  /// The sort to apply to a `Set` field's wire list, or null when it keeps
-  /// insertion order. A primitive has a total order on its wire form; an
-  /// enum's wire form is its name, also ordered. `bool` is not `Comparable`,
-  /// so it needs an explicit comparator. A nested node, a type parameter, a
-  /// nullable element or any other scalar keeps insertion order (sorting it
-  /// could throw or change the value) — `Uri` in particular is NOT
-  /// `Comparable`, so it must never reach the default `..sort()` (review
-  /// finding on #1032).
-  String? _setSortComparator(String element, _Shape shape) {
-    final base = _strip(element);
-    if (base.endsWith('?')) return null;
-    if (shape == _Shape.enumValue) return '';
-    if (base == 'bool') {
-      return '(a, b) => (a == true ? 1 : 0) - (b == true ? 1 : 0)';
-    }
-    return const {
-          'String',
-          'int',
-          'double',
-          'num',
-          'DateTime',
-          'Duration',
-        }.contains(base)
-        ? ''
-        : null;
   }
 }

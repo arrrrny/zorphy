@@ -46,6 +46,8 @@ class _ZorphySharedPartBuilder extends Builder {
 
   static Expando<Map<String, _PkgGraph>> _packageGraphCache = Expando();
 
+  // Insertion-ordered (map literal) so overflow evicts the OLDEST entry via
+  // keys.first instead of clearing the whole cache (#1592).
   static final Map<String, _CachedIr> _irCache = {};
   static final Map<String, ArchetypeLibraryIr> _libraryIrCache = {};
   static Object? _irCacheKey;
@@ -177,10 +179,6 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
     // and analyzer 14.8.0's fragment API exposes no part URI (the DirectiveUri
     // is empty and LibraryFragment has no `uri`), so only the AST can read the
     // declared part regardless of whether the file exists.
-    final expectedPartName = libraryFileName.replaceFirst(
-      RegExp(r'\.dart$'),
-      '.zorphy.dart',
-    );
     final inputUri = inputLibrary.uri;
     final lastDot = inputUri.path.lastIndexOf('.');
     final expectedPartUri = lastDot < 0
@@ -193,37 +191,27 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
     // smoke in the downstream-compat gate) cannot inspect declarations at all,
     // so there is nothing to refuse — but we also must not crash on such a
     // resolver. Any other error from resolving the unit propagates (fail loudly).
-    var declaresPart = false;
-    var canInspect = false;
+    // #1587: keep the resolved AST so the part-directive check reuses the
+    // already-parsed directives instead of re-reading the source from disk.
+    CompilationUnit? compilationUnit;
     try {
-      final compilationUnit = await buildStep.resolver.compilationUnitFor(
+      compilationUnit = await buildStep.resolver.compilationUnitFor(
         buildStep.inputId,
       );
-      canInspect = true;
-      for (final directive in compilationUnit.directives) {
-        final uriString = directive is PartDirective
-            ? directive.uri.stringValue
-            : null;
-        if (uriString != null &&
-            inputUri.resolve(uriString) == expectedPartUri) {
-          declaresPart = true;
-          break;
-        }
-      }
     } on UnsupportedError catch (_) {
       // UnimplementedError is a subtype of UnsupportedError, so this covers a
       // resolver with no AST inspection (e.g. an emitter-smoke stub) — there
-      // is nothing to refuse. Any other error from resolving the unit
+      // is no AST to reuse. Any other error from resolving the unit
       // propagates (fail loudly).
-      canInspect = false;
+      compilationUnit = null;
     }
-    if (canInspect && !declaresPart) {
-      throw InvalidGenerationSourceError(
-        'Library $libraryFileName is built by zorphy but does not declare '
-        "'part $expectedPartName;' --> fix: add the part directive to the "
-        'library and re-run build_runner.',
-      );
-    }
+    await _validatePartDirective(
+      buildStep,
+      outputId,
+      compilationUnit,
+      inputUri,
+      expectedPartUri,
+    );
 
     // Pin the format width in the emitted file itself (#585). The builder
     // formats at the default width (80); a consumer whose formatter config
@@ -252,25 +240,49 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
       languageVersion: languageVersion,
       trailingCommas: trailingCommas,
     );
-    // #1439: validate the generated part is wired into its input (the input
-    // must declare `part '<generated>';`); log a warning via package:logging
-    // if it is not (an orphan part would not be included). Skips silently when
-    // the resolver cannot hand back the AST (test harnesses).
-    await _validatePartDirective(buildStep, outputId);
+    // #1587: the part-directive check ran before the source was assembled
+    // (above) — it throws when the AST is available and the part is missing,
+    // and warns when it is not — so the emitted part is now written.
     await buildStep.writeAsString(outputId, source);
   }
 
-  /// Logs a warning via `package:logging` when the input library's source does
-  /// not declare a part directive for [outputId], i.e. the emitted part would
-  /// be an orphan and not included by the input. #1439: the old code emitted
-  /// the part without checking the wiring. Skips silently when the input source
-  /// cannot be read (test harnesses), so it never fails a build or pollutes
-  /// their logs.
+  /// Ensures the input library declares a part directive for [outputId],
+  /// reusing the already-parsed AST when one is available. #1587: when
+  /// [compilationUnit] is present the directives are read from the AST (each
+  /// part URI resolved against [inputUri] and compared to [expectedPartUri])
+  /// and the source is NEVER re-read from disk — a missing part throws, since
+  /// an emitted part that nothing imports would be an orphan. Only when no AST
+  /// is available (a resolver stub that cannot expose the compilation unit)
+  /// does it fall back to reading the source and logging a warning, so the
+  /// no-AST harness path keeps its old behavior. Fails a build (rather than
+  /// warning) on the AST path so the strict wiring guarantee from #1439 holds.
   Future<void> _validatePartDirective(
     BuildStep buildStep,
     AssetId outputId,
+    CompilationUnit? compilationUnit,
+    Uri inputUri,
+    Uri expectedPartUri,
   ) async {
     final generatedName = outputId.pathSegments.last;
+    final libraryFileName = buildStep.inputId.pathSegments.last;
+    if (compilationUnit != null) {
+      for (final directive in compilationUnit.directives) {
+        final uriString = directive is PartDirective
+            ? directive.uri.stringValue
+            : null;
+        if (uriString != null &&
+            inputUri.resolve(uriString) == expectedPartUri) {
+          return; // declared in the parsed AST — no disk read
+        }
+      }
+      throw InvalidGenerationSourceError(
+        'Library $libraryFileName is built by zorphy but does not declare '
+        "'part $generatedName;' --> fix: add the part directive to the "
+        'library and re-run build_runner.',
+      );
+    }
+    // No AST available: fall back to reading the source (nothing parsed to
+    // reuse) and warn if the part directive is absent.
     String source;
     try {
       source = await buildStep.readAsString(buildStep.inputId);
@@ -322,9 +334,13 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
       parsedLibraries: parsed,
     );
     if (key != null) {
-      if (_ZorphySharedPartBuilder._irCache.length >=
+      while (_ZorphySharedPartBuilder._irCache.length >=
           _ZorphySharedPartBuilder.irCacheLimit) {
-        _ZorphySharedPartBuilder._irCache.clear();
+        // Bounded FIFO eviction: drop the oldest entry until under the bound,
+        // keep the rest (#1592).
+        _ZorphySharedPartBuilder._irCache.remove(
+          _ZorphySharedPartBuilder._irCache.keys.first,
+        );
       }
       _ZorphySharedPartBuilder._irCache[key] = _CachedIr(
         ir,
@@ -354,9 +370,13 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
         continue;
       }
       final value = ArchetypeParser.parseLibrary(entry.value);
-      if (_ZorphySharedPartBuilder._libraryIrCache.length >=
+      while (_ZorphySharedPartBuilder._libraryIrCache.length >=
           _ZorphySharedPartBuilder.libraryIrCacheLimit) {
-        _ZorphySharedPartBuilder._libraryIrCache.clear();
+        // Bounded FIFO eviction: drop the oldest entry until under the bound,
+        // keep the rest (#1592).
+        _ZorphySharedPartBuilder._libraryIrCache.remove(
+          _ZorphySharedPartBuilder._libraryIrCache.keys.first,
+        );
       }
       _ZorphySharedPartBuilder._libraryIrCache[entry.key] = value;
       parsed[entry.value] = value;
