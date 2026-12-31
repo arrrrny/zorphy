@@ -995,8 +995,9 @@ a wire key / discriminator) reaches the generated source as live
 interpolation (the #1518 escape class).
 
 The 10 raw-less `literalString(` sites in the three files the #1580/#1692
-conversions rewrote now emit the repo's escaped string literal through
-`CodeExpression(Code(dartStringLiteral(...)))` — the #534 escaping helper:
+conversions rewrote now emit through `escapedStringLiteral(value)` (added to
+`emission_name_helpers.dart`): it pre-escapes `\` and `$`, then delegates the
+quote/newline escaping to code_builder's `literalString(..., raw: false)`:
 
 - `sections_a.dart` — `typeName`, the `encodeKey` map key, and the
   `keyDigestOf` `_keySegment` argument.
@@ -1074,15 +1075,17 @@ $ cd zorphy && dart test -j 2 test/contract_test/contract_test_escaping_test.dar
 
 - `specs/1692-typed-codebuilder-emission/tdd/test-list.md` — new; the #1692
   acceptance/unit rows traced to the PR's guard, paired emitter tests and goldens.
+- `zorphy/lib/src/emission/emission_name_helpers.dart` — new
+  `escapedStringLiteral` helper (`$`/`\` pre-escaped, non-raw output).
 - `zorphy/lib/src/emission/entity_descriptor_generator/sections_a.dart` —
-  escaped `dartStringLiteral` emission for `typeName`, the `encodeKey` map
-  key and the `keyDigestOf` `_keySegment` argument.
+  `escapedStringLiteral` for `typeName`, the `encodeKey` map key, and the
+  `keyDigestOf` `_keySegment` argument.
 - `zorphy/lib/src/emission/boundary_codec_emitter/towire_body.dart` —
-  escaped `dartStringLiteral` emission for the discriminator map key + value
-  and `'schemaVersion'`.
+  `escapedStringLiteral` for the discriminator map key + value and
+  `'schemaVersion'`.
 - `zorphy/lib/src/emission/boundary_codec_emitter/fromwire_body.dart` —
-  escaped `dartStringLiteral` emission for the ignored-field violation
-  `path`, `expected`, `actual`, `code`.
+  `escapedStringLiteral` for the ignored-field violation `path`, `expected`,
+  `actual`, `code`.
 
 ### 17.3 The orphaned #1565 `num collection widening` test (analyzer warning)
 
