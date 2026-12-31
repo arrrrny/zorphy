@@ -108,6 +108,8 @@ class Harness {
     // Post-publish artifacts the script copies back / regenerates.
     Directory('${repo.path}/zorphy/example').createSync(recursive: true);
     _write(repo, 'zorphy/example/pubspec.lock', '# lock\n');
+// Mirror the real repo: zorphy_migrator/example carries a pubspec.lock
+    // that the post-publish verification copies back.
     Directory('${repo.path}/zorphy_migrator/example')
         .createSync(recursive: true);
     _write(repo, 'zorphy_migrator/example/pubspec.lock', '# lock\n');
@@ -117,6 +119,12 @@ class Harness {
       'zorphy/test/release/dependency_constraints_unchanged_test.dart',
       '// snapshot\n',
     );
+    // The real checkout ignores .dart_tool/ (repo .gitignore line 72); without
+    // it the stub `dart pub get` leaves an untracked package_config.json in
+    // each package, which the #1569 dirty-tree guard correctly refuses to
+    // commit — aborting the release before publish and masking the #1559
+    // behavior under test. The fixture must mirror the real layout.
+    _write(repo, '.gitignore', '.dart_tool/\n');
 
     // The real gate scripts and the real script under test.
     _copy(repo, 'scripts/publish.sh', 'scripts/publish.sh');
@@ -216,7 +224,7 @@ class Harness {
       'CHANGELOG.md',
       '# $name changelog\n\n## [Unreleased]\n\n- work\n',
     );
-    // zorphy_annotation does not carry lib/src/version.dart; only create it
+// zorphy_annotation does not carry lib/src/version.dart; only create it
     // for the packages that actually have it, so the #1569 dirty-tree guard
     // does not abort on an untracked file.
     if (name != 'zorphy_annotation') {
