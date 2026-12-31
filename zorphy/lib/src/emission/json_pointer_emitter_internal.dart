@@ -3,11 +3,19 @@ part of 'json_pointer_emitter.dart';
 class _JsonPointerFields {
   final JsonPointerEmitter _self;
 
+  /// Per-emitter-instance memo of `_visibleFields` (#1595): one computation per
+  /// node per emission pass instead of one per call site. The IR is immutable
+  /// for the emitter's lifetime, so a node's visible map never changes.
+  final Map<ZorphyNodeIr, Map<String, _Field>> _visibleCache = {};
+
   _JsonPointerFields(this._self);
 
   /// The node's whole visible payload — own fields first, then each ancestor's,
-  /// the first declaration of a name winning.
-  Map<String, _Field> _visibleFields(ZorphyNodeIr node) {
+  /// the first declaration of a name winning. Memoized per emitter instance.
+  Map<String, _Field> _visibleFields(ZorphyNodeIr node) =>
+      _visibleCache.putIfAbsent(node, () => _computeVisibleFields(node));
+
+  Map<String, _Field> _computeVisibleFields(ZorphyNodeIr node) {
     final result = <String, _Field>{};
     for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
       for (final field in owner.fields) {

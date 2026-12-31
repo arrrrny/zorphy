@@ -59,10 +59,12 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
     // rather than `const`; its `ops` list is the canonical const one.
     final empty = ListPatchDelta<E>.empty();
     if (identical(previous, next)) return empty;
-    if (_listEquality.equals(previous, next)) {
-      return empty;
-    }
 
+    // One scan of the common prefix (deep), computed once and reused. The old
+    // code ran a separate full `_listEquality.equals` scan before this loop and
+    // then re-scanned every position for the update ops; #1591 computes the
+    // prefix once and starts the update loop after it, so each position is
+    // compared at most once.
     final shortest = previous.length < next.length
         ? previous.length
         : next.length;
@@ -87,10 +89,11 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
       ]);
     }
 
-    // Same shape: a positional edit per changed position.
+    // Same shape: a positional edit per changed position. The common prefix
+    // [0, prefix) is equal, so the loop starts there and never re-scans it.
     if (previous.length == next.length) {
       final ops = <ListPatchOp<E>>[];
-      for (var i = 0; i < next.length; i++) {
+      for (var i = prefix; i < next.length; i++) {
         if (!_deepEquals(previous[i], next[i])) {
           ops.add(ListPatchOp<E>.updateAt(i, next[i]));
         }
@@ -255,11 +258,32 @@ final class ListPatchDelta<E> implements ZorphyPatch<List<E>> {
   @override
   List<E> apply(List<E> target) {
     if (isEmpty) return target;
-    var result = target;
+    // One mutable working copy for the whole delta: K ops fold into it instead
+    // of allocating K intermediate lists (#1591).
+    final working = <E>[...target];
     for (final op in ops) {
-      result = op.apply(result);
+      switch (op) {
+        case ListReplaceAll<E>(:final items):
+          working
+            ..clear()
+            ..addAll(items);
+        case ListAppend<E>(:final item):
+          working.add(item);
+        case ListRemoveAt<E>(:final index):
+          working.removeAt(index);
+        case ListUpdateAt<E>(:final index, :final item):
+          working[index] = item;
+        case ListUpsert<E>(:final index, :final value):
+          if (index < working.length) {
+            working[index] = value;
+          } else {
+            working.add(value);
+          }
+        case ListRemove<E>(:final index):
+          working.removeAt(index);
+      }
     }
-    return result;
+    return working;
   }
 
   @override
