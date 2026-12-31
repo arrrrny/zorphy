@@ -364,6 +364,36 @@ abstract class \$${pascal(stem)} {
         SharedPartCacheDebug.posixRelative(r'C:\other\c.dart', r'C:\pkg\lib'),
         '../../other/c.dart',
       );
+      // Mixed separators: entityPath with Windows `\` and libDirPath with POSIX
+      // `/` must still resolve correctly. The old `||` detector catches this, but
+      // the `||` → `&&` mutant requires BOTH to have backslashes and fails here.
+      expect(
+        SharedPartCacheDebug.posixRelative(r'C:\pkg\lib\a.dart', 'C:/pkg/lib'),
+        'a.dart',
+        reason: 'Windows entityPath + POSIX libDirPath must resolve',
+      );
+      expect(
+        SharedPartCacheDebug.posixRelative(
+          r'C:\pkg\lib\sub\b.dart',
+          'C:/pkg/lib',
+        ),
+        'sub/b.dart',
+        reason: 'Windows entityPath + POSIX libDirPath with subdirectory',
+      );
+      // Reverse: POSIX entityPath with Windows libDirPath.
+      expect(
+        SharedPartCacheDebug.posixRelative('C:/pkg/lib/a.dart', r'C:\pkg\lib'),
+        'a.dart',
+        reason: 'POSIX entityPath + Windows libDirPath must resolve',
+      );
+      expect(
+        SharedPartCacheDebug.posixRelative(
+          'C:/pkg/lib/sub/b.dart',
+          r'C:\pkg\lib',
+        ),
+        'sub/b.dart',
+        reason: 'POSIX entityPath + Windows libDirPath with subdirectory',
+      );
     },
   );
 }
