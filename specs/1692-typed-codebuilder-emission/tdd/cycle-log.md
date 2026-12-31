@@ -92,3 +92,28 @@ line 275 to a typed `violations.add(FieldViolation(...))` invoke.
   → `+32: All tests passed!` (32/32; the line-32 revert restored the dispatch
   golden, and 208/275 are byte-identical).
 - `dart analyze` on the touched file → `No issues found!`; `dart format` clean.
+
+---
+
+## Cycle 3 — sections_a.dart: principalKeyField getter converts (line 100)
+
+**GREEN step.** `zorphy/lib/src/emission/entity_descriptor_generator/sections_a.dart`:
+line 100 `..body = const Code('return principalKeyFields.single;')` →
+`..body = refer('principalKeyFields').property('single').returned.statement`.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2 test/emission/raw_code_conversion_guard_test.dart test/emission/raw_code_ratchet_test.dart test/emission/entity_descriptor_generator/sections_a_test.dart`
+  → guard GREEN (towire_body 4, fromwire_body 24, sections_a 5), ratchet
+  GREEN ≤ 270, all 19 sections_a paired tests pass (incl. keyDigestOf and the
+  _descriptorSectionsA body test).
+- `cd zorphy && dart test -j 2 test/golden/entity_and_value_golden_test.dart`
+  → `+21: All tests passed!` (descriptor goldens byte-identical).
+- `dart analyze` / `dart format` clean.
+
+Remaining sections_a sites: 85 (fieldDescriptor String-seam contract —
+irreducible), 140 (`_validateKeyBody` String helper in unnamed key_helpers.dart
+— blocked, out-of-scope edit), 191 (`_keySegmentBody` helper has runtime
+interpolation — irreducible), 215/254 (keyDigestOf/keyComponent — formatting-
+deferred, pending a clean typed rebuild verified against the descriptor
+goldens).
