@@ -19,4 +19,21 @@ class _BuilderCoreSupport {
     final Object retained = session ?? root;
     return retained == previous;
   }
+
+  /// POSIX-ifies the path from [libDirPath] to [entityPath] (#1567).
+  ///
+  /// The old `p.posix.relative` forced POSIX interpretation, so Windows `\`
+  /// separators were read as literal characters and the `AssetId` was wrong.
+  /// Resolve with the style the paths actually carry (windows-style when they
+  /// contain `\`, else the OS default) and re-emit POSIX `/`. On Windows this
+  /// is the prescribed `p.posix.joinAll(p.split(p.relative(...)))`; the explicit
+  /// style selection keeps the Windows branch correct and testable on a POSIX
+  /// host, where the real filesystem never yields a `\` separator.
+  static String _posixRelative(String entityPath, String libDirPath) {
+    final windowsStyle = entityPath.contains(r'\') || libDirPath.contains(r'\');
+    final ctx = windowsStyle ? p.windows : p.context;
+    return p.posix.joinAll(
+      ctx.split(ctx.relative(entityPath, from: libDirPath)),
+    );
+  }
 }

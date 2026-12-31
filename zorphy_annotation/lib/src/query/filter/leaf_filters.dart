@@ -21,7 +21,7 @@ class Contains<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value contains [value].
   bool matches(TEntity item) {
-    final val = _readField(field, item);
+    final val = readField(field, item);
     if (val is String && value is String) {
       return val.contains(value as String);
     }
@@ -49,7 +49,7 @@ class InList<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is contained in [value].
   bool matches(TEntity item) {
-    final fieldValue = _readField(field, item);
+    final fieldValue = readField(field, item);
     return value.any((candidate) => _deepEquals(candidate, fieldValue));
   }
 }
@@ -107,7 +107,7 @@ class Nested<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the nested value (or any value in its collection) matches [filter].
   bool matches(TEntity item) {
-    final value = _readField(field, item);
+    final value = readField(field, item);
     if (value == null) return false;
 
     if (value is Iterable) {
@@ -177,8 +177,11 @@ class Has<TEntity, TElement> extends Filter<TEntity> {
   };
 
   @override
-  /// Returns true when the list field contains [value].
-  bool matches(TEntity item) => _readField(field, item).contains(value);
+  /// Returns true when the list field contains [value], comparing elements
+  /// deeply so a structurally equal-but-not-identical collection (a nested
+  /// list, set, or map) matches (zorphy#1574).
+  bool matches(TEntity item) =>
+      readField(field, item).any((element) => _deepEquals(element, value));
 }
 
 extension CollectionFieldOps<TEntity, TElement>
