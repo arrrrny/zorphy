@@ -52,6 +52,7 @@ CI_VERSION="${ZURAFFA_CI_VERSION:-^1.5.7}"
 JANITOR_TIMEOUT_SECONDS="${JANITOR_TIMEOUT_SECONDS:-600}"
 
 REPO="${GITHUB_REPOSITORY:-}"
+REPO_EXPLICIT=0
 OWNER_ARG=""
 DRY_RUN=0
 CAP="${JANITOR_CAP:-1000}"
@@ -59,7 +60,7 @@ MAX_AGE_HOURS=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --repo) REPO="$2"; shift 2 ;;
+        --repo) REPO="$2"; REPO_EXPLICIT=1; shift 2 ;;
         --owner) OWNER_ARG="$2"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
         --max-age-hours) MAX_AGE_HOURS="$2"; shift 2 ;;
@@ -69,6 +70,12 @@ while [ $# -gt 0 ]; do
         *) echo "ci_queue_janitor: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# `--owner` without an explicit `--repo` must not inherit GITHUB_REPOSITORY:
+# the engine then cleans every repo the owner owns (contract, line 29). In CI
+# GITHUB_REPOSITORY is set to this repo, which would otherwise narrow the run
+# to it and break the --owner-only path.
+if [ -n "$OWNER_ARG" ] && [ "$REPO_EXPLICIT" -eq 0 ]; then REPO=""; fi
 
 [ -n "$REPO" ] || [ -n "$OWNER_ARG" ] || { echo "ci_queue_janitor: no --repo, --owner or GITHUB_REPOSITORY" >&2; exit 2; }
 command -v dart >/dev/null 2>&1 || { echo "ci_queue_janitor: dart is required" >&2; exit 2; }
