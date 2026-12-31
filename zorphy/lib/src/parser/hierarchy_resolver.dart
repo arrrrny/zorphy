@@ -341,7 +341,7 @@ final class HierarchyResolver {
     diagnostics.removeWhere((d) {
       if (d.code != ZorphyDiagnosticCode.e007InvalidIndex) return false;
       final m = RegExp(r'"([^"]*\.[^"]*)"').firstMatch(d.message);
-      final key = '${m?.group(1) ?? d.message}';
+      final key = m?.group(1) ?? d.message;
       if (seenE007.contains(key)) return true;
       seenE007.add(key);
       return false;
