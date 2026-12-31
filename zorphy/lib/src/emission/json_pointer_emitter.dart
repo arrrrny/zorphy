@@ -36,6 +36,15 @@ import 'emission_name_helpers.dart';
 
 part 'json_pointer_emitter_internal.dart';
 
+/// RFC 6901-escapes a reference token for use as a JSON-Pointer segment:
+/// `~` → `~0` and `/` → `~1`, applied in that order so the `~` introduced by
+/// the `/` escape is not re-escaped. [pointerConstFields] and the nested
+/// delegation in [_body] both escape the wire name with this, so the emitted
+/// pointer segment is the RFC 6901 pointer a client actually sends rather than
+/// the raw wire name (arrrrny/zorphy#1553; the #215 escaping lesson).
+String _escapePointerToken(String raw) =>
+    raw.replaceAll('~', '~0').replaceAll('/', '~1');
+
 /// Emits the v3 `resolvePath` static method for every non-generic node.
 final class JsonPointerEmitter {
   /// Creates a pointer emitter over [ir], the whole library graph — a node's
@@ -121,7 +130,7 @@ final class JsonPointerEmitter {
               ..type = refer('String')
               ..assignment = Code(
                 dartStringLiteral(
-                  '/${fields[entry.key]?.wireName ?? entry.key}',
+                  '/${_escapePointerToken(fields[entry.key]?.wireName ?? entry.key)}',
                 ),
               );
           }),
@@ -256,7 +265,7 @@ final class JsonPointerEmitter {
         final target = _fields._nestedTarget(field.type)!;
         lines.add(
           "if (pointer.startsWith("
-          "${dartStringLiteral('/${field.name}/')})) {",
+          "${dartStringLiteral('/${_escapePointerToken(field.wireName)}/')})) {",
         );
         lines.add('final nested = $target.resolvePath(remainder);');
         lines.add('if (nested == null) return null;');

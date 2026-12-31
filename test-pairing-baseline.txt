@@ -4,7 +4,6 @@
 # paired asserting test (or is deleted); scripts/check_test_pairing.sh fails on
 # a stale entry. Never add a line to silence the gate for a new source: write
 # its paired test instead.
-zorphy_annotation/lib/src/map_patch_op.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/patch.dart
 zorphy_annotation/lib/src/query/filter/leaf_filters.dart
@@ -15,7 +14,6 @@ zorphy_annotation/lib/src/zorphy_wire_mode.dart
 zorphy_migrator/lib/src/exchangeable_detector_internal.dart
 zorphy/lib/builder.dart
 zorphy/lib/src/archetype.dart
-zorphy/lib/src/canonical_json.dart
 zorphy/lib/src/cli/entity_creator/enum_helpers.dart
 zorphy/lib/src/cli/models/doctor_result.dart
 zorphy/lib/src/cli/models/update_result.dart

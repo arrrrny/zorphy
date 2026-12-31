@@ -96,7 +96,6 @@ zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy/lib/src/shared_part_builder.dart
-zorphy/lib/src/shared_part_builder/builder_core.dart
 zorphy/lib/src/shared_part_builder/contract_visibility.dart
 zorphy/lib/src/utils/naming_utils.dart
 zorphy/lib/src/utils/string_utils.dart
@@ -142,3 +141,15 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
+
+# #1441 (2026-12-30): promoted from exclusion with green probes — 0 undetected
+# survivors (zorphy/mutation-exclusion-probes.txt): construct_mode 8, json_pointer 3,
+# boundary_codec 1, entity_fields 1, polymorphic_class 1, polymorphic_matcher 2,
+# polymorphic_morphing 1 — 17 mutants total, 0 undetected.
+zorphy/lib/src/emission/construct_mode.dart
+zorphy/lib/src/emission/json_pointer_emitter.dart
+zorphy/lib/src/emission/boundary_codec_emitter.dart
+zorphy/lib/src/emission/entity_fields_generator.dart
+zorphy/lib/src/emission/polymorphic_class_emitter.dart
+zorphy/lib/src/emission/polymorphic_matcher_emitter.dart
+zorphy/lib/src/emission/polymorphic_morphing_emitter.dart

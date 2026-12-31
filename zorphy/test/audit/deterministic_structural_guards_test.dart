@@ -212,6 +212,13 @@ void main() {
       final root = _packageRoot();
       final analyzerMajor = await _resolvedAnalyzerMajor(root);
       if (analyzerMajor != null && analyzerMajor < 14) {
+        if (Platform.environment['CI'] == 'true') {
+          fail(
+            'the structural probe cannot run under analyzer-$analyzerMajor '
+            '(build_runner 2.17.x requires analyzer 14+); a non-decisive '
+            'skip is not acceptable under CI (#1597).',
+          );
+        }
         markTestSkipped(
           'build_runner 2.17.x requires analyzer 14+ (AnalysisOptionsBuilder); '
           'codegen cannot run under the analyzer-$analyzerMajor compat leg. '

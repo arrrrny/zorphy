@@ -599,4 +599,107 @@ void main() {
       expect(compact, isEmpty);
     });
   });
+
+  group('G13 compact+time and signed-year ISO calendar validation (#1560)', () {
+    test(
+      'an out-of-range day in compact+time is a violation, not normalized',
+      () {
+        for (final bad in <String>[
+          '20200142T120000Z', // was accepted as 2020-02-11
+          '20200142T240000Z', // hour 24 in compact+time
+          '+002020-01-42', // signed year, day 42
+          '+002020-01-32', // signed year, day 32
+        ]) {
+          final violations = <FieldViolation>[];
+          expect(
+            ZorphyPatchWire.asDateTime(bad, '/t', violations),
+            isNull,
+            reason: 'must reject $bad',
+          );
+          expect(violations, hasLength(1), reason: 'must report $bad');
+          expect(violations.single.path, '/t');
+          expect(violations.single.expected, 'DateTime (ISO-8601 String)');
+        }
+      },
+    );
+
+    test('an out-of-range timezone offset is a violation, not normalized', () {
+      for (final bad in <String>[
+        '2020-01-01T00:00:00+24:00',
+        '2020-01-01T00:00:00+05:60',
+        '2020-01-01T00:00:00+99:99',
+        '2020-01-01T00:00:00.5+24:00',
+      ]) {
+        final violations = <FieldViolation>[];
+        expect(
+          ZorphyPatchWire.asDateTime(bad, '/t', violations),
+          isNull,
+          reason: 'must reject $bad',
+        );
+        expect(violations, hasLength(1), reason: 'must report $bad');
+      }
+    });
+
+    test(
+      'valid compact+time and signed-year dates still parse (both paths)',
+      () {
+        expect(
+          ZorphyPatchWire.asDateTime(
+            '20200131T120000Z',
+            '/t',
+            <FieldViolation>[],
+          ),
+          DateTime.utc(2020, 1, 31, 12),
+        );
+        expect(
+          ZorphyPatchWire.asDateTime('+002020-01-31', '/t', <FieldViolation>[]),
+          DateTime(2020, 1, 31),
+        );
+
+        // The map-key path shares the guard (#1445).
+        final key = <FieldViolation>[];
+        expect(
+          ZorphyPatchWire.mapKey<DateTime>('20200131T120000Z', '/k', key),
+          DateTime.utc(2020, 1, 31, 12),
+        );
+        expect(key, isEmpty);
+        final signed = <FieldViolation>[];
+        expect(
+          ZorphyPatchWire.mapKey<DateTime>('+002020-01-31', '/k', signed),
+          DateTime(2020, 1, 31),
+        );
+        expect(signed, isEmpty);
+        for (final bad in <String>['20200142T120000Z', '+002020-01-42']) {
+          final v = <FieldViolation>[];
+          expect(
+            ZorphyPatchWire.mapKey<DateTime>(bad, '/k', v),
+            isNull,
+            reason: 'must reject key $bad',
+          );
+          expect(v, hasLength(1));
+        }
+      },
+    );
+
+    test('out-of-range extended components and offsets stay rejected', () {
+      for (final bad in <String>[
+        '2020-02-30T00:00:00Z',
+        '2021-13-01T00:00:00Z',
+        '2020-01-32T00:00:00Z',
+        '2020-01-01T23:60:00Z',
+        '2020-01-01T00:00:60Z',
+        '2020-01-01T24:00:00Z',
+        '2020-01-31T12:00:00+24:00',
+        '2020-01-31T12:00:00+05:60',
+      ]) {
+        final violations = <FieldViolation>[];
+        expect(
+          ZorphyPatchWire.asDateTime(bad, '/t', violations),
+          isNull,
+          reason: 'must reject $bad',
+        );
+        expect(violations, hasLength(1), reason: 'must report $bad');
+      }
+    });
+  });
 }

@@ -16,10 +16,11 @@
 //
 // It also covers the migrator's renderer
 // (`zorphy_migrator/lib/src/mapping.dart`), which lives in the sibling
-// `zorphy_migrator` package; this test reaches it by a bounded relative path
-// from the package root, and SKIPS that half (loudly) when the sibling
-// checkout is absent — the migrator package carries the same audit for its own
-// file, so the invariant is still gated where it runs.
+// `zorphy_migrator` package; this test discovers it by walking up from the
+// package root and FAILS when it is not resolvable — a missing sibling is a
+// broken workspace invariant, not a silent skip (the migrator package carries
+// the same audit for its own file, so the invariant is still gated where it
+// runs).
 
 import 'dart:io';
 
@@ -116,15 +117,23 @@ void main() {
     }
 
     test('zorphy_migrator mapping.dart builds source without StringBuffer', () {
-      final file = File('${root.path}/../zorphy_migrator/lib/src/mapping.dart');
-      if (!file.existsSync()) {
-        markTestSkipped(
-          'sibling zorphy_migrator checkout not present; its own package '
-          'audit gates this file where it runs',
-        );
-        return;
+      // #1597: the migrator is a workspace sibling, so discover it instead of
+      // hardcoding a relative path and skipping when it is absent — a silent
+      // skip is the anti-mask defect. In this workspace the sibling is always
+      // present; one that cannot resolve it is a broken precondition and must
+      // fail loudly, not skip.
+      final migratorTargets = _discoverMigratorTargets(root);
+      expect(
+        migratorTargets,
+        isNotEmpty,
+        reason:
+            'zorphy_migrator/lib/src/mapping.dart not discovered from the '
+            'zorphy package root ${root.path}; the migrator half of this audit '
+            'is a workspace invariant and cannot silently skip',
+      );
+      for (final path in migratorTargets) {
+        _expectNoStringBuffer(File(path), bufferRe);
       }
-      _expectNoStringBuffer(file, bufferRe);
     });
   });
 }
@@ -142,6 +151,21 @@ List<File> _dartFilesIn(String dir) {
       .where((f) => f.path.endsWith('.dart'))
       .toList()
     ..sort((a, b) => a.path.compareTo(b.path));
+}
+
+/// The `mapping.dart` of the `zorphy_migrator` workspace package, discovered by
+/// walking up from [root] for a sibling `zorphy_migrator/lib/src/mapping.dart`.
+/// Empty when the workspace has no migrator — the caller asserts that is never
+/// the case (#1597: no silent skip).
+List<String> _discoverMigratorTargets(Directory root) {
+  var dir = root;
+  while (true) {
+    final candidate = File('${dir.path}/zorphy_migrator/lib/src/mapping.dart');
+    if (candidate.existsSync()) return <String>[candidate.path];
+    final parent = dir.parent;
+    if (parent.path == dir.path) return const <String>[];
+    dir = parent;
+  }
 }
 
 void _expectNoStringBuffer(File file, RegExp bufferRe) {

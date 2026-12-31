@@ -27,7 +27,7 @@ class ListEquality<T> {
   bool equals(List<Object?>? a, List<Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, _EqMemo(), 0);
+    return _deepEqualsWithHashGate(a, b);
   }
 
   /// Hash of [list] consistent with [equals].
@@ -53,7 +53,7 @@ class MapEquality<K, V> {
   bool equals(Map<Object?, Object?>? a, Map<Object?, Object?>? b) {
     if (identical(a, b)) return true;
     if (a == null || b == null) return false;
-    return _deepCollections(a, b, _EqMemo(), 0);
+    return _deepEqualsWithHashGate(a, b);
   }
 
   /// Hash of [map] consistent with [equals].
@@ -122,7 +122,26 @@ abstract final class ZorphyCollections {
   static int hash(Object? value) => _deepHash(value);
 }
 
-bool _deepEquals(Object? a, Object? b) => _deepCollections(a, b, _EqMemo(), 0);
+bool _deepEquals(Object? a, Object? b) => _deepEqualsWithHashGate(a, b);
+
+/// Deep equality that upholds the `==`/`hashCode` contract against [_deepHash].
+///
+/// The coinductive comparison closes isomorphic cycles equal, but the cyclic
+/// hash is path-sensitive: a self-loop `c = [c, 0]` and its `[c, 0]` twin
+/// reach the same cycle at different depths, and a 2-cycle wrapped in a
+/// single-element list hashes one sentinel layer deeper. Such a pair used to
+/// compare equal while hashing apart, so a patch op carrying it compared equal
+/// with a different `hashCode` (review finding, PR #1617). An equal verdict on
+/// a collection is therefore confirmed against [_deepHash] — the exact function
+/// every `hashCode` calls — so `equals` can never accept a pair that hashes
+/// apart. A non-collection left operand keeps the plain `a == b` fallback:
+/// asymmetric equality is the scalar's own contract (its `hashCode` may differ
+/// from the right operand's while still preserving argument order).
+bool _deepEqualsWithHashGate(Object? a, Object? b) {
+  if (!_deepCollections(a, b, _EqMemo(), 0)) return false;
+  if (a is! List && a is! Map && a is! Set) return true;
+  return _deepHash(a) == _deepHash(b);
+}
 
 /// Identity-keyed pair of objects, used to track collection comparisons.
 class _ObjectPair {
@@ -240,6 +259,13 @@ int _minimalPeriod(List<Object> seq) {
   return n;
 }
 
+/// Whether [key] compares by intrinsic `==`/`hashCode` rather than content, so
+/// a map's own `containsKey` implements it exactly and the O(1) fast path is
+/// safe. Per #1551: `null`, `num`, `String`, `bool`, `Enum` are scalar; every
+/// other key (List/Map/Set or a custom object) needs DEEP key matching.
+bool _isScalarKey(Object? key) =>
+    key == null || key is num || key is String || key is bool || key is Enum;
+
 bool _compareCollections(Object a, Object b, _EqMemo memo, int depth) {
   bool elementEquals(Object? left, Object? right) =>
       _deepCollections(left, right, memo, depth + 1);
@@ -253,9 +279,38 @@ bool _compareCollections(Object a, Object b, _EqMemo memo, int depth) {
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) return false;
+    // Scalar keys (null/num/String/bool/Enum) compare by intrinsic ==/hashCode
+    // that the map's own key lookup implements exactly, so keep the O(1)
+    // containsKey fast path for them (#1551). Any other key (List/Map/Set or a
+    // custom object) needs DEEP key matching: its ==/hashCode are not
+    // content-based, so containsKey rejects keys that _deepHashValue treats as
+    // equal — the equals/hashCode contract violation (#1551). The consumed-index
+    // scan mirrors _setEqualsIn: a candidate is consumed once, so one `b` key
+    // cannot be claimed by two `a` keys (a false positive that disagreed with
+    // [_deepHash]).
+    final deepKeys = <Object?>[];
     for (final key in a.keys) {
-      if (!b.containsKey(key)) return false;
-      if (!elementEquals(a[key], b[key])) return false;
+      if (_isScalarKey(key)) {
+        if (!b.containsKey(key)) return false;
+        if (!elementEquals(a[key], b[key])) return false;
+      } else {
+        deepKeys.add(key);
+      }
+    }
+    if (deepKeys.isEmpty) return true;
+    final candidates = b.keys.toList(growable: false);
+    final consumed = <int>{};
+    for (final key in deepKeys) {
+      var matched = -1;
+      for (var i = 0; i < candidates.length; i++) {
+        if (consumed.contains(i)) continue;
+        if (!_deepCollections(key, candidates[i], memo, depth + 1)) continue;
+        if (!elementEquals(a[key], b[candidates[i]])) continue; // try next free
+        matched = i;
+        break;
+      }
+      if (matched == -1) return false;
+      consumed.add(matched);
     }
     return true;
   }

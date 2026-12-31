@@ -21,7 +21,8 @@ import 'parser/hierarchy_resolver.dart';
 import 'parser/polymorphic_ir.dart';
 import 'plugin/zorphy_plugin.dart';
 
-part 'shared_part_builder/builder_core.dart';
+part 'shared_part_builder/builder_core_graph.dart';
+part 'shared_part_builder/builder_core_build.dart';
 part 'shared_part_builder/builder_core_support.dart';
 part 'shared_part_builder/contract_visibility.dart';
 part 'shared_part_builder_emission.dart';
