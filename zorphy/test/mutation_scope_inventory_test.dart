@@ -97,7 +97,12 @@ const int mutationBacklogBudget = 0;
 /// commit. `mutating_commands.dart` was swept in the same batch with 5 survivors
 /// and is deliberately neither promoted nor added to the backlog (AGENTS.md
 /// rule 8: a survivor is an assertion/source-shape finding, not a backlog row).
-const int mutationUngradedBudget = 126;
+// 127 on the merged tree: this branch's 2-file batch (build_commands,
+// entity_commands) unioned with master's #1441 batch, offset by the scope
+// growth master absorbed from the concurrent merges (new hand-written lib
+// sources auto-scope under the all-file rollout). Still a decrease vs
+// master's 128.
+const int mutationUngradedBudget = 127;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
