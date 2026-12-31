@@ -123,3 +123,21 @@ dart test test/emission/
 ```text
 01:18 +100: All tests passed!
 ```
+
+---
+
+### Bundled cleanup in the #534/#1518 emitter-restoration commit (PR #1708)
+
+`zorphy/lib/src/parser/hierarchy_resolver.dart:344` — dropped unnecessary string
+interpolation (`'${m?.group(1) ?? d.message}'` → `m?.group(1) ?? d.message`) as a
+bundled, behavior-preserving lint cleanup committed alongside the #534/#1518
+emitter restoration. It is not itself an escaping change; it is recorded here
+because that commit's `lib/` diff owes a RED record under the TDD artifact gate.
+
+**RED evidence** (analyze-based — before/after the cleanup):
+
+```
+dart analyze lib/src/parser/hierarchy_resolver.dart
+1 issue found.   # before the cleanup: unnecessary_string_interpolations at 344:19
+No issues found! # after the cleanup
+```
