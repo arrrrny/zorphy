@@ -55,15 +55,13 @@ bool _hasCanonicalJsonForm(String type, {required bool topLevel}) {
   if (text.endsWith('?')) text = text.substring(0, text.length - 1).trim();
   if (text == 'dynamic') return false;
   final open = text.indexOf('<');
+  // #1568: an unclosed generic (`List<int`) is not canonical — once a type
+  // argument opens, the closing '>' is mandatory.
+  if (open >= 0 && !text.endsWith('>')) return false;
   final name = (open < 0 ? text : text.substring(0, open)).trim();
   final arguments = open < 0
       ? const <String>[]
-      : splitTypeArguments(
-          text.substring(
-            open + 1,
-            text.endsWith('>') ? text.length - 1 : text.length,
-          ),
-        );
+      : splitTypeArguments(text.substring(open + 1, text.length - 1));
   if (canonicalJsonTypeNames.contains(name)) return arguments.isEmpty;
   switch (name) {
     case 'Object':
