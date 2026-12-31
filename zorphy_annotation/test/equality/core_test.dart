@@ -84,16 +84,19 @@ void main() {
       expect(ZorphyCollections.equals({1, 2}, {2, 1}), isTrue);
     });
 
-    test('a set element is matched at most once (no greedy false positive)', () {
-      final x1 = <String, Object?>{'receipt': 'r1'};
-      final x2 = <String, Object?>{'receipt': 'r1'};
-      final y1 = <String, Object?>{'receipt': 'r1'};
-      final y2 = <String, Object?>{'receipt': 'r2'};
-      final a = <Object?>{x1, x2};
-      final b = <Object?>{y1, y2};
-      expect(ZorphyCollections.equals(a, b), isFalse);
-      expect(ZorphyCollections.equals(b, a), isFalse);
-    });
+    test(
+      'a set element is matched at most once (no greedy false positive)',
+      () {
+        final x1 = <String, Object?>{'receipt': 'r1'};
+        final x2 = <String, Object?>{'receipt': 'r1'};
+        final y1 = <String, Object?>{'receipt': 'r1'};
+        final y2 = <String, Object?>{'receipt': 'r2'};
+        final a = <Object?>{x1, x2};
+        final b = <Object?>{y1, y2};
+        expect(ZorphyCollections.equals(a, b), isFalse);
+        expect(ZorphyCollections.equals(b, a), isFalse);
+      },
+    );
 
     test('a spent exact index still falls through to its deep partner', () {
       final shared = <String, Object?>{'receipt': 'r1'};

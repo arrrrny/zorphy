@@ -12,15 +12,12 @@ void main() {
       expect(eq.hash([1, 2, 3]), isNot(eq.hash([3, 2, 1])));
     });
 
-    test(
-      'MapEquality compares maps regardless of insertion order and hashes canonically',
-      () {
-        const eq = MapEquality<String, int>();
-        expect(eq.equals({'a': 1, 'b': 2}, {'b': 2, 'a': 1}), isTrue);
-        expect(eq.equals({'a': 1}, {'a': 2}), isFalse);
-        expect(eq.hash({'a': 1, 'b': 2}), eq.hash({'b': 2, 'a': 1}));
-      },
-    );
+    test('MapEquality compares maps regardless of insertion order and hashes canonically', () {
+      const eq = MapEquality<String, int>();
+      expect(eq.equals({'a': 1, 'b': 2}, {'b': 2, 'a': 1}), isTrue);
+      expect(eq.equals({'a': 1}, {'a': 2}), isFalse);
+      expect(eq.hash({'a': 1, 'b': 2}), eq.hash({'b': 2, 'a': 1}));
+    });
   });
 
   group('zorphyCollectionEquals (collections.dart)', () {
@@ -63,22 +60,28 @@ void main() {
     });
   });
 
-  group('zorphyCollectionHash (collections.dart entry over the hash.dart engine)', () {
-    test('equal lists have equal ordered hashes', () {
-      expect(zorphyCollectionHash([1, 2]), zorphyCollectionHash([1, 2]));
-      expect(zorphyCollectionHash([1, 2]), isNot(zorphyCollectionHash([2, 1])));
-    });
+  group(
+    'zorphyCollectionHash (collections.dart entry over the hash.dart engine)',
+    () {
+      test('equal lists have equal ordered hashes', () {
+        expect(zorphyCollectionHash([1, 2]), zorphyCollectionHash([1, 2]));
+        expect(
+          zorphyCollectionHash([1, 2]),
+          isNot(zorphyCollectionHash([2, 1])),
+        );
+      });
 
-    test('equal sets and maps hash independently of iteration order', () {
-      expect(zorphyCollectionHash({1, 2}), zorphyCollectionHash({2, 1}));
-      expect(
-        zorphyCollectionHash({'a': 1, 'b': 2}),
-        zorphyCollectionHash({'b': 2, 'a': 1}),
-      );
-    });
+      test('equal sets and maps hash independently of iteration order', () {
+        expect(zorphyCollectionHash({1, 2}), zorphyCollectionHash({2, 1}));
+        expect(
+          zorphyCollectionHash({'a': 1, 'b': 2}),
+          zorphyCollectionHash({'b': 2, 'a': 1}),
+        );
+      });
 
-    test('scalars retain their hashCode', () {
-      expect(zorphyCollectionHash('value'), 'value'.hashCode);
-    });
-  });
+      test('scalars retain their hashCode', () {
+        expect(zorphyCollectionHash('value'), 'value'.hashCode);
+      });
+    },
+  );
 }

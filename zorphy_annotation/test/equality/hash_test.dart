@@ -65,8 +65,7 @@ void main() {
       );
     });
 
-    test('hashing a shared-subtree DAG completes in bounded time (finding C)',
-        () async {
+    test('hashing a shared-subtree DAG completes in bounded time (finding C)', () async {
       var shared = <Object?>[1, 2, 3];
       for (var i = 0; i < 30; i++) {
         shared = <Object?>[shared, shared]; // shared node, two parents: a DAG
@@ -109,18 +108,21 @@ void main() {
       expect(ZorphyCollections.hash(one), isNot(ZorphyCollections.hash(p)));
     });
 
-    test('a depth-shifted twin of a cycle hashes differently (path-sensitive)', () {
-      final c = <Object?>[];
-      c.add(c);
-      c.add(0);
-      final copy = List<Object?>.of(c);
-      expect(ZorphyCollections.hash(c), isNot(ZorphyCollections.hash(copy)));
-      // An isomorphic cycle with the same shape still agrees.
-      final twin = <Object?>[];
-      twin.add(twin);
-      twin.add(0);
-      expect(ZorphyCollections.hash(c), ZorphyCollections.hash(twin));
-    });
+    test(
+      'a depth-shifted twin of a cycle hashes differently (path-sensitive)',
+      () {
+        final c = <Object?>[];
+        c.add(c);
+        c.add(0);
+        final copy = List<Object?>.of(c);
+        expect(ZorphyCollections.hash(c), isNot(ZorphyCollections.hash(copy)));
+        // An isomorphic cycle with the same shape still agrees.
+        final twin = <Object?>[];
+        twin.add(twin);
+        twin.add(0);
+        expect(ZorphyCollections.hash(c), ZorphyCollections.hash(twin));
+      },
+    );
 
     test('a 1-cycle wrapped in a list hashes equal to the cycle', () {
       final a = <Object?>[];
