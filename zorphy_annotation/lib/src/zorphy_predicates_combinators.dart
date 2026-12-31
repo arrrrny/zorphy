@@ -137,23 +137,15 @@ final class ZorphySort<T> {
   /// ([Comparable]); `bool` orders `false` before `true`, and an `enum` orders
   /// by declaration index — a kind with no ordering would otherwise compare
   /// equal to everything and leave the list unsorted (issue #845).
-  int compare(T a, T b) {
-    final valA = field.get(a);
-    final valB = field.get(b);
-    if (valA == null && valB == null) return 0;
-    if (valA == null) return nullsFirst ? -1 : 1;
-    if (valB == null) return nullsFirst ? 1 : -1;
-    var result = 0;
-    if (valA is Comparable && valB is Comparable) {
-      final order = compareComparable(valA, valB);
-      if (order != null) result = order;
-    } else if (valA is bool && valB is bool) {
-      result = valA == valB ? 0 : (valA ? 1 : -1);
-    } else if (valA is Enum && valB is Enum) {
-      result = valA.index.compareTo(valB.index);
-    }
-    return descending ? -result : result;
-  }
+  ///
+  /// The comparison is the shared `_compareSortValues` helper (issue #1586),
+  /// the one implementation [ZorphyKeySort] also uses.
+  int compare(T a, T b) => _compareSortValues(
+    field.get(a),
+    field.get(b),
+    nullsFirst: nullsFirst,
+    descending: descending,
+  );
 
   /// A new list of [items] ordered by this sort.
   List<T> sort(Iterable<T> items) => items.toList()..sort(compare);
@@ -166,6 +158,37 @@ final class ZorphySort<T> {
 /// value that compares equal to 0, so `nextRefreshAtMillis.lessOrEqual(now)`
 /// cannot select an entity whose millis were never set (issue #845).
 int? _cmp(Object? a, Object? b) => compareComparable(a, b);
+
+/// Orders [a] against [b] with the shared sort rules (issue #1586).
+///
+/// The single implementation behind [ZorphySort.compare] and the per-pair
+/// comparison in [ZorphyKeySort.compare] — the two copies this replaces cannot
+/// drift. Nulls land where [nullsFirst] says (first or last) and are NOT
+/// flipped by [descending] (issue #845, stated in both comparators), while
+/// value comparisons are. `bool` orders false before true, an `enum` by
+/// declaration index, and a [Comparable] by its natural order; a pair with no
+/// ordering (mixed incomparable `Comparable`s — [compareComparable] returns
+/// null) is a tie (`0`), and two nulls are equal (`0`).
+int _compareSortValues(
+  Object? a,
+  Object? b, {
+  required bool nullsFirst,
+  required bool descending,
+}) {
+  if (a == null && b == null) return 0;
+  if (a == null) return nullsFirst ? -1 : 1;
+  if (b == null) return nullsFirst ? 1 : -1;
+  var result = 0;
+  if (a is Comparable && b is Comparable) {
+    final order = compareComparable(a, b);
+    if (order != null) result = order;
+  } else if (a is bool && b is bool) {
+    result = a == b ? 0 : (a ? 1 : -1);
+  } else if (a is Enum && b is Enum) {
+    result = a.index.compareTo(b.index);
+  }
+  return descending ? -result : result;
+}
 
 /// A typed ordering over an entity's COMPOSITE principal key (zorphy#997).
 ///
@@ -192,25 +215,19 @@ final class ZorphyKeySort<T> {
   });
 
   /// Orders [a] against [b] by the components, first difference wins.
+  ///
+  /// Each component's pair goes through the shared `_compareSortValues` helper
+  /// (issue #1586) — the same rules [ZorphySort] uses — and the first
+  /// non-zero result decides; a tie on every component is a tie on the key.
   int compare(T a, T b) {
     for (final component in components) {
-      final valA = component.get(a);
-      final valB = component.get(b);
-      if (valA == null && valB == null) continue;
-      // Null placement is stated, not implied: it does not flip with
-      // [descending], exactly as in [ZorphySort].
-      if (valA == null) return nullsFirst ? -1 : 1;
-      if (valB == null) return nullsFirst ? 1 : -1;
-      var result = 0;
-      if (valA is Comparable && valB is Comparable) {
-        final order = compareComparable(valA, valB);
-        if (order != null) result = order;
-      } else if (valA is bool && valB is bool) {
-        result = valA == valB ? 0 : (valA ? 1 : -1);
-      } else if (valA is Enum && valB is Enum) {
-        result = valA.index.compareTo(valB.index);
-      }
-      if (result != 0) return descending ? -result : result;
+      final result = _compareSortValues(
+        component.get(a),
+        component.get(b),
+        nullsFirst: nullsFirst,
+        descending: descending,
+      );
+      if (result != 0) return result;
     }
     return 0;
   }
