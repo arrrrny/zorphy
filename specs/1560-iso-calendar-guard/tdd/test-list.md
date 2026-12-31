@@ -1,23 +1,24 @@
-# TDD Test List — 1560: ISO calendar guard (compact+time and signed year)
+---
+feature: 1560-iso-calendar-guard
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1560: compact+time and signed-year ISO calendar in `_hasValidIsoCalendar`
 
-Feature: `_hasValidIsoCalendar` in `zorphy_annotation/lib/src/patch_wire/wire_value.dart`
-rejects any string its matchers do not fully recognize (no more
-`match == null → return true`) and handles compact+time and signed years (#1560).
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-Backfilled from `tdd/cycle-log.md`.
+## Outer loop: acceptance behaviors
 
-## Acceptance behaviors → tests
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | out-of-range day/time components in compact+time (`20200142T120000Z`) and signed-year (`+002020-01-42`) forms are `FieldViolation`s, never silently normalized | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
+| R2 | out-of-range timezone offsets (`+24:00`) are violations, while valid compact+time and signed-year dates still parse on both `asDateTime` and `mapKey<DateTime>` | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | Compact+time ISO calendar forms validate | `zorphy_annotation/test/patch_wire/wire_value_test.dart` (group `G13 compact+time and signed-year ISO calendar validation (#1560)`) | DONE |
-| 2 | Signed-year ISO calendar forms validate | `zorphy_annotation/test/patch_wire/wire_value_test.dart` (same group) | DONE |
-| 3 | An unrecognizable calendar string now returns `false` instead of `true` | `zorphy_annotation/test/patch_wire/wire_value_test.dart` (same group) | DONE |
+## Inner loop: unit behaviors
 
-## RED → GREEN evidence
-
-See `tdd/cycle-log.md` in this directory for the matcher and anchoring cycles.
-
-## Verification commands
-
-- Single test: `dart test -n "<name>" <file>` (from `zorphy_annotation`)
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | one anchored grammar validates month/day (incl. leap years), hour/minute/second, and offset hour/minute bounds, failing closed on unmatched strings | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
+| N2 | the wire capability matrix and patch-wire runtime callers stay green for `DateTime` boundary fields | #1560 | unit | DONE | `zorphy/test/release/wire_capability_matrix_test.dart`, `zorphy/test/runtime/patch_wire_evaluated_test.dart` |

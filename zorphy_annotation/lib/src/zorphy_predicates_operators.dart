@@ -47,12 +47,45 @@ final class ZorphyIn<T, V> extends ZorphyFilter<T> {
   final ZorphyField<T, V> field;
   final List<V> values;
 
+  /// Cached scalar membership index for large candidate lists (issue #1589).
+  ///
+  /// Built once on the first [matches] call, so membership is O(1) after the
+  /// first evaluation instead of a linear scan per call; `null` for lists of
+  /// 8 or fewer, which keep the original linear deep-equality scan. Scalar
+  /// candidates are indexed for O(1) lookup; collection candidates
+  /// ([List]/[Map]/[Set]) are excluded and keep deep-equality membership via
+  /// [ZorphyCollections.equals].
+  late final ({Set<V> scalars, bool hasCollection})? _scalarIndex =
+      _buildScalarIndex(values);
+
   ZorphyIn(this.field, List<V> values) : values = List<V>.unmodifiable(values);
 
+  ({Set<V> scalars, bool hasCollection})? _buildScalarIndex(List<V> values) {
+    if (values.length <= 8) return null;
+    final scalars = <V>{};
+    var hasCollection = false;
+    for (final candidate in values) {
+      if (candidate is List || candidate is Map || candidate is Set) {
+        hasCollection = true;
+      } else {
+        scalars.add(candidate);
+      }
+    }
+    return (scalars: scalars, hasCollection: hasCollection);
+  }
+
   @override
-  bool matches(T instance) => values.any(
-    (candidate) => ZorphyCollections.equals(candidate, field.get(instance)),
-  );
+  bool matches(T instance) {
+    final actual = field.get(instance);
+    final index = _scalarIndex;
+    if (index != null) {
+      if (index.scalars.contains(actual)) return true;
+      if (!index.hasCollection) return false;
+    }
+    return values.any(
+      (candidate) => ZorphyCollections.equals(candidate, actual),
+    );
+  }
 
   @override
   Map<String, Object?> toWire() => {

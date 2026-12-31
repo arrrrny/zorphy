@@ -1,28 +1,24 @@
-# TDD Test List — 1501: acceptance follow-up, LOC sub-target on builder_core.dart
+---
+feature: 1501-acceptance-followup
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1501: acceptance follow-up — split `builder_core.dart` under the LOC ceiling
 
-Follow-up to PR #1485, closing the #1439 acceptance item #1485 flagged out of
-scope: `zorphy/lib/src/shared_part_builder/builder_core.dart` split under the
-350 LOC sub-target, inside the 600 LOC `module_size_test.dart` ceiling (#1463).
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-Backfilled from `tdd/cycle-log.md`. Behaviors credited `DONE` where a named test
-asserts them.
+## Outer loop: acceptance behaviors
 
-## Acceptance behaviors → tests
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | `builder_core.dart` is split into cohesive sibling parts (`builder_core_graph.dart`, `builder_core_build.dart`) so every hand-written module stays under the 600-LOC ceiling | #1501 | unit | DONE | `zorphy/test/release/module_size_test.dart` |
+| R2 | the split is pure relocation: the pre-existing shared-part suite and the new paired tests all pass with identical behavior | #1501 | unit | DONE | `zorphy/test/shared_part_builder_test.dart`, `zorphy/test/shared_part_builder_emission_test.dart` |
 
-| # | Behavior | Test file | Status |
-|---:|---|---|---|
-| 1 | `builder_core.dart` sits under the 350 LOC sub-target while the file's behavior is unchanged | `zorphy/test/release/module_size_test.dart` | DONE |
-| 2 | The split keeps the builder build path green: shared-part build emits the same output from the sibling parts | `zorphy/test/shared_part_builder/builder_core_build_test.dart` | DONE |
-| 3 | The split keeps the graph/topmost-local-roots logic intact (single `_packageGraph`, single `_topmostLocalRoots`) | `zorphy/test/shared_part_builder/builder_core_graph_test.dart` | DONE |
-| 4 | Emission output unchanged by the split | `zorphy/test/shared_part_builder/shared_part_builder_emission_test.dart` | DONE |
-| 5 | Builder behavior unchanged by the split | `zorphy/test/shared_part_builder/shared_part_builder_test.dart` | DONE |
+## Inner loop: unit behaviors
 
-## RED → GREEN evidence
-
-See `tdd/cycle-log.md` in this directory for the split cycles and the LOC
-measurements before/after.
-
-## Verification commands
-
-- Single test: `dart test -n "<name>" <file>`
-- LOC ceiling: `dart test zorphy/test/release/module_size_test.dart` (from the repo root, or the package's own path)
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | the package-graph extension keeps `_packageRoot`/`_packageGraph`/`_enumerateLibGraph`/`_samePackageClosure`/`_topmostLocalRoots` behavior | #1501 | unit | DONE | `zorphy/test/shared_part_builder/builder_core_graph_test.dart` |
+| N2 | the build extension keeps `_build`/`_validatePartDirective` and the IR-cache methods (`resolveWithCache`, `_closureDigestKey`) behavior | #1501 | unit | DONE | `zorphy/test/shared_part_builder/builder_core_build_test.dart` |
