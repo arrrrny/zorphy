@@ -544,6 +544,21 @@ void main() {
     });
   });
 
+  group('pair map (key, value) hashes (issue #1573)', () {
+    test('reordered map entries produce distinct deep hashes', () {
+      // Folding the flat [k1, v1, k2, v2] parts into one hashAllUnordered
+      // collides maps that differ only by entry pairing (#1573).
+      expect(
+        ZorphyCollections.hash({1: 2, 3: 4}),
+        isNot(ZorphyCollections.hash({1: 4, 3: 2})),
+      );
+      expect(
+        ZorphyCollections.hash({1: 2, 3: 4}),
+        isNot(ZorphyCollections.hash({2: 1, 4: 3})),
+      );
+    });
+  });
+
   group('ZorphyCollections.equals deep map keys (#1551)', () {
     test('maps with list keys compare equal when the keys deep-equal', () {
       // The reported defect: `{[1]: 'a'}` and `{[1]: 'a'}` are different maps
