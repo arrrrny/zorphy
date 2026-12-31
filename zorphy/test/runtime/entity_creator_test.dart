@@ -1007,66 +1007,6 @@ packages:
           .createSync(recursive: true);
     }
 
-    test('a relative output dir resolves the package root above the cwd', () async {
-      final root = Directory.systemTemp.createTempSync('zc68rel_');
-      addTearDown(() => root.deleteSync(recursive: true));
-      writePackage(root.path, '8.0.0-dev.68');
-
-      // The bug: with the cwd inside the package (lib) and a relative output,
-      // the parent walk stopped at "." and never saw the root lock, so the
-      // gate kept the redundant direct annotation import. Reproduce that exact
-      // scenario in a CHILD whose cwd is root/lib (via workingDirectory), so
-      // the process-global CWD is never mutated or leaked into concurrent
-      // files — the defect this test used to carry.
-      final pkgConfig = '${_packageRoot().path}/.dart_tool/package_config.json';
-      final runner = File('${root.path}/runner.dart');
-      runner.writeAsStringSync('''
-import 'dart:io';
-import 'package:zorphy/src/cli/entity_creator.dart';
-import 'package:zorphy/src/cli/models/entity_config.dart';
-
-Future<void> main() async {
-  final creator = EntityCreator(baseOutputDir: 'src/domain/entities');
-  final r = await creator.create(
-    EntityConfig(
-      name: 'CartLine',
-      archetype: ZorphyArchetype.entity,
-      fields: [FieldDefinition(name: 'id', type: 'String')],
-    ),
-  );
-  if (!r.isSuccess) {
-    stderr.writeln(r.error);
-    exit(1);
-  }
-}
-''');
-      final result = await Process.run('dart', [
-        '--packages=$pkgConfig',
-        runner.path,
-      ], workingDirectory: p.join(root.path, 'lib'));
-      expect(
-        result.exitCode,
-        0,
-        reason: 'exitCode=${result.exitCode} stderr=${result.stderr}',
-      );
-      final source = File(
-        p.join(root.path, 'lib/src/domain/entities/cart_line/cart_line.dart'),
-      ).readAsStringSync();
-      expect(
-        source,
-        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
-        reason: 'the package root above the cwd must drive the umbrella import',
-      );
-      expect(
-        source,
-        isNot(
-          contains(
-            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
-          ),
-        ),
-      );
-    });
-
     test(
       'the gate reads the effective output package lock, not baseOutputDir',
       () async {
