@@ -99,4 +99,67 @@ void main() {
       });
     },
   );
+
+  group(
+    '_elementDecode strips the nullable suffix for enum elements (#1555)',
+    () {
+      test('List<ProbeTier?> decodes each element by bare enum name', () {
+        final code = _emit(const [
+          BoundaryField(
+            name: 'tiers',
+            type: 'List<ProbeTier?>',
+            isEnum: true,
+            enumElementTypes: {'ProbeTier'},
+          ),
+        ]);
+        final tokens = _tokens(code);
+
+        // The list element decode must use the BARE enum type for the generic
+        // argument and the `.values` receiver. `ProbeTier?` is not a valid
+        // `enumByName<T extends Enum>` type argument and `ProbeTier?.values`
+        // is not a valid receiver, so the emitted code would not compile
+        // (issue #1555).
+        expect(tokens, contains('enumByName<ProbeTier>(ProbeTier.values'));
+        expect(tokens, isNot(contains('ProbeTier?.values')));
+        // The null short-circuit is retained: a null element still decodes to
+        // null instead of taking the enum path.
+        expect(tokens, contains('== null)'));
+      });
+
+      test('Map<String, ProbeTier?> decodes values by bare enum name', () {
+        final code = _emit(const [
+          BoundaryField(
+            name: 'labels',
+            type: 'Map<String, ProbeTier?>',
+            isEnum: true,
+            enumElementTypes: {'ProbeTier'},
+          ),
+        ]);
+        final tokens = _tokens(code);
+
+        // Same fix on the map-value element path: bare type, no nullable
+        // receiver (issue #1555).
+        expect(tokens, contains('enumByName<ProbeTier>(ProbeTier.values'));
+        expect(tokens, isNot(contains('ProbeTier?.values')));
+        expect(tokens, contains('== null)'));
+      });
+
+      test('List<Set<ProbeTier?>> keeps the #1451 set path unaffected', () {
+        // Guard: the nested-set element decode must still use its own
+        // `enumBare` stripping and not regress into the list/map path.
+        final code = _emit(const [
+          BoundaryField(
+            name: 'sets',
+            type: 'List<Set<ProbeTier?>>',
+            isEnum: true,
+            enumElementTypes: {'ProbeTier'},
+            unknownEnumValue: 'ProbeTier.unknown',
+          ),
+        ]);
+        final tokens = _tokens(code);
+        expect(tokens, contains('enumByName<ProbeTier>('));
+        expect(tokens, isNot(contains('ProbeTier?.values')));
+      });
+    },
+  );
 }

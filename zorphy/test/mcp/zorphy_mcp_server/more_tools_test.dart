@@ -160,13 +160,14 @@ void main() {
       // nonexistent builder, so `clean` succeeds but `build` fails. The buggy
       // single `clean build` invocation runs clean only and would report
       // success without ever building.
+      // WORKAROUND(pr-1629-build-runner-fixture): https://github.com/arrrrny/zorphy/issues/1684 — .workarounds/pr-1629-build-runner-fixture/workaround.md
       final pkg = Directory('${workdir.path}/pkg')..createSync();
       File('${pkg.path}/pubspec.yaml').writeAsStringSync('''
 name: fixture_pkg
 environment:
   sdk: ^3.0.0
 dev_dependencies:
-  build_runner: 2.17.1
+  build_runner: ^2.17.2
 ''');
       File('${pkg.path}/build.yaml').writeAsStringSync('''targets:
   \$default:

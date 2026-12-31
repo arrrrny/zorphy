@@ -55,6 +55,24 @@ final Field<Item, Object?> payload = Field<Item, Object?>(
   (item) => item.payload,
 );
 
+/// A fixture with nested collection fields — lists of lists and lists of sets —
+/// so `Has` can be shown to match elements structurally rather than by identity.
+final class Grid {
+  final List<List<String>> cells;
+  final List<Set<String>> sets;
+
+  const Grid(this.cells, this.sets);
+}
+
+final Field<Grid, List<List<String>>> cells = Field<Grid, List<List<String>>>(
+  'cells',
+  (g) => g.cells,
+);
+final Field<Grid, List<Set<String>>> setList = Field<Grid, List<Set<String>>>(
+  'sets',
+  (g) => g.sets,
+);
+
 /// A descriptor-only field: no getter, so it cannot be evaluated in memory.
 final Field<Item, String> missing = Field<Item, String>('missing');
 final Field<Item, int> missingInt = Field<Item, int>('missingInt');
@@ -471,6 +489,29 @@ void main() {
       expect(Neq<Item, Object?>(payload, [1]).matches(mapItem), isTrue);
       expect(Neq<Item, Object?>(payload, {1, 2, 3}).matches(listItem), isTrue);
       expect(Neq<Item, Object?>(payload, [1]).matches(setItem), isTrue);
+    });
+  });
+
+  group('Has matches collection elements deeply', () {
+    test('matches a structurally equal nested list element', () {
+      const grid = Grid([
+        ['x', 'y'],
+        ['z'],
+      ], []);
+      expect(Has<Grid, List<String>>(cells, ['x', 'y']).matches(grid), isTrue);
+      expect(Has<Grid, List<String>>(cells, ['y', 'x']).matches(grid), isFalse);
+    });
+
+    test('matches a structurally equal nested set element', () {
+      const grid = Grid([], [
+        {'a', 'b'},
+        {'c'},
+      ]);
+      expect(Has<Grid, Set<String>>(setList, {'a', 'b'}).matches(grid), isTrue);
+      expect(
+        Has<Grid, Set<String>>(setList, {'a', 'c'}).matches(grid),
+        isFalse,
+      );
     });
   });
 

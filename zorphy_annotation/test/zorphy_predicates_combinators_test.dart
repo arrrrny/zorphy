@@ -67,6 +67,13 @@ final class ItemFields {
       Item(instance.id, instance.qty, instance.note, value);
 }
 
+/// Enum types of DIFFERENT runtime types, used to prove a sort must not order
+/// cross-type enums by declaration `.index` (issue #1564).
+enum _Alpha { alpha, beta }
+
+/// A second enum type with a different ordinal layout than [_Alpha].
+enum _BGamma { gamma, delta }
+
 void main() {
   final a = const Item('a1', 1, 'x');
   final b = const Item('b2', 5, null);
@@ -301,6 +308,58 @@ void main() {
         'str',
       ).matches(const Item('s1', 2, null, 'zZ')),
       isTrue,
+    );
+  });
+
+  test('combinators part: ZorphySort does not order distinct Enum types by .index (issue #1564)', () {
+    final sort = ZorphySort<Item>(field: ItemFields.mixed);
+    // different runtime types, different ordinals: must NOT order by .index
+    // → tie (0), consistent with the mismatched-Comparable contract.
+    expect(
+      sort.compare(
+        const Item('x1', 1, null, _Alpha.beta), // index 1
+        const Item('x2', 2, null, _BGamma.gamma), // index 0
+      ),
+      0,
+      reason:
+          'cross-type enums must not be ordered by declaration index '
+          '(issue #1564)',
+    );
+    // same-type enum still orders by declaration index (no over-fix).
+    expect(
+      sort.compare(
+        const Item('y1', 1, null, _Alpha.alpha), // index 0
+        const Item('y2', 2, null, _Alpha.beta), // index 1
+      ),
+      lessThan(0),
+    );
+    expect(
+      sort.compare(
+        const Item('z1', 1, null, _BGamma.gamma), // index 0
+        const Item('z2', 2, null, _BGamma.delta), // index 1
+      ),
+      lessThan(0),
+    );
+  });
+
+  test('combinators part: ZorphyKeySort does not order distinct Enum types by .index (issue #1564)', () {
+    final keySort = ZorphyKeySort<Item>(components: [ItemFields.mixed]);
+    expect(
+      keySort.compare(
+        const Item('x1', 1, null, _Alpha.beta), // index 1
+        const Item('x2', 2, null, _BGamma.gamma), // index 0
+      ),
+      0,
+      reason:
+          'cross-type enums must not be ordered by declaration index '
+          '(issue #1564)',
+    );
+    expect(
+      keySort.compare(
+        const Item('y1', 1, null, _Alpha.alpha), // index 0
+        const Item('y2', 2, null, _Alpha.beta), // index 1
+      ),
+      lessThan(0),
     );
   });
 }
