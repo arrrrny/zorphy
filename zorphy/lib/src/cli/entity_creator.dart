@@ -11,6 +11,8 @@ import 'models/entity_config.dart';
 import 'services/field_normalizer.dart';
 import 'services/import_resolver.dart';
 import 'generators/entity_template_generator.dart';
+import '../json_to_entity/engine.dart';
+import '../utils/naming_utils.dart';
 
 part 'entity_creator/creation_helpers.dart';
 part 'entity_creator/enum_helpers.dart';
@@ -135,8 +137,8 @@ class EntityCreator {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
       final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
 
-      final className = _formatClassName(entityName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(entityName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final entityDir = p.join(effectiveOutputDir, snakeName);
       final filePath = p.join(entityDir, '$snakeName.dart');
       final file = File(filePath);
@@ -198,8 +200,8 @@ class EntityCreator {
   }) async {
     try {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
-      final className = _formatClassName(entityName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(entityName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
       final file = File(filePath);
       if (!file.existsSync()) {
@@ -275,8 +277,8 @@ class EntityCreator {
   }) async {
     try {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
-      final className = _formatClassName(unionName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(unionName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
       final file = File(filePath);
       if (!file.existsSync()) {
@@ -290,7 +292,7 @@ class EntityCreator {
         return EntityResult.failure('Could not find class definition');
       }
 
-      final variantClassName = _formatClassName(variant.name);
+      final variantClassName = NamingUtils.toPascalCase(variant.name);
       if (_topLevelClassNames(unit).contains('\$$variantClassName') ||
           _topLevelClassNames(unit).contains(variantClassName)) {
         return EntityResult.failure(
@@ -397,8 +399,8 @@ class EntityCreator {
   }) async {
     try {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
-      final className = _formatClassName(entityName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(entityName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
       final file = File(filePath);
       if (!file.existsSync()) {
@@ -469,7 +471,7 @@ class EntityCreator {
     final results = <SubtypeResult>[];
 
     for (final subtype in parentConfig.explicitSubtypes) {
-      final className = _formatClassName(subtype);
+      final className = NamingUtils.toPascalCase(subtype);
       final fields = subtypeFields[subtype] ?? [];
 
       final content = EntityTemplateGenerator.generateInlineSubtype(
@@ -511,8 +513,8 @@ class EntityCreator {
       final spec = parseSubtypeSpec(subtype);
       final rawName = spec.name.trim().replaceAll(RegExp(r'^\$+'), '');
       final wireValue = spec.wireValue;
-      final className = _formatClassName(rawName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(rawName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final fields = subtypeFields[subtype] ?? subtypeFields[rawName] ?? [];
 
       final subtypeConfig = EntityConfig(
