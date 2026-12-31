@@ -123,49 +123,6 @@ dart test test/emission/
 ```text
 01:18 +100: All tests passed!
 ```
-## Cycle 5 — fec4066b: sections_a.dart encodeKey/keyDigest `$-escape` templates (zorphy#534)
-
-The fec4066b increment rebuilt the `encodeKey` map and the `keyDigest` map in
-`zorphy/lib/src/emission/entity_descriptor_generator/sections_a.dart` with
-`dartStringLiteral` inside `Code(...)` templates so a `$`-bearing key emits as
-`'\$price'` — the old `literalMap`/`literalString` build spliced the key raw and
-emitted an uncompilable `'$price'` (`Undefined name 'price'`). This raised the
-file's raw `Code(` count 5→7; the two new sites are the same deferred idiom as
-the accepted-irreducible `keyDigestOf`/`keyComponent` (code_builder 4.13.0
-`literalString` does not escape `$` and exposes no typed escaper), so
-`raw_code_conversion_guard_test.dart`'s sections_a target moved 5→7 to record
-them honestly rather than silently.
-
-**RED evidence (command run, output excerpted):**
-
-```bash
-dart test test/emission/dollar_field_name_escape_test.dart
-```
-
-run against the pre-fec4066b sections_a.dart (the literalMap build restored):
-
-  → `00:15 +0 -3: Some tests failed.` — the emitted `'$price'` is uncompilable
-  (undefined identifier); excerpt:
-
-```text
-error - emitted.dart:1598:32 - Undefined name 'price'. Try correcting the name to one that is defined, or defining the name. - undefined_identifier
-error - emitted.dart:1611:26 - Undefined name 'price'. ... - undefined_identifier
-error - emitted.dart:1889:32 - Undefined name 'price'. ... - undefined_identifier
-error - emitted.dart:1902:26 - Undefined name 'price'. ... - undefined_identifier
-
-  4 issues found.
-```
-
-**GREEN evidence (same command, post-fec4066b template build):**
-
-```bash
-dart test test/emission/dollar_field_name_escape_test.dart
-```
-
-```text
-00:15 +3: zorphy#534 — a $-bearing field name is escaped everywhere (tearDownAll)
-00:15 +3: All tests passed!
-```
 
 ## Cycle 6 — companion lib/ change: hierarchy_resolver.dart unnecessary interpolation (674c27f7, #1707 analyze)
 
@@ -178,13 +135,10 @@ clean analyze.
 
 ```bash
 dart analyze --fatal-infos
-```
-
-run against the pre-674c27f7 hierarchy_resolver.dart (reverted):
-
-```text
-info - lib/src/parser/hierarchy_resolver.dart:344:19 - Unnecessary use of string interpolation. Try replacing the string literal with the variable name. - unnecessary_string_interpolations
 1 issue found.
+info - lib/src/parser/hierarchy_resolver.dart:344:19 - Unnecessary use of string interpolation. Try replacing the string literal with the variable name. - unnecessary_string_interpolations
 ```
+
+(run against the pre-674c27f7 hierarchy_resolver.dart, reverted)
 
 **GREEN evidence (post-674c27f7):** `dart analyze --fatal-infos` reports no issues.
