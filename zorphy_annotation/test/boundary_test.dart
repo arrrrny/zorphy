@@ -30,6 +30,16 @@ void main() {
       expect(intOk == numOk, numOk == intOk);
       expect(intOk == numOk, isFalse);
     });
+
+    test('hashCode distinguishes the type argument', () {
+      const numOk = BoundaryOk<num>(1);
+      const intOk = BoundaryOk<int>(1);
+      // == distinguishes the type arguments (covariant generics make
+      // `is BoundaryOk<T>` directional) ...
+      expect(intOk, isNot(numOk));
+      // ... and hashCode must not collide across it (#1573).
+      expect(intOk.hashCode, isNot(numOk.hashCode));
+    });
   });
 
   group('BoundaryErr', () {

@@ -91,6 +91,7 @@ package:zorphy_migrator/zorphy_migrator.dart:
   ZorphyRenderer (class extends Object):
     new (constructor: ZorphyRenderer Function({Set<String>? siblingClassNames}))
     siblingClassNames (getter: Set<String>)
+    warnings (getter: List<String>)
     convertType (method: String Function(String))
     render (method: String Function(FreezedClassModel))
 dart:async:
