@@ -79,6 +79,85 @@ const _behaviourPreservingRed = '''
   → `Undetected Mutations: 3 (2.63%)` on the base; `0 (0.00%)` on HEAD.
 ''';
 
+/// A detection-neutral RED record (issue #1725): a behaviour-preserving PURE
+/// MOVE (a partition/facade split) leaves mutation detection unchanged, so the
+/// honest head survivor count EQUALS the base count — never the head `0 (0.00%)`
+/// shape 2 demands. The gate must accept the equal non-zero counts under the
+/// explicit `(detection-neutral)` marker, under the unchanged-test lock.
+const _detectionNeutralRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral partition
+
+**RED evidence (detection-neutral):**
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base: `Undetected Mutations: 43 (23.89%)`
+  → head:  `Undetected Mutations: 43 (23.89%)`
+''';
+
+/// The real PR #1723 shape: the log was written before this gate shape and marks
+/// itself `(behaviour-preserving)` while its honest counts are EQUAL (43 -> 43,
+/// no head `0`). The gate must accept it — a pure move attested honestly, not
+/// forced into a head-zero it cannot claim.
+const _behaviourPreservingEqualCounts = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — behaviour-preserving partition
+
+**RED evidence (behaviour-preserving):** — mutation sweep under the unchanged
+test lock. Base and HEAD carry the same survivor count: the partition moves
+code, it does not add or remove behaviour.
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base: `Undetected Mutations: 43 (23.89%)`
+  → head:  `Undetected Mutations: 43 (23.89%)`
+''';
+
+/// A detection-neutral record whose counts DIFFER (43 -> 17). A decrease that is
+/// neither neutral (equal) nor a shape-2 simplification (head `0`), so the gate
+/// must reject it: the honest verdict for a pure move is base == head == N.
+const _detectionNeutralUnequalRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — claimed detection-neutral, but the counts differ
+
+**RED evidence (detection-neutral):**
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base: `Undetected Mutations: 43 (23.89%)`
+  → head:  `Undetected Mutations: 17 (11.11%)`
+''';
+
+/// A detection-neutral record carrying only a base count — no head side to
+/// compare against. The gate must reject it: a single count is not a neutral
+/// attestation.
+const _detectionNeutralBaseOnlyRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral, base count only
+
+**RED evidence (detection-neutral):**
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base: `Undetected Mutations: 43 (23.89%)`
+''';
+
+/// A detection-neutral record claiming zero survivors (0 -> 0). The shape requires
+/// N > 0 — a zero claim is shape-2 territory and the neutral shape must not
+/// accept a fabricated zero. The gate must reject it.
+const _detectionNeutralZeroRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral, zero survivors claimed
+
+**RED evidence (detection-neutral):**
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base: `Undetected Mutations: 0 (0.00%)`
+  → head:  `Undetected Mutations: 0 (0.00%)`
+''';
+
 /// The pre-rename spelling, as a historical cycle-log recorded it. The gate
 /// must keep accepting it: the log is evidence of the command that ran then,
 /// and rewriting history to the new name would be a lie about what was run.
@@ -1099,6 +1178,147 @@ exec "$realGrep" "\$@"
         reason:
             'a cycle-log under zorphy_annotation/specs/ must be recognized:\n$out',
       );
+    });
+
+    test('a detection-neutral RED (pure move, base==head survivors) PASSES the gate', () {
+      // Issue #1725: a behaviour-preserving PURE MOVE leaves mutation detection
+      // unchanged, so its honest head count EQUALS the base (43 -> 43) and can
+      // never carry the head `0 (0.00%)` shape 2 demands. The new
+      // `(detection-neutral)` shape must accept the equal non-zero counts.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _detectionNeutralRed,
+      }, 'refactor: partition a file, detection-neutral');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a detection-neutral RED (base==head survivors) must pass the gate '
+            'instead of being forced into an impossible head-zero:\n$out',
+      );
+    });
+
+    test('a behaviour-preserving record with equal counts and no head 0 PASSES '
+        '(PR #1723 shape)', () {
+      // The real PR #1723 log carries the OLD `(behaviour-preserving)` marker
+      // with equal counts (43 -> 43) and no head `0`. The gate must accept it so
+      // the real pure-move PR is not blocked again.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _behaviourPreservingEqualCounts,
+      }, 'refactor: partition a file, old marker equal counts');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a behaviour-preserving record with equal counts and no head 0 '
+            '(the PR #1723 shape) must pass:\n$out',
+      );
+    });
+
+    test('a detection-neutral record with UNEQUAL counts FAILS', () {
+      // 43 -> 17 is neither neutral (equal) nor a shape-2 simplification (head
+      // 0), so it must not pass: the honest verdict for a pure move is
+      // base == head == N.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _detectionNeutralUnequalRed,
+      }, 'refactor: partition, claimed neutral but counts differ');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a detection-neutral record with UNEQUAL base/head counts must fail '
+            'the gate:\n$out',
+      );
+    });
+
+    test('a detection-neutral record with a single base count FAILS', () {
+      // No head side to compare against: a single count is not a neutral
+      // attestation.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _detectionNeutralBaseOnlyRed,
+      }, 'refactor: partition, neutral record with base count only');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a detection-neutral record with only a base count (no head side) '
+            'must fail the gate:\n$out',
+      );
+    });
+
+    test('a detection-neutral record claiming zero survivors FAILS', () {
+      // N must be > 0: a fabricated 0 -> 0 is shape-2 territory, not a neutral
+      // attestation, and the neutral shape must not accept a zero.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _detectionNeutralZeroRed,
+      }, 'refactor: partition, neutral record claiming zero survivors');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a detection-neutral record claiming zero survivors (0 -> 0) must '
+            'fail the gate — the neutral shape requires N > 0:\n$out',
+      );
+    });
+
+    test('a detection-neutral record FAILS when an existing test is modified '
+        '(unchanged-test lock)', () {
+      // Shape 4 is lock-gated like shape 2: a modified existing test (outside
+      // the changed source's own pair) breaks the lock, so the neutral record
+      // cannot smuggle a behaviour change past the sweep.
+      final baseCommit = commit({
+        'zorphy/test/runtime/example_test.dart': '// original test\n',
+      }, 'chore: seed an existing test');
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart': '// partitioned into parts, pure move\n',
+        'zorphy/test/runtime/example_test.dart': '// weakened test\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md': _detectionNeutralRed,
+      }, 'refactor: partition a file AND modify an existing test');
+
+      final result = runGate(baseCommit, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a modified existing test must break the unchanged-test lock and '
+            'fail the detection-neutral RED:\n$out',
+      );
+      expect(out, contains('unchanged-test lock is BROKEN'));
     });
   });
 }
