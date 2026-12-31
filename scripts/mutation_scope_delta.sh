@@ -127,7 +127,7 @@ else
     lib_alternation='(^|/)lib/'
     mass_alternation='(mutation-weights\.txt|mutation-exclusions\.txt|pubspec\.(yaml|lock))$'
 fi
-gated="${lib_alternation}|${mass_alternation}"'|mutation-sweep-backlog\.txt$|mutation-exclusion-probes\.txt$|scripts/mutation_(gate|test_command|tree_guard|scope_delta|test_from_root)\.sh$'
+gated="${lib_alternation}|${mass_alternation}"'|mutation-sweep-backlog\.txt$|mutation-exclusion-probes\.txt$|scripts/mutation_(gate|test_command|scope_delta|test_from_root)\.sh$|mutation_annotation_suite\.sh$'
 
 if printf '%s\n' "$changed" | grep -Eq "$gated"; then
     echo "required=true"

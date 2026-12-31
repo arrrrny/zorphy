@@ -429,6 +429,66 @@ void main() {
     );
   });
 
+  // #1582: the field-import loop is factored into one shared private helper
+  // (_resolveFieldImports). Both public entry points must stay in lockstep —
+  // this is the dedup invariant, asserted directly (beyond each method's
+  // existing per-branch tests).
+  group('field-import dedup parity (#1582)', () {
+    test(
+      'resolveImports and resolveSubtypeImports agree on a mixed field set',
+      () {
+        sibling('zfa_money'); // a local sibling for $ZfaMoney
+        final fields = [
+          const FieldDefinition(
+            name: 'money',
+            type: r'$ZfaMoney',
+          ), // sibling dir
+          const FieldDefinition(
+            name: 'brand',
+            type: r'$ZfaBrandNewArchetype',
+          ), // umbrella, no sibling
+          const FieldDefinition(
+            name: 'customer',
+            type: r'$Customer',
+          ), // local forward ref, no sibling, not umbrella
+          const FieldDefinition(
+            name: 'role',
+            type: 'Role',
+          ), // unresolved -> enums
+          const FieldDefinition(
+            name: 'raw',
+            type: 'Uint8List',
+          ), // typed_data tail
+        ];
+        final a = resolver.resolveImports('CartLine', fields);
+        final b = resolver.resolveSubtypeImports('Admin', 'User', fields);
+        expect(
+          b.difference(a),
+          isEmpty,
+          reason:
+              'resolveSubtypeImports must not add imports resolveImports '
+              'lacks (issue #1582 shared helper).',
+        );
+        expect(
+          a.difference(b),
+          isEmpty,
+          reason:
+              'resolveImports must not add imports resolveSubtypeImports '
+              'lacks (issue #1582 shared helper).',
+        );
+        // And the expected imports are all present on both:
+        expect(a, contains("import '../zfa_money/zfa_money.dart';"));
+        expect(a, contains(_umbrellaImport)); // ZfaBrandNewArchetype umbrella
+        expect(
+          a,
+          contains("import '../customer/customer.dart';"),
+        ); // forward ref
+        expect(a, contains("import '../enums/index.dart';")); // Role unresolved
+        expect(a, contains("import 'dart:typed_data';")); // Uint8List tail
+      },
+    );
+  });
+
   // Issue #1576: the umbrella scan must not follow symlinks (loops/escapes),
   // and `dart:typed_data` must be emitted on an exact `Uint8List` type token,
   // not a substring match (a custom `MyUint8ListWrapper` must not import it).
