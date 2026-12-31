@@ -108,7 +108,7 @@ class Harness {
     // Post-publish artifacts the script copies back / regenerates.
     Directory('${repo.path}/zorphy/example').createSync(recursive: true);
     _write(repo, 'zorphy/example/pubspec.lock', '# lock\n');
-// Mirror the real repo: zorphy_migrator/example carries a pubspec.lock
+    // Mirror the real repo: zorphy_migrator/example carries a pubspec.lock
     // that the post-publish verification copies back.
     Directory('${repo.path}/zorphy_migrator/example')
         .createSync(recursive: true);
@@ -224,7 +224,7 @@ class Harness {
       'CHANGELOG.md',
       '# $name changelog\n\n## [Unreleased]\n\n- work\n',
     );
-// zorphy_annotation does not carry lib/src/version.dart; only create it
+    // zorphy_annotation does not carry lib/src/version.dart; only create it
     // for the packages that actually have it, so the #1569 dirty-tree guard
     // does not abort on an untracked file.
     if (name != 'zorphy_annotation') {
