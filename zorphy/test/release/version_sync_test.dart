@@ -116,7 +116,7 @@ void main() {
           contains('version: $version/ zorphy_annotation/pubspec.yaml'),
           contains('version: $version/ zorphy/pubspec.yaml'),
           contains('version: $version/ zorphy_migrator/pubspec.yaml'),
-          contains('git commit -m chore: release v$version'),
+          contains('git commit -m "chore: release v$version"'),
           contains('git tag -a annotation-v$version '),
           contains('git tag -a v$version '),
           contains('git tag -a migrator-v$version '),
