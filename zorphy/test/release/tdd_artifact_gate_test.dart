@@ -232,6 +232,91 @@ const _cleanAnalyzeWithUnrelatedCount = '''
 Closed 3 issues in the tracker.
 ''';
 
+/// A detection-neutral pure-move RED record (issue #1727): a byte-exact
+/// reassembly that changes no behaviour. There is no failing test (the move is
+/// green), no survivor drop (the base and HEAD undetected counts are EQUAL), and
+/// no analyze red (clean) — shapes 1-3 cannot honestly accept it, so the gate
+/// needs shape 4 for exactly this. The unchanged-test lock must hold (no
+/// existing test modified; the changed source's own pair is carved out per
+/// AGENTS.md rule 9).
+const _neutralPureMoveRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral pure move
+
+**RED evidence (detection-neutral pure move):**
+
+- reassembled `zorphy/lib/src/placeholder.dart` byte-for-byte from
+  `zorphy/lib/src/placeholder/collections.dart` + `core.dart` against pristine
+  HEAD → byte-identical (byte-exact reassembly vs pristine, no behaviour change)
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 43 (4.3%)` on the base; `Undetected Mutations: 43 (4.3%)` on HEAD
+  (detection-neutral: base == HEAD undetected count, no survivor drop)
+- `dart test test/placeholder/placeholder_test.dart` → `All tests passed!`
+  (paired tests green, unchanged-test lock intact)
+''';
+
+/// The same neutral record but with a MOVED undetected count (base 43, HEAD 0):
+/// a survivor drop under the wrong marker, not neutrality. The gate must reject
+/// it — shape 4 requires base==HEAD, not base>0 -> 0.
+const _neutralRedCountMismatch = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral pure move
+
+**RED evidence (detection-neutral pure move):**
+
+- reassembled `zorphy/lib/src/placeholder.dart` byte-for-byte from pristine
+  HEAD → byte-identical (byte-exact reassembly vs pristine, no behaviour change)
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 43 (4.3%)` on the base; `Undetected Mutations: 0 (0.00%)` on HEAD
+- `dart test test/placeholder/placeholder_test.dart` → `All tests passed!`
+''';
+
+/// The same neutral record but with the green summary missing: the paired-test
+/// evidence is absent, so the record is incomplete. The gate must reject it.
+const _neutralRedNoGreen = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral pure move
+
+**RED evidence (detection-neutral pure move):**
+
+- reassembled `zorphy/lib/src/placeholder.dart` byte-for-byte from pristine
+  HEAD → byte-identical (byte-exact reassembly vs pristine, no behaviour change)
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 43 (4.3%)` on the base; `Undetected Mutations: 43 (4.3%)` on HEAD
+- `dart test test/placeholder/placeholder_test.dart` → (green summary not recorded)
+''';
+
+/// The neutral evidence under the PLAIN marker (no parenthetical). The
+/// parenthetical selects the shape, so this matches no shape and must be
+/// rejected — the #993 lesson generalized to shape 4.
+const _neutralRedPlainMarker = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral pure move
+
+**RED evidence:**
+
+- reassembled `zorphy/lib/src/placeholder.dart` byte-for-byte from pristine
+  HEAD → byte-identical (byte-exact reassembly vs pristine, no behaviour change)
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 43 (4.3%)` on the base; `Undetected Mutations: 43 (4.3%)` on HEAD
+- `dart test test/placeholder/placeholder_test.dart` → `All tests passed!`
+''';
+
+/// A detection-neutral pure move: `zorphy/lib/src/placeholder.dart` becomes a
+/// facade re-exporting the code moved into `placeholder/collections.dart` and
+/// `placeholder/core.dart`, with the shape-4 cycle-log [cycleLog]. No existing
+/// test is modified, so the unchanged-test lock holds.
+Map<String, String> _neutralPartitionHead(String cycleLog) => {
+  'zorphy/lib/src/placeholder.dart': "// facade\nexport 'placeholder/collections.dart';\nexport 'placeholder/core.dart';\n",
+  'zorphy/lib/src/placeholder/collections.dart': '// original part a\n',
+  'zorphy/lib/src/placeholder/core.dart': '// original part b\n',
+  'specs/142-v3-0-0-refactor/tdd/cycle-log.md': cycleLog,
+};
+
 void main() {
   group('TDD artifact gate (issue #392)', () {
     late Directory root;
@@ -1098,6 +1183,119 @@ exec "$realGrep" "\$@"
         0,
         reason:
             'a cycle-log under zorphy_annotation/specs/ must be recognized:\n$out',
+      );
+    });
+
+    test('a detection-neutral pure move with a valid neutral record PASSES (shape 4)', () {
+      // #1727: the gate had no shape for an honest detection-neutral pure move
+      // — no failing test, no survivor drop (base==HEAD), no analyze red — so
+      // it rejected a move that provably changed nothing. With shape 4 the
+      // lock-intact, byte-exact, base==HEAD record must pass. Before the shape-4
+      // fix this test is RED (the current gate rejects it); after, GREEN.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        _neutralPartitionHead(_neutralPureMoveRed),
+        'refactor: partition placeholder.dart (detection-neutral pure move)',
+      );
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a lock-intact, byte-exact, base==HEAD neutral-move record must '
+            'pass as shape 4:\n$out',
+      );
+    });
+
+    test('a detection-neutral record FAILS when the unchanged-test lock is broken', () {
+      // The lock is what stops a behaviour change hiding behind a neutral claim:
+      // modifying an existing (non-pair) test must break shape 4 even with the
+      // full neutral evidence present. Proves the new shape did not weaken gate.
+      final baseCommit = commit({
+        'zorphy/test/runtime/example_test.dart': '// original test\n',
+      }, 'chore: seed an existing test');
+      final head = commit({
+        ..._neutralPartitionHead(_neutralPureMoveRed),
+        'zorphy/test/runtime/example_test.dart': '// weakened test\n',
+      }, 'refactor: neutral move BUT weaken an existing test');
+
+      final result = runGate(baseCommit, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a modified existing test must break the lock and fail shape 4:\n$out',
+      );
+      expect(
+        out,
+        contains('unchanged-test lock is BROKEN'),
+        reason: 'the verdict must report the broken lock:\n$out',
+      );
+    });
+
+    test('a detection-neutral record with a MOVED undetected count FAILS', () {
+      // base 43 -> HEAD 0 is a survivor drop, not neutrality: shape 4 requires
+      // base==HEAD. A moved count must not be accepted as neutral.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        _neutralPartitionHead(_neutralRedCountMismatch),
+        'refactor: neutral move but counts moved 43 -> 0',
+      );
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a base!=HEAD undetected count is not neutrality and must fail:\n$out',
+      );
+    });
+
+    test('a detection-neutral record with no green paired-test summary FAILS', () {
+      // The record must carry paired-test green; a missing green summary is an
+      // incomplete record and must not pass.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        _neutralPartitionHead(_neutralRedNoGreen),
+        'refactor: neutral move but green summary missing',
+      );
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a neutral record without paired-test green must fail:\n$out',
+      );
+    });
+
+    test('a neutral record under the PLAIN marker FAILS (parenthetical selects shape 4)', () {
+      // The #993 lesson generalized: the marker parenthetical selects the shape,
+      // so neutral evidence under a plain `**RED evidence:` matches no shape and
+      // must be rejected with a verdict that names shape 4's parenthetical.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        _neutralPartitionHead(_neutralRedPlainMarker),
+        'refactor: neutral evidence under a plain marker',
+      );
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(result.exitCode, isNot(0), reason: out);
+      expect(
+        out,
+        contains('detection-neutral pure move'),
+        reason:
+            'the verdict must name shape 4\'s parenthetical that selects it:\n$out',
       );
     });
   });
