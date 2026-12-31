@@ -80,32 +80,35 @@ void main() {
       );
     });
 
-    test('fromwire_body.dart leaves only its irreducible/deferred templates (23)', () {
-      // Remaining 23 after this increment converts lines 190, 208 (`var rawMap
-      // = raw;` in both schemaVersion arms) and 275 (the ignored-field
-      // `violations.add`) to typed code_builder:
+    test('fromwire_body.dart leaves only its irreducible/deferred templates (24)',
+        () {
+      // Remaining 24 after this increment converts line 208 (`var rawMap =
+      // raw;` else-arm) and line 275 (the ignored-field `violations.add`) to
+      // typed code_builder. Line 190 is the multi-line schemaVersion envelope
+      // template and stays (formatting). The rest:
       //  - runtime-interpolated generated strings (148 `'$runtimeType'`,
       //    214 `'depth <= $maxDepth'`/`'depth $depth'`): no InterpolatedString
       //    node, and `+` drifts the golden text — irreducible;
       //  - multi-line blocks with hand-written indentation (33-76 dispatch,
-      //    135 brace-less if, 226 intent guard, 253-269 strict mode, 298 inline
-      //    if-block): the emitter's block/brace formatting does not reproduce
-      //    the templates' exact bytes — irreducible-for-byte-identical;
+      //    135 brace-less if, 190 envelope, 226 intent guard, 253-269 strict
+      //    mode, 298/303 inline if-block): the emitter's block/brace formatting
+      //    does not reproduce the templates' exact bytes — irreducible-for-
+      //    byte-identical;
       //  - line 32 (tag declaration): the typed `declareFinal`+type double-
       //    spaces and `index()` multilines the brackets in this position
       //    (measured golden diff: `final  Object?  tag = raw  [\n'kind'\n];`),
       //    so it does not convert byte-identically this slice — deferred;
-      //  - lines 78/342 (`return BoundaryErr<T>`/`BoundaryOk<T>(...)`): single
-      //    statements but their type argument is a possibly-generic resultType,
-      //    which the 4.13 invoke typeArguments (List<Reference>) cannot express
-      //    in one construction — deferred.
+      //  - lines 78/342/347 (`return BoundaryErr<T>`/`BoundaryOk<T>(...)`):
+      //    single statements but their type argument is a possibly-generic
+      //    resultType, which the 4.13 invoke typeArguments (List<Reference>)
+      //    cannot express in one construction — deferred.
       expect(
         _countRawCode('boundary_codec_emitter/fromwire_body.dart'),
-        23,
+        24,
         reason:
             'fromwire_body.dart raw Code( count is '
             '${_countRawCode('boundary_codec_emitter/fromwire_body.dart')}, '
-            'expected 23 after converting 190/208/275 (see the test header).',
+            'expected 24 after converting 208/275 (see the test header).',
       );
     });
   });

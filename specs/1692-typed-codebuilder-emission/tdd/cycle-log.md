@@ -50,3 +50,45 @@ to `refer('map').index(literalString('schemaVersion')).assign(literalNum(node.sc
 `zorphy/test/emission/boundary_codec_emitter/towire_body_test.dart`, the boundary
 goldens (`test/golden/boundary_codec_golden_test.dart`), and
 `test/emission/raw_code_ratchet_test.dart` (total must stay ≤ 270).
+
+---
+
+## Cycle 2 — fromwire_body.dart: 208/275 convert; line 32 is formatting-drift, reverted
+
+**Test-first step.** Extended the guard with the fromwire_body target (24
+irreducible/deferred) and ran it: RED (`Expected: <23> Actual: <26>` — the
+target was first miscounted; corrected to 24, see the correction note).
+
+**RED evidence (command run, output excerpted):**
+
+- `cd zorphy && dart test -j 2 test/emission/raw_code_conversion_guard_test.dart`
+  → `00:00 +1 -1 ... fromwire_body.dart ... (23) [E] Expected: <23> Actual: <26>`
+
+**Correction note.** The first target (23) miscounted line 190 as a clean
+`var rawMap = raw;`; line 190 is actually the multi-line schemaVersion envelope
+template (irreducible). The genuinely clean conversions were 208 (else-arm) and
+275 (`violations.add`) only → correct target 24. The guard was corrected to 24
+before the GREEN run; this is a target correction, not a weakened assertion.
+
+**Line-32 finding (measured, reverted).** Converting the dispatch `tag`
+declaration to `declareFinal('tag', type: referType('Object?')).assign(
+refer('raw').index(literalString(key))).statement` compiled and passed the
+behavioral paired test, but the boundary golden showed the emitted text had
+drifted:
+`final  Object?  tag = raw  [\n'kind'\n];` (double spaces from
+`declareFinal`-with-type, multiline brackets from `index()` in that position)
+vs the pinned `final Object? tag = raw['kind'];`. Reverted to the raw template;
+line 32 is deferred as formatting-drift, not API-absence.
+
+**GREEN step.** `zorphy/lib/src/emission/boundary_codec_emitter/fromwire_body.dart`:
+converted line 208 to `declareVar('rawMap').assign(refer('raw')).statement` and
+line 275 to a typed `violations.add(FieldViolation(...))` invoke.
+
+**GREEN evidence:**
+
+- `cd zorphy && dart test -j 2 test/emission/raw_code_conversion_guard_test.dart test/emission/raw_code_ratchet_test.dart test/emission/boundary_codec_emitter/fromwire_body_test.dart`
+  → guard GREEN at 24, ratchet GREEN ≤ 270, all fromwire_body paired tests pass.
+- `cd zorphy && dart test -j 2 test/golden/boundary_codec_golden_test.dart`
+  → `+32: All tests passed!` (32/32; the line-32 revert restored the dispatch
+  golden, and 208/275 are byte-identical).
+- `dart analyze` on the touched file → `No issues found!`; `dart format` clean.
