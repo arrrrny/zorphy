@@ -76,13 +76,13 @@ void main() {
     });
 
     test('a target outside the hierarchy fails loudly', () {
-      final dynamic patch = SystemEventPatch(source: PatchValue.set('x'));
+      final patch = SystemEventPatch(source: PatchValue.set('x'));
       expect(
-        () => patch.apply(_Stranger(id: 's') as dynamic),
+        () => patch.apply(_Stranger(id: 's') as SystemEvent),
         throwsA(isA<TypeError>()),
         reason:
-            'apply is narrowed to SystemEvent, so an alien target is refused '
-            'before the leaf dispatch',
+            'an alien target cannot be passed to the SystemEvent-narrowed '
+            'apply and is rejected with TypeError',
       );
     });
   });
