@@ -30,7 +30,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..name = 'typeName'
           ..type = MethodType.getter
           ..returns = referType('String')
-          ..body = literalString(name).returned.statement;
+          ..body = literalString(name, raw: true).returned.statement;
       }),
     );
 
@@ -120,7 +120,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..body = literalMap(
             {
               for (final key in keyFields)
-                literalString(key): refer('entity').property(key),
+                literalString(key, raw: true): refer('entity').property(key),
             },
             referType('String'),
             referType('Object?'),
@@ -164,8 +164,10 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           )
           ..body = keyFields
               .map(
-                (key) => refer('_keySegment')
-                    .call([literalString(key), refer('entity').property(key)]),
+                (key) => refer('_keySegment').call([
+                  literalString(key, raw: true),
+                  refer('entity').property(key),
+                ]),
               )
               .reduce((a, b) => a.operatorAdd(b))
               .returned
