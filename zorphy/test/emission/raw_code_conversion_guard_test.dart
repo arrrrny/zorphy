@@ -111,8 +111,19 @@ void main() {
       );
     });
 
-    test('sections_a.dart leaves only its irreducible/deferred templates (5)', () {
-      // Remaining 5 after this increment converts line 100 (`return
+    test('sections_a.dart leaves only its irreducible/deferred templates (7)', () {
+      // Remaining 7: the original 5 (85 principalKeyFields, 143 validateKey,
+      // 194 _keySegment, 218/257 keyDigestOf/keyComponent) PLUS the two
+      // $-escape templates added for zorphy#534 — the encodeKey map and the
+      // keyDigest map. Both build their string keys with `dartStringLiteral`
+      // inside a `Code(...)` template because code_builder 4.13.0's
+      // `literalString` leaves a `$`-bearing key raw (`'$price'`), and the
+      // pinned version exposes no typed string-literal escaper — the same
+      // deferred idiom as keyDigestOf/keyComponent, which this list already
+      // accepts. Raising this ratchet is the accepted cost of the #534 fix;
+      // converting these two to typed nodes needs the same clean typed rebuild
+      // the keyDigestOf/keyComponent sites are deferred to.
+      // Remaining 7 after this increment converts line 100 (`return
       // principalKeyFields.single;`):
       //  - 85 principalKeyFields: the elements are the `fieldDescriptor`
       //    String-seam's rendered text (a String Function, sections_a.dart:17)
@@ -128,13 +139,18 @@ void main() {
       //    a throw-if/switch or a `+`-chain; deferred this slice pending a
       //    clean typed rebuild verified against the descriptor goldens
       //    (emitter block/switch formatting risk).
+      //  - the #534 encodeKey map and keyDigest map (added in fec4066b):
+      //    `dartStringLiteral` inside a `Code(...)` template — code_builder
+      //    4.13.0 `literalString` leaves `$` keys raw and exposes no typed
+      //    escaper; same deferred idiom as keyDigestOf/keyComponent above.
       expect(
         _countRawCode('entity_descriptor_generator/sections_a.dart'),
-        5,
+        7,
         reason:
             'sections_a.dart raw Code( count is '
             '${_countRawCode('entity_descriptor_generator/sections_a.dart')}, '
-            'expected 5 after converting 100 (see the test header).',
+            'expected 7 (5 irreducible + the two #534 dollar-escape templates) '
+            'after converting 100 (see the test header).',
       );
     });
   });
