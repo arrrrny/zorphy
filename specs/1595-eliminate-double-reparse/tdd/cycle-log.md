@@ -44,7 +44,7 @@ The flipped operator is caught by the new regression — the changed operator is
 asserted, so no mutant on it survives. (Working tree restored to the fix
 immediately after; `git diff HEAD` on the file was empty again.)
 
-## Cycle 2 — RED evidence (behaviour-preserving): full-file sweep, base vs head
+## Cycle 2 — **RED evidence (behaviour-preserving):** full-file sweep, base vs head
 
 Line-scoped mutation on the changed source, `zorphy/lib/src/cli/entity_creator.dart`,
 with the entity_creator tests (base: original tests; head: original + the new
