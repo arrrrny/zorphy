@@ -24,6 +24,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
   visibleForOverriding (static const getter: Object)
   visibleForTesting (static const getter: Object)
   zorphyWireMaxDepth (static const getter: int = 64)
+  readField (function: TValue Function<TEntity, TValue>(Field<TEntity, TValue>, TEntity))
   zorphyCollectionEquals (function: bool Function(Object?, Object?))
   zorphyCollectionHash (function: int Function(Object?))
   zorphyConflictPath (function: String? Function(String, String))
@@ -273,7 +274,6 @@ package:zorphy_annotation/zorphy_annotation.dart:
     isNotEmpty (getter: bool)
     patchMap (getter: Map<TEnum, Object?>)
     composePatches (method: ZorphyPatch<TEntity> Function(ZorphyPatch<TEntity>))
-    conflictingPaths (method: Set<String> Function(PatchBase<TEntity, TEnum>))
     toPatch (method: Map<TEnum, Object?> Function())
     toWire (method: Map<String, Object?> Function())
     wireNameFor (method: String Function(TEnum))
@@ -770,6 +770,7 @@ package:zorphy_annotation/zorphy_annotation.dart:
   ZorphyStringFieldX (extension on ZorphyField<T, String>):
     contains (method: ZorphyFilter<T> Function(String, {bool caseSensitive = true}))
     startsWith (method: ZorphyFilter<T> Function(String))
+  ZorphyDescriptorField (type alias<TEntity, TValue> for Field<TEntity, TValue>)
 package:zorphy_annotation/zorphy.dart:
   awaitNotRequired (see above)
   doNotStore (see above)
@@ -794,6 +795,7 @@ package:zorphy_annotation/zorphy.dart:
   visibleForOverriding (see above)
   visibleForTesting (see above)
   zorphyWireMaxDepth (see above)
+  readField (see above)
   zorphyCollectionEquals (see above)
   zorphyCollectionHash (see above)
   zorphyConflictPath (see above)
@@ -905,6 +907,7 @@ package:zorphy_annotation/zorphy.dart:
   ZorphyQueryIterableExt (see above)
   ZorphySingleKeyDescriptorDigest (see above)
   ZorphyStringFieldX (see above)
+  ZorphyDescriptorField (see above)
 dart:core:
   Comparable (referenced)
   DateTime (referenced)

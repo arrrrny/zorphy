@@ -21,21 +21,6 @@ class _ZorphySharedPartBuilder extends Builder {
 
   @override
   Future<void> build(BuildStep buildStep) async {
-    // Route zorphy's `package:logging` diagnostics into the build log. With
-    // hierarchical logging off (the default), a non-root logger publishes to
-    // `Logger.root`, and build_runner only listens on its own `log` zone
-    // logger — without this bridge the emitter/parser warnings would never
-    // reach `zorphy build` output (#1276). Filtered to zorphy's own loggers so
-    // the subscription cannot swallow another package's records, and
-    // cancelled in `finally` so even a failing step leaves no listener behind.
-    //
-    // The forward is DEFERRED: `Logger.root` dispatches on a synchronous
-    // broadcast controller, and build_runner's line-by-line display logs the
-    // message back to `Logger.root` from inside that dispatch. Forwarding
-    // inline would add to a firing controller and raise
-    // `Cannot fire new event. Controller is already firing an event`
-    // (review finding on #1276). The queued forwards are drained before the
-    // step settles so no warning is dropped.
     final pendingForwards = <Future<void>>[];
     final logSubscription = Logger.root.onRecord
         .where((record) => record.loggerName.startsWith('zorphy.'))
@@ -59,62 +44,19 @@ class _ZorphySharedPartBuilder extends Builder {
     }
   }
 
-  // #1383: hierarchy-component helpers; _PkgGraph is top-level at the end of this file.
-
-  // #1438: keyed on the analysis SESSION object — `session.toString()` is a
-  // constant ("Instance of 'AnalysisSessionImpl'"), so the old string key never
-  // invalidated across sessions and leaked/stale. The value maps package root
-  // -> graph, preserving the per-root dimension of the old key.
   static Expando<Map<String, _PkgGraph>> _packageGraphCache = Expando();
 
-  /// The input package's library graph, enumerated ONCE per
-  /// (session, package root): every non-generated `.dart` under `lib/` plus the
-  /// input library when it lives outside `lib/` (a `test/`/`bin/` input), with
-  /// reverse-import edges built from the analyzer's resolved imports (no URI
-  /// string comparison — so the graph edges are scheme-correct by
-  /// construction). Cached per (session, root).
-  ///
-  /// #1439: this unifies the old `_packageGraph` (#1383) and `_packageLibraries`
-  /// (#1399) into ONE helper — the old two walked the package twice per build
-  /// step, the second without generated-part filtering or caching. The input is
-  /// added when it is outside `lib/` (the old `_packageLibraries` bailed entirely
-  /// on non-`package:` URIs, silently dropping the #1399 fix for `test/`
-  /// inputs).
-  Future<_PkgGraph> _packageGraph(
-    BuildStep buildStep,
-    LibraryElement inputLibrary,
-  ) async {
-    final packageName = buildStep.inputId.package;
-    final rootPath = (await _BuilderCoreSupport._packageRoot(
-      buildStep,
-      packageName,
-    ))?.replaceAll(RegExp(r'/+$'), '');
-    if (rootPath == null) {
-      // Unresolvable package root: degrade to the downstream-only closure.
-      return _PkgGraph(const <LibraryElement>[], const {}, const {});
-    }
-    final perRoot = _packageGraphCache[inputLibrary.session] ??=
-        <String, _PkgGraph>{};
-    final cached = perRoot[rootPath];
-    if (cached != null) return cached;
-    final base = await _BuilderCoreSupport._enumerateLibGraph(
-      buildStep,
-      packageName,
-      rootPath,
-    );
-    perRoot[rootPath] = base;
-    // The input is normally under lib/ (in the cached graph). A test/ or bin/
-    // input is not: add it to a per-call graph so its hierarchy still resolves.
-    if (base.libraries.contains(inputLibrary)) return base;
-    return _BuilderCoreSupport._withLibrary(
-      base,
-      inputLibrary,
-      buildStep,
-      packageName,
-      rootPath,
-    );
-  }
+  static final Map<String, _CachedIr> _irCache = {};
+  static final Map<String, ArchetypeLibraryIr> _libraryIrCache = {};
+  static Object? _irCacheKey;
 
+  @visibleForTesting
+  static int irCacheLimit = 128;
+  @visibleForTesting
+  static int libraryIrCacheLimit = 512;
+}
+
+extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
   Future<void> _build(BuildStep buildStep) async {
     final resolver = buildStep.resolver;
     if (!await resolver.isLibrary(buildStep.inputId)) return;
@@ -140,10 +82,7 @@ class _ZorphySharedPartBuilder extends Builder {
       buildStep.inputId.package,
     );
     final graph = await _packageGraph(buildStep, inputLibrary);
-    final libraries = _BuilderCoreSupport._hierarchyComponent(
-      graph,
-      downstream,
-    );
+    final libraries = _hierarchyComponent(graph, downstream);
     final ir = await resolveWithCache(buildStep, libraries, inputLibrary);
     if (ir.hasErrors) {
       throw InvalidGenerationSourceError(
@@ -238,10 +177,6 @@ class _ZorphySharedPartBuilder extends Builder {
     // and analyzer 14.8.0's fragment API exposes no part URI (the DirectiveUri
     // is empty and LibraryFragment has no `uri`), so only the AST can read the
     // declared part regardless of whether the file exists.
-    final expectedPartName = libraryFileName.replaceFirst(
-      RegExp(r'\.dart$'),
-      '.zorphy.dart',
-    );
     final inputUri = inputLibrary.uri;
     final lastDot = inputUri.path.lastIndexOf('.');
     final expectedPartUri = lastDot < 0
@@ -254,37 +189,27 @@ class _ZorphySharedPartBuilder extends Builder {
     // smoke in the downstream-compat gate) cannot inspect declarations at all,
     // so there is nothing to refuse — but we also must not crash on such a
     // resolver. Any other error from resolving the unit propagates (fail loudly).
-    var declaresPart = false;
-    var canInspect = false;
+    // #1587: keep the resolved AST so the part-directive check reuses the
+    // already-parsed directives instead of re-reading the source from disk.
+    CompilationUnit? compilationUnit;
     try {
-      final compilationUnit = await buildStep.resolver.compilationUnitFor(
+      compilationUnit = await buildStep.resolver.compilationUnitFor(
         buildStep.inputId,
       );
-      canInspect = true;
-      for (final directive in compilationUnit.directives) {
-        final uriString = directive is PartDirective
-            ? directive.uri.stringValue
-            : null;
-        if (uriString != null &&
-            inputUri.resolve(uriString) == expectedPartUri) {
-          declaresPart = true;
-          break;
-        }
-      }
     } on UnsupportedError catch (_) {
       // UnimplementedError is a subtype of UnsupportedError, so this covers a
       // resolver with no AST inspection (e.g. an emitter-smoke stub) — there
-      // is nothing to refuse. Any other error from resolving the unit
+      // is no AST to reuse. Any other error from resolving the unit
       // propagates (fail loudly).
-      canInspect = false;
+      compilationUnit = null;
     }
-    if (canInspect && !declaresPart) {
-      throw InvalidGenerationSourceError(
-        'Library $libraryFileName is built by zorphy but does not declare '
-        "'part $expectedPartName;' --> fix: add the part directive to the "
-        'library and re-run build_runner.',
-      );
-    }
+    await _validatePartDirective(
+      buildStep,
+      outputId,
+      compilationUnit,
+      inputUri,
+      expectedPartUri,
+    );
 
     // Pin the format width in the emitted file itself (#585). The builder
     // formats at the default width (80); a consumer whose formatter config
@@ -313,124 +238,66 @@ class _ZorphySharedPartBuilder extends Builder {
       languageVersion: languageVersion,
       trailingCommas: trailingCommas,
     );
-    // #1439: validate the generated part is wired into its input (the input
-    // must declare `part '<generated>';`); log a warning via package:logging
-    // if it is not (an orphan part would not be included). Skips silently when
-    // the resolver cannot hand back the AST (test harnesses).
-    await _BuilderCoreSupport._validatePartDirective(buildStep, outputId);
+    // #1587: the part-directive check ran before the source was assembled
+    // (above) — it throws when the AST is available and the part is missing,
+    // and warns when it is not — so the emitted part is now written.
     await buildStep.writeAsString(outputId, source);
   }
 
-  /// The input library's same-package closure: [root] plus every library it
-  /// (transitively) imports or re-exports within the same package.
-  ///
-  /// #1439: scheme-aware package identity. The old code compared
-  /// `uri.pathSegments.first`, which for a `file:` URI is the first PATH
-  /// segment (`'Users'` for `file:///Users/...`) — matching unrelated packages
-  /// and dropping same-package `package:` imports. Now a `package:` target
-  /// matches when its package segment equals [packageName] (from
-  /// `buildStep.inputId.package`), and a `file:` target (a relative import) is
-  /// same-package by construction.
-  List<LibraryElement> _samePackageClosure(
-    LibraryElement root,
-    String packageName,
-  ) {
-    bool isSamePackage(LibraryElement lib) {
-      final uri = lib.uri;
-      if (uri.scheme == 'package') {
-        return uri.pathSegments.isNotEmpty &&
-            uri.pathSegments.first == packageName;
-      }
-      // A relative (file:) import stays within the importing package.
-      return uri.scheme == 'file';
-    }
-
-    final seen = <LibraryElement>{root};
-    final pending = <LibraryElement>[root];
-    final result = <LibraryElement>[];
-
-    while (pending.isNotEmpty) {
-      final library = pending.removeLast();
-      result.add(library);
-      for (final fragment in library.fragments) {
-        // Both edges: a type is nameable through an import OR an export
-        // (a barrel library re-exports the declaring library), and leaving
-        // exports out drops a sibling-declared wire type from the closure.
-        // The edge is library-granular and deliberately ignores `show`/`hide`:
-        // a hidden name is not the only name an export can carry, so dropping
-        // the library would lose the names it does expose. The combinator
-        // filter runs per NAME instead, in [visibleNodeNames].
-        final reachable = <LibraryElement?>[
-          for (final imported in fragment.libraryImports)
-            imported.importedLibrary,
-          for (final exported in fragment.libraryExports)
-            exported.exportedLibrary,
-        ];
-        for (final target in reachable) {
-          if (target == null) continue;
-          if (!isSamePackage(target)) continue;
-          if (seen.add(target)) pending.add(target);
+  /// Ensures the input library declares a part directive for [outputId],
+  /// reusing the already-parsed AST when one is available. #1587: when
+  /// [compilationUnit] is present the directives are read from the AST (each
+  /// part URI resolved against [inputUri] and compared to [expectedPartUri])
+  /// and the source is NEVER re-read from disk — a missing part throws, since
+  /// an emitted part that nothing imports would be an orphan. Only when no AST
+  /// is available (a resolver stub that cannot expose the compilation unit)
+  /// does it fall back to reading the source and logging a warning, so the
+  /// no-AST harness path keeps its old behavior. Fails a build (rather than
+  /// warning) on the AST path so the strict wiring guarantee from #1439 holds.
+  Future<void> _validatePartDirective(
+    BuildStep buildStep,
+    AssetId outputId,
+    CompilationUnit? compilationUnit,
+    Uri inputUri,
+    Uri expectedPartUri,
+  ) async {
+    final generatedName = outputId.pathSegments.last;
+    final libraryFileName = buildStep.inputId.pathSegments.last;
+    if (compilationUnit != null) {
+      for (final directive in compilationUnit.directives) {
+        final uriString = directive is PartDirective
+            ? directive.uri.stringValue
+            : null;
+        if (uriString != null &&
+            inputUri.resolve(uriString) == expectedPartUri) {
+          return; // declared in the parsed AST — no disk read
         }
       }
+      throw InvalidGenerationSourceError(
+        'Library $libraryFileName is built by zorphy but does not declare '
+        "'part $generatedName;' --> fix: add the part directive to the "
+        'library and re-run build_runner.',
+      );
     }
-    return result;
+    // No AST available: fall back to reading the source (nothing parsed to
+    // reuse) and warn if the part directive is absent.
+    String source;
+    try {
+      source = await buildStep.readAsString(buildStep.inputId);
+    } on Object catch (_) {
+      return;
+    }
+    if (source.isEmpty) return; // harness stub; nothing to check against
+    final partDirective = RegExp(
+      "part\\s+['\"][^'\"]*${RegExp.escape(generatedName)}[^'\"]*['\"]",
+    );
+    if (!partDirective.hasMatch(source)) {
+      log.warning(
+        'zorphy: input library does not declare a part for the generated '
+        '$generatedName; the emitted part may be an orphan and not included.',
+      );
+    }
   }
-
-  // arrrrny/zorphy#1399: the forward import closure cannot reach a
-  // cross-library CHILD (a child imports its parent; the parent does not
-  // import the child), so a parent built from the closure alone is emitted
-  // as a finalized leaf with no chaining constructor — invalid Dart 3 when
-  // the child in another library extends it. Enumerate the whole package and
-  // resolve it as ONE graph so the class emitter sees every child and can
-  // choose a valid cross-library modifier. Every other emitter keeps the
-  // forward-closure graph ([localIr]); only class emission uses this.
-  /// The input library's topmost nodes in [ir]: the local nodes whose parent is
-  /// declared outside the input library (or null), using [ir]'s node objects.
-  /// Single implementation — the old inline copy in `_build` is gone (#1439).
-  List<ZorphyNodeIr> _topmostLocalRoots(
-    PolymorphicIr ir,
-    LibraryElement inputLibrary,
-  ) {
-    final prefix = '${inputLibrary.uri.toString()}#';
-    bool isLocal(ZorphyNodeIr node) => node.qualifiedName.startsWith(prefix);
-    final roots = <ZorphyNodeIr>[];
-    for (final root in ir.roots) {
-      void collect(ZorphyNodeIr node, ZorphyNodeIr? parent) {
-        if (isLocal(node)) {
-          if (parent == null || !isLocal(parent)) roots.add(node);
-        }
-        for (final child in node.directSubTypes) {
-          collect(child, node);
-        }
-      }
-
-      collect(root, null);
-    }
-    return roots;
-  }
-
-  /// Final root graphs retained for incremental rebuilds.
-  ///
-  /// The cached [PolymorphicIr] graph is shared READ-ONLY across build steps:
-  /// [build] wraps `ir.nodes` in a fresh `localIr` and never mutates the cached
-  /// nodes or node map, so a future consumer must treat cached entries as
-  /// immutable to avoid leaking mutations across libraries.
-  static final Map<String, _CachedIr> _irCache = {};
-
-  /// Parsed declarations reused across libraries that import the same base.
-  static final Map<String, ArchetypeLibraryIr> _libraryIrCache = {};
-
-  /// The session (or, sessionless, the root) the retained entries belong to.
-  static Object? _irCacheKey;
-
-  /// Bound retained graphs; clearing only sacrifices a cache hit.
-  ///
-  /// Test-visible: a unit test lowers a bound to drive the eviction branch
-  /// without materializing 128 real resolutions.
-  @visibleForTesting
-  static int irCacheLimit = 128;
-  @visibleForTesting
-  static int libraryIrCacheLimit = 512;
 
   @visibleForTesting
   Future<PolymorphicIr> resolveWithCache(
@@ -439,16 +306,20 @@ class _ZorphySharedPartBuilder extends Builder {
     LibraryElement root,
   ) async {
     final Object session = root.session;
-    if (!_BuilderCoreSupport._cacheValidFor(session, root, _irCacheKey)) {
-      _irCacheKey = session;
-      _irCache.clear();
-      _libraryIrCache.clear();
+    if (!_BuilderCoreSupport._cacheValidFor(
+      session,
+      root,
+      _ZorphySharedPartBuilder._irCacheKey,
+    )) {
+      _ZorphySharedPartBuilder._irCacheKey = session;
+      _ZorphySharedPartBuilder._irCache.clear();
+      _ZorphySharedPartBuilder._libraryIrCache.clear();
     }
 
     final libraryKeys = <String, LibraryElement>{};
     final key = await _closureDigestKey(buildStep, libraries, libraryKeys);
     if (key != null) {
-      final cached = _irCache[key];
+      final cached = _ZorphySharedPartBuilder._irCache[key];
       if (cached != null &&
           _sameLibraryIdentities(cached.libraries, libraries)) {
         return cached.ir;
@@ -461,8 +332,14 @@ class _ZorphySharedPartBuilder extends Builder {
       parsedLibraries: parsed,
     );
     if (key != null) {
-      if (_irCache.length >= irCacheLimit) _irCache.clear();
-      _irCache[key] = _CachedIr(ir, List.unmodifiable(libraries));
+      if (_ZorphySharedPartBuilder._irCache.length >=
+          _ZorphySharedPartBuilder.irCacheLimit) {
+        _ZorphySharedPartBuilder._irCache.clear();
+      }
+      _ZorphySharedPartBuilder._irCache[key] = _CachedIr(
+        ir,
+        List.unmodifiable(libraries),
+      );
     }
     return ir;
   }
@@ -481,16 +358,17 @@ class _ZorphySharedPartBuilder extends Builder {
   ) {
     final parsed = <LibraryElement, ArchetypeLibraryIr>{};
     for (final entry in libraryKeys.entries) {
-      final cached = _libraryIrCache[entry.key];
+      final cached = _ZorphySharedPartBuilder._libraryIrCache[entry.key];
       if (cached != null && identical(cached.library, entry.value)) {
         parsed[entry.value] = cached;
         continue;
       }
       final value = ArchetypeParser.parseLibrary(entry.value);
-      if (_libraryIrCache.length >= libraryIrCacheLimit) {
-        _libraryIrCache.clear();
+      if (_ZorphySharedPartBuilder._libraryIrCache.length >=
+          _ZorphySharedPartBuilder.libraryIrCacheLimit) {
+        _ZorphySharedPartBuilder._libraryIrCache.clear();
       }
-      _libraryIrCache[entry.key] = value;
+      _ZorphySharedPartBuilder._libraryIrCache[entry.key] = value;
       parsed[entry.value] = value;
     }
     return parsed;
@@ -522,19 +400,4 @@ class _ZorphySharedPartBuilder extends Builder {
     parts.sort();
     return parts.join('|');
   }
-}
-
-/// #1383: the input package's full library set plus reverse import edges,
-/// enumerated once per (analysis session, package root) and cached.
-class _PkgGraph {
-  _PkgGraph(this.libraries, this.importers, this.exporters);
-  final List<LibraryElement> libraries;
-
-  /// Reverse import edges: importers[target] = same-package libraries importing target.
-  final Map<LibraryElement, List<LibraryElement>> importers;
-
-  /// Reverse export edges: exporters[target] = same-package libraries that
-  /// re-export target. The hierarchy closure walks these too so a library
-  /// reached only through an export-only barrel is not dropped (#1485).
-  final Map<LibraryElement, List<LibraryElement>> exporters;
 }

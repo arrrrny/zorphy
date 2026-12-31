@@ -377,6 +377,156 @@ dependencies:
     });
   });
 
+  group('validate confines sourceDirs to the workspace root (issue 1557)', () {
+    late Directory root;
+    late Directory work; // the workspace root and the `directory` argument
+    late Directory
+    outside; // escape target: a sibling of work, outside the root
+
+    /// A minimal package in [dir] carrying one entity, so a scan that reaches
+    /// [dir] reports it by name.
+    void pkgWithEntity(Directory dir, String entityName) {
+      File('${dir.path}/pubspec.yaml').writeAsStringSync('''
+name: confine_pkg
+dependencies:
+  zorphy: any
+  zorphy_annotation: any
+''');
+      Directory('${dir.path}/lib').createSync();
+      File('${dir.path}/lib/${entityName.toLowerCase()}.dart')
+          .writeAsStringSync('@ZorphyEntity()\nclass $entityName {}\n');
+    }
+
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp('zorphy_mt_1557_');
+      work = Directory('${root.path}/work')..createSync();
+      outside = Directory('${root.path}/outside')..createSync();
+      pkgWithEntity(work, 'InsideEntity');
+      pkgWithEntity(outside, 'OutsideEntity');
+      server.workspaceRootOverride = work.path;
+    });
+
+    tearDown(() async {
+      server.workspaceRootOverride = null;
+      await root.delete(recursive: true);
+    });
+
+    test('rejects an absolute sourceDirs outside the workspace and never scans it', () async {
+      // Unfixed, ProjectValidator does p.join(projectDir, <abs>) which resets
+      // to the absolute path and scans the outside tree. The fix confines each
+      // effectiveSourceDirs entry before the scanner runs.
+      final response = await _callTool('validate', {
+        'directory': work.path,
+        'sourceDirs': [outside.path],
+      });
+      expect(_isError(response), isTrue, reason: _text(response));
+      expect(
+        _text(response),
+        contains('sourceDirs'),
+        reason: 'the rejection must name the confined argument',
+      );
+      expect(
+        _text(response),
+        isNot(contains('OutsideEntity')),
+        reason: 'the outside directory must not be scanned',
+      );
+    });
+
+    test(
+      'rejects a ../ traversal in sourceDirs that escapes the workspace',
+      () async {
+        final response = await _callTool('validate', {
+          'directory': work.path,
+          'sourceDirs': ['../outside'],
+        });
+        expect(_isError(response), isTrue, reason: _text(response));
+        expect(
+          _text(response),
+          contains('sourceDirs'),
+          reason: 'the rejection must name the confined argument',
+        );
+        expect(
+          _text(response),
+          isNot(contains('OutsideEntity')),
+          reason: 'the traversal target must not be scanned',
+        );
+      },
+    );
+
+    test('rejects a sourceDirs symlink that escapes the workspace', () async {
+      // Pass the symlink itself, not its resolved target (the adversarial input).
+      Link('${work.path}/escape').createSync(outside.path);
+      final response = await _callTool('validate', {
+        'directory': work.path,
+        'sourceDirs': ['escape'],
+      });
+      expect(_isError(response), isTrue, reason: _text(response));
+      expect(
+        _text(response),
+        contains('sourceDirs'),
+        reason: 'the rejection must name the confined argument',
+      );
+      expect(
+        _text(response),
+        isNot(contains('OutsideEntity')),
+        reason: 'nothing outside the workspace may be scanned',
+      );
+    });
+
+    test('still accepts valid workspace-relative sourceDirs (AC2)', () async {
+      Directory('${work.path}/sub').createSync();
+      File('${work.path}/sub/inner.dart')
+          .writeAsStringSync('@ZorphyEntity()\nclass InnerEntity {}\n');
+      final ok = await _callTool('validate', {
+        'directory': work.path,
+        'sourceDirs': ['lib', 'sub'],
+      });
+      expect(_isError(ok), isFalse, reason: _text(ok));
+      expect(_text(ok), contains('InsideEntity'), reason: _text(ok));
+      expect(_text(ok), contains('InnerEntity'), reason: _text(ok));
+
+      // Negative control: a symlink INSIDE the workspace pointing INSIDE is
+      // accepted by confinement — the fix must not over-block it.
+      Link('${work.path}/innerlink').createSync('${work.path}/sub');
+      final linked = await _callTool('validate', {
+        'directory': work.path,
+        'sourceDirs': ['innerlink'],
+      });
+      expect(_isError(linked), isFalse, reason: _text(linked));
+    });
+
+    test('resolves sourceDirs against the directory argument (pins the confinement join)', () async {
+      // directory is a subdir of the workspace root, and confinement is
+      // against the root via p.join(directory, dir). A sourceDir that escapes
+      // the subdir but stays inside the root is therefore accepted, while one
+      // that escapes the root is still rejected. Dropping the join would confine
+      // against the root and falsely reject the first case.
+      Directory('${work.path}/a').createSync();
+      Directory('${work.path}/b').createSync();
+      File('${work.path}/a/pubspec.yaml')
+          .writeAsStringSync('name: a\nenvironment:\n  sdk: ^3.0.0\n');
+      File('${work.path}/b/sibling.dart')
+          .writeAsStringSync('@ZorphyEntity()\nclass SiblingEntity {}\n');
+      final ok = await _callTool('validate', {
+        'directory': '${work.path}/a',
+        'sourceDirs': ['../b'], // work/a/../b = work/b, inside the root
+      });
+      expect(_isError(ok), isFalse, reason: _text(ok));
+      expect(_text(ok), contains('SiblingEntity'), reason: _text(ok));
+
+      final escaped = await _callTool('validate', {
+        'directory': '${work.path}/a',
+        'sourceDirs': ['../../outside'], // work/a/../../outside = root/outside
+      });
+      expect(_isError(escaped), isTrue, reason: _text(escaped));
+      expect(
+        _text(escaped),
+        isNot(contains('OutsideEntity')),
+        reason: 'the escaped directory must not be scanned',
+      );
+    });
+  });
+
   group('create_entity_from_json sample mode prefixNested', () {
     late Directory workdir;
 

@@ -213,14 +213,20 @@ sealed class ZorphyFilter<T> {
   /// original always yields the same view, so cycle detection by identity also
   /// catches an untyped `Map<dynamic, dynamic>` child that references itself
   /// (issue #1444 — the old `is Map<String, Object?>` check skipped it).
+  ///
+  /// Each distinct node is validated once: a `visited` set short-circuits
+  /// already-validated subgraphs, so a shared diamond DAG costs O(V + E) in
+  /// this walk instead of re-traversing shared branches exponentially (#1549).
   static void _checkNestedWire(Map<String, Object?> wire, int maxDepth) {
     final views = <Object, Map<String, Object?>>{};
+    final visited = <Map<String, Object?>>{};
     final pending = <(Map<String, Object?>, int, bool)>[(wire, 0, false)];
     final onPath = <Map<String, Object?>>{};
     while (pending.isNotEmpty) {
       final (node, depth, leaving) = pending.removeLast();
       if (leaving) {
         onPath.remove(node);
+        visited.add(node);
         continue;
       }
       if (depth > maxDepth) {
@@ -229,9 +235,11 @@ sealed class ZorphyFilter<T> {
           'the nested filter exceeds the remaining maxDepth $maxDepth',
         );
       }
-      if (!onPath.add(node)) {
+      if (onPath.contains(node)) {
         throw _badWire(node, 'the filter wire is cyclic');
       }
+      if (visited.contains(node)) continue; // validated once — do not re-walk
+      onPath.add(node);
       pending.add((node, depth, true));
       for (final child in _wireChildren(node, views)) {
         pending.add((child, depth + 1, false));

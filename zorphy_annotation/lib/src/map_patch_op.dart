@@ -73,10 +73,10 @@ final class MapPut<K, V> extends MapPatchOp<K, V> {
       other is MapPut<K, V> &&
           runtimeType == other.runtimeType &&
           other.key == key &&
-          other.value == value;
+          ZorphyCollections.equals(other.value, value);
 
   @override
-  int get hashCode => Object.hash(key, value);
+  int get hashCode => Object.hash(key, _hashableElement(value));
 
   @override
   String toString() => 'MapPatchOp<$K, $V>.put($key, $value)';
