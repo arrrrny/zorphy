@@ -34,7 +34,9 @@ String _repoRoot() {
   }
   if (dir.path == '/' ||
       !File('${dir.path}/zorphy/pubspec.yaml').existsSync()) {
-    fail('could not locate the zorphy monorepo root from ${Directory.current.path}');
+    fail(
+      'could not locate the zorphy monorepo root from ${Directory.current.path}',
+    );
   }
   return dir.path;
 }
@@ -132,7 +134,8 @@ void main() {
         expect(
           _hasLooseDynamic(relPath),
           false,
-          reason: '$relPath still carries a loose Map<String, dynamic>/dynamic '
+          reason:
+              '$relPath still carries a loose Map<String, dynamic>/dynamic '
               'type — the #1584 tightening was not applied here',
         );
       });
