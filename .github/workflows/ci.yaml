@@ -23,7 +23,8 @@ permissions:
 jobs:
   # The fleet's standardized dart gate (reusable-dart.yml): analyze
   # (--fatal-infos), format, manifest-check (app profile), then the full
-  # suite at the shared-host concurrency cap. Pinned to the zuraffa_ci v1.5.7
+  # suite at the shared-host concurrency cap. SDK-compatibility dependency pins
+  # use zuraffa_ci 1.5.8; the reusable-dart workflow remains pinned to v1.5.7.
   # commit so an engine release cannot change this repository's gate unnoticed.
   # Every repo-specific gate below stays alongside it.
   #
@@ -36,7 +37,7 @@ jobs:
   # the whole standard gate under the profile its committed overrides warrant
   # (analyze/format/manifest-check app/test all green). The reusable workflow
   # runs `dart run zuraffa_ci:zci` from the target manifest, so zorphy_annotation
-  # carries the `zuraffa_ci: ^1.5.7` dev dependency below.
+  # carries the exact `zuraffa_ci: 1.5.8` SDK-compatibility dev dependency below.
   dart_gate:
     if: github.event.action != 'closed'
     name: dart_gate (reusable-dart)
@@ -83,6 +84,28 @@ jobs:
             echo "== $pkg"
             (cd "$pkg" && dart pub get --enforce-lockfile)
           done
+
+  # TDD backfill completeness (issue #392, scope B): every `specs/*/` feature
+  # directory must carry `tdd/test-list.md`. A dedicated fast job so the guard
+  # is its own named check on the PR head — a missing test list reports a
+  # completed FAILING check instead of hiding inside the long test job, which
+  # can be pending or cancelled when a PR merges (PR #1627 landed without one
+  # and turned master red). The test also pins this job's wiring in ci.yaml,
+  # dart.yml and version-sync.yaml.
+  tdd_backfill_completeness:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: stable
+      - name: Install dependencies (zorphy)
+        run: dart pub get --enforce-lockfile
+        working-directory: zorphy
+      - name: TDD backfill completeness (every specs/*/ carries tdd/test-list.md)
+        run: dart test -j 2 test/release/tdd_backfill_completeness_test.dart
+        working-directory: zorphy
 
   # Root tooling gate: the monorepo root package owns the hooksman pre-commit
   # hook and the sip task surface, and no other job resolves it. Without this,
@@ -451,9 +474,15 @@ jobs:
       - name: Run example runtime tests (v3 union contract, issue #231)
         run: dart test -j 2
         working-directory: zorphy/example
+      - name: Install dependencies (zorphy_annotation/example)
+        run: dart pub get
+        working-directory: zorphy_annotation/example
       - name: Analyze (zorphy_annotation/example)
         run: dart analyze
         working-directory: zorphy_annotation/example
+      - name: Install dependencies (zorphy_migrator/example)
+        run: dart pub get
+        working-directory: zorphy_migrator/example
       - name: Analyze (zorphy_migrator/example)
         run: dart analyze
         working-directory: zorphy_migrator/example
