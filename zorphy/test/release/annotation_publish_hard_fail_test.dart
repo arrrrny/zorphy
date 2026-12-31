@@ -108,6 +108,10 @@ class Harness {
     // Post-publish artifacts the script copies back / regenerates.
     Directory('${repo.path}/zorphy/example').createSync(recursive: true);
     _write(repo, 'zorphy/example/pubspec.lock', '# lock\n');
+    // Mirror the real repo: the post-publish refresh copies
+    // zorphy_migrator/example/pubspec.lock too (commit fa1a66f1).
+    Directory('${repo.path}/zorphy_migrator/example').createSync(recursive: true);
+    _write(repo, 'zorphy_migrator/example/pubspec.lock', '# lock\n');
     _write(repo, 'zorphy/api.txt', '// api\n');
     _write(
       repo,
@@ -140,6 +144,10 @@ class Harness {
           'dependencies:\n  zorphy_annotation: ^3.11.8\n',
     );
     _write(fixture, 'lib/zuraffa_core.dart', '// fixture\n');
+
+    // Mirror the real repo: build outputs are gitignored, so the #1569
+    // release-commit guard does not false-positive on stubbed `dart pub get`.
+    _write(repo, '.gitignore', '.dart_tool/\n');
 
     // Git repo with a local bare origin so the script's pushes succeed offline.
     _git(repo, ['init', '-b', 'master']);
