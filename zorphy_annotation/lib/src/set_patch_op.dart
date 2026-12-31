@@ -45,26 +45,18 @@ final class SetReplaceAll<E> extends SetPatchOp<E> {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! SetReplaceAll<E>) return false;
-    // Order-insensitive element match against a consumed copy, so equality does
-    // not route through a symmetric two-argument helper whose swapped-argument
-    // form would be an equivalent mutant (#1462). Membership is the element's
-    // own `==`/`hashCode`, which is how a Dart `Set` already matches — a set
-    // of nested collections compares by that same membership, not by deep
-    // reconstruction. Equal iff every element matched a distinct counterpart
-    // and nothing is left over, so a skipped removal is observable.
-    final remaining = <E>[...other.values];
+    // O(N) order-insensitive membership (#1591): a length fast-path, then one
+    // hash-membership pass per element. `==`/`hashCode` are the elements' own,
+    // exactly as the linear scan used them, so a set of nested collections
+    // still compares by that same membership (#1462). `remove` reports false
+    // when an element has no distinct counterpart left, so a skipped removal
+    // stays observable and a length mismatch is a fast no.
+    if (values.length != other.values.length) return false;
+    final remaining = <E>{...other.values};
     for (final element in values) {
-      var matched = false;
-      for (var i = 0; i < remaining.length; i++) {
-        if (remaining[i] == element) {
-          remaining.removeAt(i);
-          matched = true;
-          break;
-        }
-      }
-      if (!matched) return false;
+      if (!remaining.remove(element)) return false;
     }
-    return remaining.isEmpty;
+    return true;
   }
 
   @override
@@ -88,10 +80,10 @@ final class SetAdd<E> extends SetPatchOp<E> {
       identical(this, other) ||
       other is SetAdd<E> &&
           runtimeType == other.runtimeType &&
-          other.value == value;
+          ZorphyCollections.equals(other.value, value);
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => ZorphyCollections.hash(value);
 
   @override
   String toString() => 'SetPatchOp<$E>.add($value)';
@@ -111,10 +103,10 @@ final class SetRemove<E> extends SetPatchOp<E> {
       identical(this, other) ||
       other is SetRemove<E> &&
           runtimeType == other.runtimeType &&
-          other.value == value;
+          ZorphyCollections.equals(other.value, value);
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => ZorphyCollections.hash(value);
 
   @override
   String toString() => 'SetPatchOp<$E>.remove($value)';

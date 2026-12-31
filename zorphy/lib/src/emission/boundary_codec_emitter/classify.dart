@@ -47,6 +47,23 @@ extension _BoundaryClassify on BoundaryCodecEmitter {
       final arguments = _splitArguments(base.substring(4, base.length - 1));
       final key = arguments.length == 2 ? _strip(arguments[0]) : 'String';
       final value = arguments.length == 2 ? _strip(arguments[1]) : 'Object?';
+      // A nullable ENUM map key is refused (issue #1566): a JSON object cannot
+      // carry a null key, so emitting `key == null ? null : EnumName(key!).name`
+      // threw JsonUnsupportedObjectError on encode and dropped the entry on
+      // decode. Reject the key type with a clear diagnostic instead of emitting
+      // broken code. Non-nullable enum keys and non-enum keys are untouched.
+      if (key.endsWith('?')) {
+        final bareKey = key.substring(0, key.length - 1).trim();
+        if (field.enumElementTypes.contains(bareKey)) {
+          throw StateError(
+            'boundary codec: map key type "$key" is a nullable enum; a JSON '
+            'object cannot carry a null key, so the generated codec would '
+            'throw JsonUnsupportedObjectError on encode and silently drop the '
+            'entry on decode. Use a non-nullable enum key or an explicit '
+            'sentinel.',
+          );
+        }
+      }
       return _FieldType(
         _Shape.map,
         inner: value,
