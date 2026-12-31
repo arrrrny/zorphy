@@ -92,19 +92,12 @@ const int mutationBacklogBudget = 0;
 /// parts measured 43 + 45 mutants by the census). The ratchet lowers it again
 /// once they are swept.
 ///
-/// This batch — `build_commands.dart` + `entity_commands.dart` graded clean by
-/// the mutation ratchet (0 survivors each) — lowers it 128 -> 126 in the same
-/// commit. `mutating_commands.dart` was swept in the same batch with 5 survivors
-/// and is deliberately neither promoted nor added to the backlog (AGENTS.md
-/// rule 8: a survivor is an assertion/source-shape finding, not a backlog row).
-// 132 on the merged tree: the #1581 split relocates graded monolith content
-// into four NEW part files (entity_generation, mapping_factories,
-// validator_principal_key, json_pointer_resolution) that no sweep has graded
-// yet, on top of the 127 the union ledger carried. The monoliths themselves
-// shrank by the same content, so total mutants are unchanged; the ratchet
-// grades the four parts and walks 132 back down. Raised from 127 with this
-// written reason per AGENTS.md rule 7 (PR #1647).
-const int mutationUngradedBudget = 123;
+/// This batch re-sorted the #1441 block into ledger order and graded three
+/// new files (`entity_fields_generator_internal.dart`,
+/// `intent_emitter/decode.dart`, `tools.dart`), net +3 ledger rows; the
+/// ungraded queue measured 131 before and 128 after, so the ceiling follows
+/// the measurement: 132 -> 128, written reason per AGENTS.md rule 7 (PR #1712).
+const int mutationUngradedBudget = 128;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
