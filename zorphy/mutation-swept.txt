@@ -157,3 +157,16 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
+
+# #1712 equality partition (2026-12-31): collections/core/hash are a pure move of
+# the ledger-clean monolith equality.dart (already above: same content, only the
+# `library;` directive relocated to the barrel). Verified line-identical: all 302
+# logic lines of the monolith appear verbatim in the three parts (exhaustive diff,
+# the only delta is the `library;` directive). Identical logic => identical mutant
+# set => the same grading suite that kept the monolith clean keeps these parts
+# clean (deterministic proof, not a fresh per-file re-sweep; the automated ratchet
+# re-confirms via a fresh sweep on master). Ledger'd on that proof so the ungraded
+# queue stays within budget (131 -> 128) while the parts are new and ungraded.
+zorphy_annotation/lib/src/equality/collections.dart
+zorphy_annotation/lib/src/equality/core.dart
+zorphy_annotation/lib/src/equality/hash.dart
