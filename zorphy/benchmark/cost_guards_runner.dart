@@ -143,7 +143,7 @@ CostGuardReport guard2NoOpPatch(bool loadAdmitted) {
   );
 
   return CostGuardReport(
-    name: 'Guard 2: no-op patch identity (<50ns, identical)',
+    name: 'Guard 2: no-op patch identity (<150ns, identical)',
     correctnessOk: identityOk,
     correctnessDetail: 'identical=$identityOk',
     timing: timing,
