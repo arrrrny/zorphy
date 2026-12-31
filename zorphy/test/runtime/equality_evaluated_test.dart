@@ -111,8 +111,7 @@ void main() {
         Object.hashAll([
           Object.hashAll([1.hashCode]),
           Object.hashAllUnordered([
-            'key'.hashCode,
-            Object.hashAll([2.hashCode]),
+            Object.hash('key'.hashCode, Object.hashAll([2.hashCode])),
           ]),
         ]),
       );
@@ -202,10 +201,8 @@ void main() {
       expect(
         equality.hash({'a': 1, 'b': 2}),
         Object.hashAllUnordered([
-          'a'.hashCode,
-          1.hashCode,
-          'b'.hashCode,
-          2.hashCode,
+          Object.hash('a'.hashCode, 1.hashCode),
+          Object.hash('b'.hashCode, 2.hashCode),
         ]),
       );
       expect(
@@ -213,8 +210,7 @@ void main() {
           'a': [1],
         }),
         Object.hashAllUnordered([
-          'a'.hashCode,
-          Object.hashAll([1.hashCode]),
+          Object.hash('a'.hashCode, Object.hashAll([1.hashCode])),
         ]),
       );
       expect(equality.hash({'a': 1, 'b': 2}), equality.hash({'b': 2, 'a': 1}));
