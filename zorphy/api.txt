@@ -544,7 +544,7 @@ package:zorphy/zorphy.dart:
     descending (getter: bool)
     field (getter: Field@1<TEntity, Object?>)
     compare (method: int Function(TEntity, TEntity))
-    toJson (method: Map<String, dynamic> Function())
+    toJson (method: Map<String, Object?> Function())
   SubtypeDiagnostic (class extends Object):
     new (const constructor: SubtypeDiagnostic Function({required int column, required int line, required int offset, required String supertype, required String typeName}))
     column (getter: int)
@@ -1024,7 +1024,7 @@ package:zorphy/json_to_entity.dart:
   JsonToEntity (class extends Object):
     new (constructor: JsonToEntity Function({bool prefixNested = true}))
     prefixNested (getter: bool)
-    parse (method: JsonEntityResult Function(Map<String, dynamic>, String, {String? parentPrefix}))
+    parse (method: JsonEntityResult Function(Map<String, Object?>, String, {String? parentPrefix}))
 package:zorphy/validator.dart:
   ZorphyArchetypeValidator (class extends Object, final):
     new (const constructor: ZorphyArchetypeValidator Function())

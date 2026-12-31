@@ -71,10 +71,10 @@ String? _resolvePackageConfigPath(String? explicit) {
 String? _umbrellaRoot(String packageName, String? packageConfigPath) {
   final configPath = _resolvePackageConfigPath(packageConfigPath);
   if (configPath == null) return null;
-  Map<String, dynamic>? config;
+  Map<String, Object?>? config;
   try {
     config =
-        jsonDecode(File(configPath).readAsStringSync()) as Map<String, dynamic>;
+        jsonDecode(File(configPath).readAsStringSync()) as Map<String, Object?>;
   } on Object catch (_) {
     return null;
   }
