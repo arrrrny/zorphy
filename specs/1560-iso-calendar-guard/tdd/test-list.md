@@ -1,23 +1,24 @@
-# TDD Test List — 1560: compact+time and signed-year ISO calendar guard
+---
+feature: 1560-iso-calendar-guard
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1560: compact+time and signed-year ISO calendar in `_hasValidIsoCalendar`
 
-Feature: `_hasValidIsoCalendar` validates the calendar components of compact
-dates and extended dates (and signed years / timezone offsets) so
-out-of-range days/months/offsets are violations rather than normalized, while
-valid extended and compact dates still parse. RED evidence for each cycle
-lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-All rows live in `zorphy_annotation/test/patch_wire/wire_value_test.dart`.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | out-of-range day/time components in compact+time (`20200142T120000Z`) and signed-year (`+002020-01-42`) forms are `FieldViolation`s, never silently normalized | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
+| R2 | out-of-range timezone offsets (`+24:00`) are violations, while valid compact+time and signed-year dates still parse on both `asDateTime` and `mapKey<DateTime>` | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
 
-| # | Behavior | Test | Status |
-|---:|---|---|---|
-| 1 | Out-of-range calendar components are rejected: extended date, compact date day, compact date month, extended components and offsets stay rejected | `rejects out-of-range calendar components and bad values`, `an out-of-range calendar day in an extended date is a violation`, `an out-of-range day in a compact date is a violation`, `an out-of-range month in a compact date is a violation`, `out-of-range extended components and offsets stay rejected` | COMPLETE |
-| 2 | Timezone offsets: an out-of-range offset is a violation, not normalized | `an out-of-range timezone offset is a violation, not normalized` | COMPLETE |
-| 3 | Guards: a valid extended and compact date key still parses | `a valid extended and compact date key still parse (guards)` | COMPLETE |
+## Inner loop: unit behaviors
 
-## Not in this PR (named, not silently dropped)
-
-- **A full mutation sweep of `_hasValidIsoCalendar`.** The file is graded by
-  the merge gate; this PR extends the component/offsets assertions, not its
-  scope.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | one anchored grammar validates month/day (incl. leap years), hour/minute/second, and offset hour/minute bounds, failing closed on unmatched strings | #1560 | unit | DONE | `zorphy_annotation/test/patch_wire/wire_value_test.dart` |
+| N2 | the wire capability matrix and patch-wire runtime callers stay green for `DateTime` boundary fields | #1560 | unit | DONE | `zorphy/test/release/wire_capability_matrix_test.dart`, `zorphy/test/runtime/patch_wire_evaluated_test.dart` |

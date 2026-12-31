@@ -1,21 +1,23 @@
-# TDD Test List — 1552: RFC 6901-escape pointer constants in JsonPointerEmitter
+---
+feature: 1552-json-pointer-escaping
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1552: RFC 6901-escape pointer constants in `JsonPointerEmitter.pointerConstFields`
 
-Feature: `JsonPointerEmitter.pointerConstFields` emits RFC 6901-escaped pointer
-constants (`~1` → `/1`, `~0` → `~0`), and `resolvePath` round-trips escaped
-pointers through those same constants instead of re-deriving them. RED
-evidence for each cycle lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-All rows live in `zorphy/test/emission/json_pointer_emitter_test.dart`.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | `pointerConstFields` RFC-6901-escapes wireNames containing `/` and `~` (`~` → `~0` then `/` → `~1`), while plain names stay unchanged | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |
+| R2 | `resolvePath` round-trips escaped pointers through the same emitted constants (arm keys and lens paths share the escaped constant) | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |
 
-| # | Behavior | Test | Status |
-|---:|---|---|---|
-| 1 | `resolvePath` round-trips escaped pointers via the same constants the emitter emits (#1552) | `resolvePath round-trips escaped pointers via the same constants (#1552)` | COMPLETE |
-| 2 | The emitter's generic-hierarchy fallback rows stay consistent with the pointer constants (pruned generic leaf keeps read/write fallbacks; local hierarchy stays exhaustive; covariant narrowing casts each arm) | `a pruned generic leaf keeps the subtype read/write fallbacks`, `a fully local hierarchy with localQualNames stays exhaustive (no fallback)`, `a covariant-narrowed field casts each arm to the leaf declaration` | COMPLETE |
+## Inner loop: unit behaviors
 
-## Not in this PR (named, not silently dropped)
-
-- **A full mutation sweep of `json_pointer_emitter.dart`.** The file is graded
-  by the merge gate; this PR pins the pointer-constant round-trip, not its
-  scope.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | the escape order is `~` → `~0` and then `/` → `~1` at the single constant-emission site | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |

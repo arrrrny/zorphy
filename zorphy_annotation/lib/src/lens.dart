@@ -35,6 +35,17 @@ final class ZorphyLens<S, V> {
   ///
   /// A composed lens concatenates its parts, so the path always addresses the
   /// leaf relative to the root — the wire-level twin of the static type.
+  ///
+  /// ### RFC 6901 escaping
+  ///
+  /// The path is a JSON Pointer (RFC 6901). Inside each segment, `~` must be
+  /// written `~0` and `/` must be written `~1` to survive a round trip, and the
+  /// inverse decodes on the way in: `~1` -> `/`, `~0` -> `~`. A segment holding
+  /// `/` or `~` therefore has to be escaped before it is placed in [path] (a key
+  /// `a/b` is the segment `a~1b`, a key `~` is `~0`); leaving a literal `/`,
+  /// `~`, or an invalid `~` sequence in place makes the pointer ambiguous or
+  /// invalid. [then] concatenates by segment, so every part must already be
+  /// escaped and the join adds no escapes of its own.
   final String path;
 
   /// Reads the focused value out of [root].

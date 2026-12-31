@@ -1,23 +1,25 @@
-# TDD Test List — 1551: Map keys deep in equality.dart to align with deepHash
+---
+feature: 1551-deep-map-key-equality
+loop: outside-in
+spec_criteria: 2
+suite_baseline: green
+---
+# Test List — 1551: Map keys deep in `equality.dart` to align with `deepHash`
 
-Feature: `deepEquality` deep-compares Map keys (not just by spent exact index),
-so a key buried behind a spent exact index still falls through to its deep
-partner; rebuilt sets compare equal in either argument order; hashing is
-independent of key order for maps while list hashing is order-sensitive;
-nested maps compare by content; mutual cycles compare and hash. RED evidence
-for each cycle lives in `tdd/cycle-log.md`.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-All rows live in `zorphy_annotation/test/equality_test.dart`.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | maps whose keys are collections (`List`, `Map`, nested, mixed with scalars) compare equal when their keys deep-equal, aligning `equals` with `deepHash` | #1551 | unit | DONE | `zorphy_annotation/test/equality_test.dart` |
+| R2 | duplicate deep-equal but distinct non-scalar keys in swapped order compare equal — the match tries each free candidate before giving up | #1551 | unit | DONE | `zorphy_annotation/test/equality_test.dart` |
 
-| # | Behavior | Test | Status |
-|---:|---|---|---|
-| 1 | Spent exact index falls through instead of being re-claimed, and still falls through to its deep partner | `a spent exact index falls through instead of being re-claimed`, `a spent exact index still falls through to its deep partner` | COMPLETE |
-| 2 | Rebuilt sets compare equal in either argument order; equal nested values hash equal; map hashing is independent of key order while list hashing is not; a changed nested value changes the hash | `equal rebuilt sets compare equal in either argument order`, `equal nested values hash equal`, `map hashing is independent of key order, list hashing is not`, `a changed nested value changes the hash` | COMPLETE |
-| 3 | Mutual cycles compare and hash; nested maps compare by content, not by instance | `mutual cycles compare and hash`, `nested maps compare by content, not by instance` | COMPLETE |
+## Inner loop: unit behaviors
 
-## Not in this PR (named, not silently dropped)
-
-- **A full mutation sweep of `equality.dart`.** The file is graded by the
-  merge gate; this PR extends the key/hash-order assertions, not its scope.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | scalar-key maps keep the O(1) `containsKey` fast path and bounded linear comparison (no O(N^2) regression) | #1551 | unit | DONE | `zorphy_annotation/test/equality_test.dart` |
+| N2 | set-equality and query-filter callers stay green over the new deep map-key comparison | #1551 | unit | DONE | `zorphy_annotation/test/set_equality_materialization_test.dart`, `zorphy_annotation/test/query/filter_test.dart` |
+| N3 | the runtime `equality_evaluated` cardinality/order assertions stay green with the gated deep comparison | #1551 | unit | DONE | `zorphy/test/runtime/equality_evaluated_test.dart` |

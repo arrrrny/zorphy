@@ -113,30 +113,62 @@ class Rewriter {
   }
 
   List<String> _hunks(List<String> a, List<String> b) {
-    final table = _lcsTable(a, b);
+    // Trim the common leading/trailing lines so the LCS table scales with
+    // the changed hunk, not the whole document (#1594). The trimmed lines are
+    // common matches, spliced back below with their original line numbers.
+    var prefix = 0;
+    final prefixMax = a.length < b.length ? a.length : b.length;
+    while (prefix < prefixMax && a[prefix] == b[prefix]) {
+      prefix++;
+    }
+    var suffix = 0;
+    final suffixMax = a.length - prefix < b.length - prefix
+        ? a.length - prefix
+        : b.length - prefix;
+    while (suffix < suffixMax &&
+        a[a.length - 1 - suffix] == b[b.length - 1 - suffix]) {
+      suffix++;
+    }
+    final ma = a.sublist(prefix, a.length - suffix);
+    final mb = b.sublist(prefix, b.length - suffix);
+
+    final table = _lcsTable(ma, mb);
     final ops = <_DiffOp>[];
     var i = 0, j = 0;
-    while (i < a.length && j < b.length) {
-      if (a[i] == b[j]) {
-        ops.add(_DiffOp(' ', a[i], i + 1, j + 1));
+    while (i < ma.length && j < mb.length) {
+      if (ma[i] == mb[j]) {
+        ops.add(_DiffOp(' ', ma[i], i + prefix + 1, j + prefix + 1));
         i++;
         j++;
       } else if (table[i + 1][j] >= table[i][j + 1]) {
-        ops.add(_DiffOp('-', a[i], i + 1, null));
+        ops.add(_DiffOp('-', ma[i], i + prefix + 1, null));
         i++;
       } else {
-        ops.add(_DiffOp('+', b[j], null, j + 1));
+        ops.add(_DiffOp('+', mb[j], null, j + prefix + 1));
         j++;
       }
     }
-    while (i < a.length) {
-      ops.add(_DiffOp('-', a[i], i + 1, null));
+    while (i < ma.length) {
+      ops.add(_DiffOp('-', ma[i], i + prefix + 1, null));
       i++;
     }
-    while (j < b.length) {
-      ops.add(_DiffOp('+', b[j], null, j + 1));
+    while (j < mb.length) {
+      ops.add(_DiffOp('+', mb[j], null, j + prefix + 1));
       j++;
     }
+    // Splice the trimmed common lines back as matches, original line numbers.
+    ops.insertAll(0, [
+      for (var k = 0; k < prefix; k++) _DiffOp(' ', a[k], k + 1, k + 1),
+    ]);
+    ops.addAll([
+      for (var k = 0; k < suffix; k++)
+        _DiffOp(
+          ' ',
+          a[a.length - suffix + k],
+          a.length - suffix + k + 1,
+          b.length - suffix + k + 1,
+        ),
+    ]);
 
     // Group into hunks with 3 lines of context.
     const context = 3;

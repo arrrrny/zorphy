@@ -267,6 +267,45 @@ void main() {
       expect(violations, hasLength(2));
       expect(violations.last.actual, 'int ("5")');
     });
+
+    test('rejects out-of-range int elements with a FieldViolation', () {
+      // #1561: Uint8List.fromList masks with & 0xFF, so [-1, 300] used to
+      // decode as [255, 44] with zero violations. Every out-of-range element
+      // must reject the whole value with one violation instead.
+      for (final bad in <List<int>>[
+        <int>[-1],
+        <int>[256],
+        <int>[-1, 300],
+        <int>[1, -1, 2],
+        <int>[0, 256, 2],
+      ]) {
+        final violations = <FieldViolation>[];
+        expect(
+          ZorphyPatchWire.asUint8List(bad, '/b', violations),
+          isNull,
+          reason: '$bad must not be silently masked',
+        );
+        expect(violations, hasLength(1), reason: '$bad');
+        expect(violations.single.path, '/b');
+        expect(violations.single.expected, 'Uint8List (List<int> bytes 0-255)');
+        expect(violations.single.actual, 'List<int> ("$bad")');
+      }
+    });
+
+    test('accepts byte-boundary int lists without a violation', () {
+      final violations = <FieldViolation>[];
+      expect(
+        ZorphyPatchWire.asUint8List(<int>[0, 127, 255], '/b', violations),
+        orderedEquals(<int>[0, 127, 255]),
+      );
+      expect(violations, isEmpty);
+    });
+
+    test('accepts an empty int list as empty bytes', () {
+      final violations = <FieldViolation>[];
+      expect(ZorphyPatchWire.asUint8List(<int>[], '/b', violations), isEmpty);
+      expect(violations, isEmpty);
+    });
   });
 
   group('ZorphyPatchWire.mapKey', () {
@@ -341,7 +380,6 @@ void main() {
 
   group('ZorphyPatchWire.mapKeyOf', () {
     test('spells every supported key type', () {
-      expect(ZorphyPatchWire.mapKeyOf<int?>(null), 'null');
       expect(ZorphyPatchWire.mapKeyOf<String>('a/b'), 'a/b');
       expect(ZorphyPatchWire.mapKeyOf<_Status>(_Status.closed), 'closed');
       expect(
@@ -374,6 +412,26 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('refuses a null key: it would collide with the string "null" on the wire (AC2)', () {
+      // A JSON object key is always a String; a null key has no JSON spelling,
+      // and the old `null -> 'null'` conflated it with the literal string key
+      // "null", silently merging or dropping entries. Refuse it instead (#1572).
+      expect(
+        () => ZorphyPatchWire.mapKeyOf<String?>(null),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message,
+            'message',
+            contains('null'),
+          ),
+        ),
+      );
+      expect(() => ZorphyPatchWire.mapKeyOf<int?>(null), throwsArgumentError);
+      // The string "null" is a legitimate key and still spells normally.
+      expect(ZorphyPatchWire.mapKeyOf<String?>('null'), 'null');
+      expect(ZorphyPatchWire.mapKeyOf<String>('null'), 'null');
     });
   });
 

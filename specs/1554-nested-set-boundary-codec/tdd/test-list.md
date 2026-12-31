@@ -1,23 +1,24 @@
-# TDD Test List — 1554: nested `Set<T>` in the boundary codec
+---
+feature: 1554-nested-set-boundary-codec
+loop: outside-in
+spec_criteria: 1
+suite_baseline: green
+---
+# Test List — 1554: nested `Set<T>` in the boundary codec
 
-Feature: the boundary codec emits/decodes a nested `Set<T>` element-wise
-through a List on the wire, and the matrix rows for the nested set are
-executable contract values. RED evidence for each cycle lives in
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
 `tdd/cycle-log.md`.
 
-## Acceptance behaviors → tests
+## Outer loop: acceptance behaviors
 
-All rows live in `zorphy/test/release/wire_capability_matrix_test.dart`
-(matrix rows; groups `matrix is the contract` and `boundary codec honors the
-matrix`).
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | nested-`Set` boundary fields (`List<Set<Duration>>`, `List<Set<Uri>>`, `List<Set<Uint8List>>`, `List<Set<Child>>`, `Map<String, Set<…>>`, generic `List<Set<T>>`) emit pure-JSON wire output and round-trip through real emitted boundary code | #1554 | unit | DONE | `zorphy/test/release/wire_capability_matrix_test.dart` |
 
-| # | Behavior | Test | Status |
-|---:|---|---|---|
-| 1 | A nested `Set<T>` is carried element-wise through a List on the wire (boundary/patch/seed matrix rows) | the matrix rows for the nested `Set<T>` kind in `_matrix`, exercised by `boundary codec honors the matrix` | COMPLETE |
-| 2 | The drift gate still pins every row to an emitter and an executable contract value (no row without a responsible emitter, no Enforced cell without a value) | `covers every field kind the emitters classify (drift gate)`, `every row names the emitter responsible`, `every Enforced cell field is an executable contract value` | COMPLETE |
+## Inner loop: unit behaviors
 
-## Not in this PR (named, not silently dropped)
-
-- **A full mutation sweep of `boundary_codec_emitter.dart`.** The file is
-  graded by the merge gate; this PR adds the nested-Set matrix rows, not its
-  scope.
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | the encode walk threads `known`/`wireTypes`/`typeParams` through `_wireExpression` → `_encodeElement` → `_encodeListMapElement` and runs the full element conversion switch for nested-set elements | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/encode_test.dart`, `zorphy/test/emission/boundary_codec_emitter/towire_body_test.dart` |
+| N2 | the decode walk threads the same classification into `_nestedSetDecode`, so a nested `Set<Child>` decodes through `Child.fromWire` instead of a reified cast | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/decode_collections_test.dart`, `zorphy/test/emission/boundary_codec_emitter/decode_test.dart` |
+| N3 | the emitted boundary field code keeps its golden output for the changed emitter parts | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/boundary_field_test.dart` |
