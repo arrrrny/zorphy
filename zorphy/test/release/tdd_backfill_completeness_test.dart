@@ -171,6 +171,21 @@ void main() {
       );
     });
 
+    test('the PR, push and non-cancelling workflows each run this gate', () {
+      const command =
+          'dart test -j 2 test/release/tdd_backfill_completeness_test.dart';
+      for (final workflow in ['ci.yaml', 'dart.yml', 'version-sync.yaml']) {
+        expect(
+          _read('.github/workflows/$workflow'),
+          contains(command),
+          reason:
+              '$workflow must run the TDD backfill completeness gate so a '
+              'missing specs/*/tdd/test-list.md cannot merge unnoticed '
+              '(PR #1627 turned master red after a cancelled CI run)',
+        );
+      }
+    });
+
     test('the mutation scope guard pins spawn==0 as a deterministic gate', () {
       final guard = _read('zorphy/test/release/mutation_scope_guard_test.dart');
       expect(

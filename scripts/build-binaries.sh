@@ -19,6 +19,10 @@ echo ""
 
 mkdir -p "$OUTPUT_DIR"
 
+# Canonicalize before `cd zorphy` so a relative OUTPUT_DIR still lands in the
+# caller's target directory and not inside zorphy/ (#1571).
+OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
+
 cd zorphy
 
 dart pub get

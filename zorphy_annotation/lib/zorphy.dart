@@ -26,6 +26,7 @@ export 'src/patch_base.dart';
 export 'src/zorphy_entity_descriptor.dart';
 export 'src/zorphy_intent_descriptor.dart';
 export 'src/zorphy_field.dart';
+export 'src/zorphy_query_predicates.dart';
 export 'src/zorphy_wire_mode.dart';
 export 'src/query/field.dart';
 export 'src/query/filter.dart';
