@@ -6,7 +6,6 @@
 # its paired test instead.
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
 zorphy_annotation/lib/src/patch.dart
-zorphy_annotation/lib/src/query/field.dart
 zorphy_annotation/lib/src/query/filter/leaf_filters.dart
 zorphy_annotation/lib/src/query/query_iterables.dart
 zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart
