@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.9] - 2026-12-31
+
+- Publish zorphy 3.11.9 containing #1424 (#1396 dart-format fix) for the zuraffa_ui ^3.11.x fleet lockstep (#468/#496). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.11.8] - 2026-12-29
 
 - Release 3.11.8. Cross-library sealed/abstract bases compile under Dart 3, fromJson nested entities and Object? nulls, CopyWith sentinel default, ImportResolver umbrella imports for $-prefixed types, and emitter dead-code cleanups (#1383, #1385, #1387, #1391, #1399, #1401, #1415, #1418, #1421). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

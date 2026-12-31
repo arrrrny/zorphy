@@ -1,3 +1,8 @@
+## [3.11.9] - 2026-12-31
+
+### Change
+- Publish zorphy 3.11.9 containing #1424 (#1396 dart-format fix) for the zuraffa_ui ^3.11.x fleet lockstep (#468/#496)
+
 ## [3.11.8] - 2026-12-29
 
 ### Change
