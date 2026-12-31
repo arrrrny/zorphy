@@ -42,4 +42,3 @@ zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy_annotation/lib/src/patch_wire/wire_member.dart
-zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart

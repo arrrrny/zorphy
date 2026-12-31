@@ -26,6 +26,8 @@ ZorphyNodeIr _node(
   List<ZorphyNodeIr> directSubTypes = const [],
   List<ZorphyNodeIr> allConcreteLeaves = const [],
   List<ZorphyFieldIr> fields = const [],
+  List<ZorphyUserMemberIr> computedGetters = const [],
+  List<ZorphyUserMemberIr> userMembers = const [],
   List<String> principalKeyFields = const ['id'],
   bool isUnion = false,
 }) => ZorphyNodeIr(
@@ -43,6 +45,8 @@ ZorphyNodeIr _node(
   discriminatorValue: concreteTypeName(className).toLowerCase(),
   principalKeyFields: principalKeyFields,
   fields: fields,
+  computedGetters: computedGetters,
+  userMembers: userMembers,
   typeParameters: typeParameters,
   isUnion: isUnion,
 );
@@ -55,6 +59,9 @@ ZorphyNodeIr _value(
   List<ZorphyNodeIr> directSubTypes = const [],
   List<ZorphyNodeIr> allConcreteLeaves = const [],
   bool isUnion = false,
+  List<ZorphyFieldIr> fields = const [],
+  List<ZorphyUserMemberIr> computedGetters = const [],
+  List<ZorphyUserMemberIr> userMembers = const [],
 }) => _node(
   className,
   archetype: ArchetypeKind.value,
@@ -65,6 +72,24 @@ ZorphyNodeIr _value(
   allConcreteLeaves: allConcreteLeaves,
   principalKeyFields: const [],
   isUnion: isUnion,
+  fields: fields,
+  computedGetters: computedGetters,
+  userMembers: userMembers,
+);
+
+ZorphyUserMemberIr _member(
+  String name, {
+  required String returnType,
+  required String bodySource,
+  bool isFactory = false,
+}) => ZorphyUserMemberIr(
+  name: name,
+  isFactory: isFactory,
+  returnType: returnType,
+  typeParameters: const [],
+  parameters: const [],
+  bodySource: bodySource,
+  bodyIsLambda: true,
 );
 
 PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
@@ -204,11 +229,58 @@ void main() {
       expect(_fields(_ir([intent])), isEmpty);
     });
 
-    test('a union root is not described as a value', () {
-      // `@ZorphyUnion` lowers to the value archetype but implements
-      // `ZorphyUnionBase`, which the value descriptor cannot describe.
-      final union = _value(r'$AsyncStatus', isUnion: true);
-      expect(_fields(_ir([union])), isEmpty);
+    test('a union root and its variants are described as values', () {
+      // #1700: a @ZorphyUnion root and its variants are non-generic value
+      // nodes, so each carries the static ZorphyValueDescriptor — the
+      // `!node.isUnion` exclusion was dropped in _emittable
+      // (type_helpers.dart). Runtime counterpart:
+      // test/runtime/entity_descriptor_generator_test.dart.
+      final variantA = _value(r'$Idle', fields: [_fld('since', 'String')]);
+      final variantB = _value(r'$Busy', fields: [_fld('since', 'String')]);
+      final root = _value(
+        r'$AsyncStatus',
+        concreteLeaf: false,
+        directSubTypes: [variantA, variantB],
+        allConcreteLeaves: [variantA, variantB],
+        isUnion: true,
+      );
+      final irLikeA = variantA.copyWith(superTypes: [root], isUnion: true);
+      final irLikeB = variantB.copyWith(superTypes: [root], isUnion: true);
+      final irLikeRoot = root.copyWith(directSubTypes: [irLikeA, irLikeB]);
+      expect(
+        _fields(_ir([irLikeRoot, irLikeA, irLikeB])).keys,
+        unorderedEquals([r'$AsyncStatus', r'$Idle', r'$Busy']),
+      );
+    });
+
+    test('a forwarded static member never steals the descriptor field name (review #1702)', () {
+      // #1702: a union root with a computed `descriptor` getter and a static
+      // `valueDescriptor()` must not let the static descriptor field collide
+      // with either — the allocator skips both and falls back to `$$descriptor`.
+      // Without the fix the field is named `valueDescriptor` and the generated
+      // part declares it twice (does not compile).
+      final variantA = _value(r'$Idle', fields: [_fld('since', 'String')]);
+      final variantB = _value(r'$Busy', fields: [_fld('since', 'String')]);
+      final root = _value(
+        r'$Status',
+        concreteLeaf: false,
+        directSubTypes: [variantA, variantB],
+        allConcreteLeaves: [variantA, variantB],
+        isUnion: true,
+        computedGetters: [
+          _member('descriptor', returnType: 'String', bodySource: "'label'"),
+        ],
+        userMembers: [
+          _member('valueDescriptor', returnType: 'int', bodySource: '0'),
+        ],
+      );
+      final irLikeA = variantA.copyWith(superTypes: [root], isUnion: true);
+      final irLikeB = variantB.copyWith(superTypes: [root], isUnion: true);
+      final irLikeRoot = root.copyWith(directSubTypes: [irLikeA, irLikeB]);
+      expect(
+        _fields(_ir([irLikeRoot, irLikeA, irLikeB]))[r'$Status']?.name,
+        r'$$descriptor',
+      );
     });
 
     test('a value node below a generic ancestor is not described', () {
