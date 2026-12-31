@@ -1,16 +1,3 @@
-# Grandfathered unpaired sources for scripts/check_test_pairing.sh (AGENTS.md §3.9).
-#
-# This list MAY ONLY SHRINK. An entry is removed the moment its source gains a
-# paired asserting test (or is deleted); scripts/check_test_pairing.sh fails on
-# a stale entry. Never add a line to silence the gate for a new source: write
-# its paired test instead.
-zorphy_annotation/lib/src/patch_wire/wire_member.dart
-
-zorphy_annotation/lib/src/query/filter/leaf_filters.dart
-zorphy_annotation/lib/src/query/query_iterables.dart
-zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart
-zorphy_annotation/lib/src/zorphy_field/extensions_and_index.dart
-zorphy_migrator/lib/src/exchangeable_detector_internal.dart
 zorphy/lib/builder.dart
 zorphy/lib/src/cli/entity_creator/enum_helpers.dart
 zorphy/lib/src/cli/services/project_validator.dart
@@ -56,6 +43,10 @@ zorphy/lib/src/migration/v3_codemod/codemod_helpers.dart
 zorphy/lib/src/migration/v3_codemod/codemod_nullability.dart
 zorphy/lib/src/parser/polymorphic_ir/archetype_kind.dart
 zorphy/lib/src/parser/polymorphic_ir/library_ir.dart
-zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/plugin_context.dart
+zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
+zorphy_annotation/lib/src/patch_wire/wire_member.dart
+zorphy_annotation/lib/src/query/query_iterables.dart
+zorphy_annotation/lib/src/zorphy_entity_descriptor/key_and_value_descriptors.dart
+zorphy_migrator/lib/src/exchangeable_detector_internal.dart

@@ -220,6 +220,19 @@ class MigratorCli {
       );
     }
 
+    // Surface static factories the renderer skipped as malformed/empty instead
+    // of failing the run (issue #1588). This never changes the exit code: a
+    // skipped factory is reported, not a manual-attention item.
+    if (renderer.warnings.isNotEmpty) {
+      stderr.writeln(
+        '${renderer.warnings.length} static factory/factories skipped '
+        '(malformed/empty declarations):',
+      );
+      for (final warning in renderer.warnings) {
+        stderr.writeln('  - $warning');
+      }
+    }
+
     if (apply) {
       // Prepare EVERY temp file before renaming any: a failure while writing
       // (disk full, a read-only directory, a file removed concurrently) then

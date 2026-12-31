@@ -169,6 +169,11 @@ int? _cmp(Object? a, Object? b) => compareComparable(a, b);
 /// declaration index, and a [Comparable] by its natural order; a pair with no
 /// ordering (mixed incomparable `Comparable`s — [compareComparable] returns
 /// null) is a tie (`0`), and two nulls are equal (`0`).
+///
+/// Cross-type enum operands (issue #1564) share no declared ordering:
+/// unrelated enum types must not fall through to a `.index` comparison that
+/// would silently rank one enum's members against another's by ordinal, so
+/// they are a tie (`0`), matching the mismatched-`Comparable` contract.
 int _compareSortValues(
   Object? a,
   Object? b, {
@@ -185,7 +190,9 @@ int _compareSortValues(
   } else if (a is bool && b is bool) {
     result = a == b ? 0 : (a ? 1 : -1);
   } else if (a is Enum && b is Enum) {
-    result = a.index.compareTo(b.index);
+    if (a.runtimeType == b.runtimeType) {
+      result = a.index.compareTo(b.index);
+    }
   }
   return descending ? -result : result;
 }
