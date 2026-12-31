@@ -110,7 +110,8 @@ class Harness {
     _write(repo, 'zorphy/example/pubspec.lock', '# lock\n');
     // Mirror the real repo: the post-publish refresh copies
     // zorphy_migrator/example/pubspec.lock too (commit fa1a66f1).
-    Directory('${repo.path}/zorphy_migrator/example').createSync(recursive: true);
+    Directory('${repo.path}/zorphy_migrator/example')
+        .createSync(recursive: true);
     _write(repo, 'zorphy_migrator/example/pubspec.lock', '# lock\n');
     _write(repo, 'zorphy/api.txt', '// api\n');
     _write(

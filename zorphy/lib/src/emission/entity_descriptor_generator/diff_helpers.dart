@@ -116,7 +116,9 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     // no parameter), not a foreign leaf.
     final foreignGap =
         lq != null && uncovered.any((l) => !lq.contains(l.qualifiedName));
-    final computedGap = uncovered.any((l) => lq == null || lq.contains(l.qualifiedName));
+    final computedGap = uncovered.any(
+      (l) => lq == null || lq.contains(l.qualifiedName),
+    );
     final otherGap = !_emitsSealed(node) || _omitsGenericLeaf(node);
     final fallback = foreignGap
         ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'

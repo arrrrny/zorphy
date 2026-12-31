@@ -113,9 +113,15 @@ void main() {
       expect(
         commands,
         containsAll(<Matcher>[
-          contains('sed -i s/^version: .*/version: $version/ zorphy_annotation/pubspec.yaml'),
-          contains('sed -i s/^version: .*/version: $version/ zorphy/pubspec.yaml'),
-          contains('sed -i s/^version: .*/version: $version/ zorphy_migrator/pubspec.yaml'),
+          contains(
+            'sed -i s/^version: .*/version: $version/ zorphy_annotation/pubspec.yaml',
+          ),
+          contains(
+            'sed -i s/^version: .*/version: $version/ zorphy/pubspec.yaml',
+          ),
+          contains(
+            'sed -i s/^version: .*/version: $version/ zorphy_migrator/pubspec.yaml',
+          ),
           contains('git commit -m "chore: release v$version"'),
           contains('git tag -a annotation-v$version'),
           contains('git tag -a v$version'),
