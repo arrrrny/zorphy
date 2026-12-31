@@ -14,14 +14,14 @@ RED/GREEN evidence lives in `tdd/cycle-log.md`.
 |----|----------|--------|------|-------|------|
 | A1 | pre-floor 3.7.0-shaped parts throw a named `UnsupportedError` naming the 3.8.1 floor and regeneration path | #1669 | unit/integration | DONE | `zorphy_annotation/test/archetype_bases_test.dart`, `zorphy_annotation/test/legacy_part_compat_test.dart` |
 | A2 | capability-declaring modern parts keep answering and propagate their internal failures | #1669 | unit | DONE | `zorphy_annotation/test/archetype_bases_test.dart`, `zorphy_annotation/test/legacy_part_compat_test.dart` |
-| A3 | release constraints and generated-part floor stay at 4.0.0 / 3.8.1 across the three packages and downstream consumer | #1669 | static/integration | DONE | `zorphy/test/release/dependency_constraints_unchanged_test.dart`, `scripts/check_lockstep_consumer.sh` |
+| A3 | the zorphy annotation release constraint and the 3.8.1 floor stay pinned, and the downstream consumer resolves and throws per the floor | #1669 | static/integration | DONE | `zorphy/test/release/dependency_constraints_unchanged_test.dart`, `scripts/check_lockstep_consumer.sh` |
 
 ## Inner loop: unit behaviors
 
 | id | behavior | traces | kind | state | test |
 |----|----------|--------|------|-------|------|
 | N1 | both capability extensions reject pre-floor shape without dynamic member lookup | #1669 | unit | DONE | `zorphy_annotation/test/archetype_bases_test.dart` |
-| N2 | legacy compatibility fixtures keep null/wire behavior only for supported capability-declaring parts | #1669 | unit/integration | DONE | `zorphy_annotation/test/legacy_part_compat_test.dart` |
+| N2 | legacy 3.7.0-shaped fixtures stay memberless markers, and pre-floor real parts throw a named UnsupportedError naming the 3.8.1 floor | #1669 | unit/integration | DONE | `zorphy_annotation/test/legacy_part_compat_test.dart` |
 | N3 | 3.7.0 fallback suppression never changes supported modern-part behavior or internal propagation | #1669 | unit | DONE | `zorphy_annotation/test/archetype_bases_test.dart`, `zorphy_annotation/test/legacy_part_compat_test.dart` |
 
 ## Out of scope

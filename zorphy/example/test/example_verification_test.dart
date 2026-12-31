@@ -588,10 +588,10 @@ abstract class $Item {
         // VersionChecker with offline fake fetch & process runner.
         final cli.FetchJsonFunction fakeFetch = (url, {timeout}) async =>
             jsonEncode({
-              'latest': {'version': '3.12.0'},
+              'latest': {'version': '4.0.1'},
             });
         final cli.RunProcessFunction fakeProc = (exe, args) async =>
-            ProcessResult(2, 0, 'Activated zorphy 3.12.0', '');
+            ProcessResult(2, 0, 'Activated zorphy 4.0.1', '');
         final checker = cli.VersionChecker(
           currentVersion: cli.packageVersion,
           fetchJson: fakeFetch,
@@ -599,7 +599,7 @@ abstract class $Item {
         );
         final cli.UpdateCheckResult check = await checker.checkForUpdate();
         expect(check.updateAvailable, isTrue);
-        expect(check.latestVersion, equals('3.12.0'));
+        expect(check.latestVersion, equals('4.0.1'));
         final cli.UpdateResult upd = await checker.performUpdate();
         expect(upd.success, isTrue);
 
