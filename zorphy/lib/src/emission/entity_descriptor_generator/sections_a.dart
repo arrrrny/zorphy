@@ -82,7 +82,6 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           // String Function), not AST expressions, so this list literal stays
           // a raw template (#1580 residual: a String-returning seam cannot be
           // lifted into Expression nodes without changing its contract).
-
           ..body = Code(
             'return ['
             '${keyDescriptors.map((field) => fieldDescriptor(field, writable: byName.containsKey(field.name))).join(', ')}'
