@@ -107,6 +107,9 @@ zorphy_annotation/lib/src/archetype_bases.dart
 zorphy_annotation/lib/src/archetypes.dart
 zorphy_annotation/lib/src/boundary.dart
 zorphy_annotation/lib/src/equality.dart
+zorphy_annotation/lib/src/equality/collections.dart
+zorphy_annotation/lib/src/equality/core.dart
+zorphy_annotation/lib/src/equality/hash.dart
 zorphy_annotation/lib/src/intent.dart
 zorphy_annotation/lib/src/lens.dart
 zorphy_annotation/lib/src/patch.dart
