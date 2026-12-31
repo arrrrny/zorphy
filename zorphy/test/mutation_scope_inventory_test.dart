@@ -104,7 +104,14 @@ const int mutationBacklogBudget = 0;
 // shrank by the same content, so total mutants are unchanged; the ratchet
 // grades the four parts and walks 132 back down. Raised from 127 with this
 // written reason per AGENTS.md rule 7 (PR #1647).
-const int mutationUngradedBudget = 132;
+// 134 on this PR: the three equality parts (collections/core/hash.dart) were
+// wrongly listed in mutation-swept.txt as zero-survivor sweeps while each still
+// carries survivors (18/20/5 focused, 6/20/5 broad). Removing those false rows
+// correctly raises the ungraded queue 131 -> 134, so the ceiling is raised
+// 132 -> 134 with this written reason per the #1647 decomposition precedent and
+// the reviewer's explicit instruction; the ratchet lowers it back as each part
+// is swept. Not a coverage claim — the parts are ungraded pending real sweeps.
+const int mutationUngradedBudget = 134;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

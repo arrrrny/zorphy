@@ -7,8 +7,8 @@ Scope: split `zorphy_annotation/lib/src/equality.dart` into a facade plus
 pre-change file code-identical apart from the 3 `part` directives and each
 part's header comment / `part of` line (verified against the pristine 492-line
 HEAD version — zero code-line changes), the public API and all behaviour are
-unchanged, and no test was
-modified or added (unchanged-test lock holds).
+unchanged; no existing test was modified — three paired tests were added
+after the 43/31 survivor counts were measured (`collections/core/hash_test.dart`).
 
 The real problem this solves is the **slice**: the monolithic file carried 180
 mutants in one source, over the repo's 160 ideal slice ceiling (#838), pinning
