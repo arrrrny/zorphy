@@ -44,13 +44,17 @@ final class SetReplaceAll<E> extends SetPatchOp<E> {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    if (other is! SetReplaceAll<E>) return false;
+    if (other is! SetReplaceAll<E> || runtimeType != other.runtimeType) {
+      return false;
+    }
     // O(N) order-insensitive membership (#1591): a length fast-path, then one
     // hash-membership pass per element. `==`/`hashCode` are the elements' own,
     // exactly as the linear scan used them, so a set of nested collections
     // still compares by that same membership (#1462). `remove` reports false
     // when an element has no distinct counterpart left, so a skipped removal
-    // stays observable and a length mismatch is a fast no.
+    // stays observable and a length mismatch is a fast no. The runtimeType
+    // guard keeps two different SetReplaceAll specializations from comparing
+    // equal (#1562), as SetAdd/SetRemove already do.
     if (values.length != other.values.length) return false;
     final remaining = <E>{...other.values};
     for (final element in values) {

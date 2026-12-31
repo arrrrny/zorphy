@@ -155,6 +155,50 @@ void main() {
       );
     });
   });
+
+  // Issue #1562 (G15): SetReplaceAll.operator == omitted the runtimeType guard
+  // its siblings SetAdd/SetRemove carry, so SetReplaceAll<num>({1}) ==
+  // SetReplaceAll<int>({1}) was asymmetric (true one way, false the other).
+  group('SetReplaceAll equality is runtimeType-guarded (issue #1562)', () {
+    test(
+      'SetReplaceAll<num>({1}) != SetReplaceAll<int>({1}) and reverse (AC1)',
+      () {
+        final numOp = SetReplaceAll<num>(<num>{1});
+        final intOp = SetReplaceAll<int>(<int>{1});
+        expect(numOp == intOp, isFalse);
+        expect(intOp == numOp, isFalse);
+      },
+    );
+
+    test('symmetry across subtype type arguments (AC2)', () {
+      final pairs = <(SetReplaceAll<Object?>, SetReplaceAll<Object?>)>[
+        (SetReplaceAll<num>(<num>{1}), SetReplaceAll<int>(<int>{1})),
+        (SetReplaceAll<num>(<num>{1.5}), SetReplaceAll<double>(<double>{1.5})),
+        (SetReplaceAll<int>(<int>{1}), SetReplaceAll<double>(<double>{1.0})),
+        (SetReplaceAll<Object?>(<Object?>{1}), SetReplaceAll<int>(<int>{1})),
+      ];
+      for (final (a, b) in pairs) {
+        expect(a == b, isFalse, reason: '$a == $b');
+        expect(b == a, isFalse, reason: '$b == $a');
+      }
+    });
+
+    test('same type arguments still compare equal and hash equal (negative control)', () {
+      final a = SetReplaceAll<num>(<num>{1});
+      final b = SetReplaceAll<num>(<num>{1});
+      expect(a == b, isTrue);
+      expect(b == a, isTrue);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('same type arguments, different contents, remain unequal (negative control)', () {
+      final a = SetReplaceAll<num>(<num>{1});
+      final b = SetReplaceAll<num>(<num>{2});
+      expect(a == b, isFalse);
+      expect(b == a, isFalse);
+    });
+  });
+
   group('SetReplaceAll.== is O(N) for scalar sets (#1591)', () {
     test(
       'equal sets enumerated in opposite orders compare in O(N) membership',
