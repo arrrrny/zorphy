@@ -205,8 +205,44 @@ Future<int?> _resolvedAnalyzerMajor(Directory root) async {
   return match == null ? null : int.tryParse(match.group(1)!);
 }
 
+/// The internal deadline for the benchmark subprocess (issue #1689).
+///
+/// It must outlast cold `build_runner` generation + measurement on a loaded
+/// 2-core host: the old 4-minute deadline killed tijuana mid-generation under
+/// load (`compiling builders/aot`, exit -1 TIMEOUT), and cold generation here
+/// measures ~88s. 10 minutes clears the loaded cold case with margin.
+const Duration benchmarkDeadline = Duration(minutes: 10);
+
+/// The package:test timeout — deliberately ABOVE [benchmarkDeadline] so the
+/// internal kill (which tears down the process tree and reports the captured
+/// output) fires first, rather than package:test tearing down an isolate whose
+/// children may still be alive.
+const Duration testTimeout = Duration(minutes: 12);
+
 void main() {
   group('Chord v2 cost guards (ISSUE-018 / #234)', () {
+    test('the benchmark deadline clears cold generation under load (#1689)', () {
+      // The reported defect: a 4-minute internal deadline killed the benchmark
+      // during cold build_runner generation on a loaded host (exit -1 TIMEOUT).
+      // The deadline must exceed cold generation under load with margin, and
+      // the harness timeout must exceed it so the internal kill reports first.
+      expect(
+        benchmarkDeadline,
+        greaterThanOrEqualTo(const Duration(minutes: 8)),
+        reason:
+            'the internal deadline must clear cold build_runner generation '
+            'on a loaded 2-core host (tijuana was killed mid-generation by the '
+            'old 4-minute deadline under load)',
+      );
+      expect(
+        testTimeout,
+        greaterThan(benchmarkDeadline),
+        reason:
+            'the harness timeout must exceed the internal deadline so the '
+            'internal kill reports the captured output first',
+      );
+    });
+
     test('the generated-code benchmark passes all four guards (exit 0, green)', () async {
       final root = _packageRoot();
       final analyzerMajor = await _resolvedAnalyzerMajor(root);
@@ -217,6 +253,13 @@ void main() {
       // compat-leg guard, not an INCONCLUSIVE verdict.
       final ciMode = Platform.environment['CI'] == 'true';
       if (analyzerMajor != null && analyzerMajor < 14) {
+        if (ciMode) {
+          fail(
+            'cost guards cannot run under analyzer-$analyzerMajor '
+            '(build_runner 2.17.x requires analyzer 14+); a non-decisive '
+            'skip is not acceptable under CI (#1597).',
+          );
+        }
         markTestSkipped(
           'build_runner 2.17.x requires analyzer 14+ (AnalysisOptionsBuilder); '
           'codegen cannot run under the analyzer-$analyzerMajor compat leg. '
@@ -257,7 +300,7 @@ void main() {
         dart,
         <String>['run', 'benchmark/cost_guards_benchmark.dart'],
         cwd: root.path,
-        deadline: const Duration(minutes: 4),
+        deadline: benchmarkDeadline,
       );
 
       final out = '${result.stdout}\n${result.stderr}';
@@ -297,6 +340,6 @@ void main() {
                 'four guards:\n$out',
           );
       }
-    }, timeout: const Timeout(Duration(minutes: 5)));
+    }, timeout: Timeout(testTimeout));
   });
 }

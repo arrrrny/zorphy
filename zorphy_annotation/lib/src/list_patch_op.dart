@@ -2,6 +2,18 @@
 
 part of 'patch.dart';
 
+/// The element to feed [Object.hash] for an op carrying [value].
+///
+/// Collections are deep-hashed so the op hash matches the deep `==` (#1563).
+/// Scalars are passed through unchanged: [Object.hash] re-hashes every `int`
+/// argument, so feeding it `ZorphyCollections.hash(value)` — which equals
+/// `value.hashCode` for a scalar — would double-hash and move the scalar hash
+/// off the established `Object.hash(index, key, value)` composition.
+Object? _hashableElement(Object? value) =>
+    value is List || value is Map || value is Set
+    ? ZorphyCollections.hash(value)
+    : value;
+
 /// One operation on a list field of a patch.
 ///
 /// Sealed, so a `switch` over it is exhaustive. A list is edited
@@ -78,10 +90,10 @@ final class ListAppend<E> extends ListPatchOp<E> {
       identical(this, other) ||
       other is ListAppend<E> &&
           runtimeType == other.runtimeType &&
-          other.item == item;
+          ZorphyCollections.equals(other.item, item);
 
   @override
-  int get hashCode => item.hashCode;
+  int get hashCode => ZorphyCollections.hash(item);
 
   @override
   String toString() => 'ListPatchOp<$E>.append($item)';
@@ -126,10 +138,10 @@ final class ListUpdateAt<E> extends ListPatchOp<E> {
       other is ListUpdateAt<E> &&
           runtimeType == other.runtimeType &&
           other.index == index &&
-          other.item == item;
+          ZorphyCollections.equals(other.item, item);
 
   @override
-  int get hashCode => Object.hash(index, item);
+  int get hashCode => Object.hash(index, _hashableElement(item));
 
   @override
   String toString() => 'ListPatchOp<$E>.updateAt($index, $item)';
@@ -174,10 +186,10 @@ final class ListUpsert<E> extends ListPatchOp<E> {
           runtimeType == other.runtimeType &&
           other.index == index &&
           other.key == key &&
-          other.value == value;
+          ZorphyCollections.equals(other.value, value);
 
   @override
-  int get hashCode => Object.hash(index, key, value);
+  int get hashCode => Object.hash(index, key, _hashableElement(value));
 
   @override
   String toString() => 'ListPatchOp<$E>.upsert($index, $key, $value)';
