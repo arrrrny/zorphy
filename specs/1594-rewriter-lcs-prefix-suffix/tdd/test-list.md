@@ -1,33 +1,25 @@
----
-feature: 1594-rewriter-lcs-prefix-suffix
-loop: outside-in
-spec_criteria: 2
-suite_baseline: green
----
-# TDD Test List — 1594: trim Rewriter LCS middle
+# TDD Test List — 1594: bounded Rewriter LCS table (prefix/suffix trim)
 
-RED/GREEN evidence lives in `tdd/cycle-log.md`.
+Feature: `Rewriter._hunks` trims the common prefix/suffix and builds the LCS
+table over only the changed middle (`_lcsTable(ma, mb)`), then splices the
+original prefix/suffix lines back with their original line numbers — a 30k-line
+document with one localized edit allocates a bounded table, not 30k x 30k (#1594).
 
-## Outer loop: acceptance behaviors
+Backfilled from `tdd/cycle-log.md`.
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| A1 | `Rewriter._hunks` builds the LCS table over common-prefix/suffix-trimmed slices | #1594 | unit/source shape | DONE | `zorphy_migrator/test/rewriter_test.dart` |
-| A2 | a 30k-line document with a localized edit preserves correct hunk bytes and original line positions | #1594 | unit/performance | DONE | `zorphy_migrator/test/rewriter_test.dart` |
+## Acceptance behaviors → tests
 
-## Inner loop: unit behaviors
+| # | Behavior | Test file | Status |
+|---:|---|---|---|
+| 1 | The LCS table is built over the trimmed changed middle, not the full document (source-shape pin) | `zorphy_migrator/test/rewriter_test.dart` (group `uses trimmed slices`) | DONE |
+| 2 | A large localized edit produces the correct hunk with a bounded table | `zorphy_migrator/test/rewriter_test.dart` (`large localized edit`) | DONE |
+| 3 | Prefix/suffix lines are spliced back with their original line numbers | `zorphy_migrator/test/rewriter_test.dart` (`large localized edit`) | DONE |
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| N1 | source shape passes `ma/mb` to `_lcsTable` after trimming | #1594 | structural | DONE | `zorphy_migrator/test/rewriter_test.dart` |
-| N2 | prefix/suffix splice emits the original 1k-line prefix/suffix with correct line numbers | #1594 | unit | DONE | `zorphy_migrator/test/rewriter_test.dart` |
+## RED → GREEN evidence
 
-## Out of scope
-
-- A full migration-suite redesign; only the `_hunks` middle is bounded.
-- Wall-clock benchmarking as a CI assertion; the source shape and 30k-line behavior guard the mechanism.
+See `tdd/cycle-log.md` in this directory: the test-mask finding, the
+source-shape pin that went red pre-fix, and the trimmed-table GREEN step.
 
 ## Verification commands
 
-- `cd zorphy_migrator && dart test -j 2 test/rewriter_test.dart`
-- `bash scripts/check_test_pairing.sh --base origin/master --head HEAD`
+- Single test: `dart test -j 2 test/rewriter_test.dart -n "<name>"` (from `zorphy_migrator`)

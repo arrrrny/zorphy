@@ -1,24 +1,23 @@
----
-feature: 1554-nested-set-boundary-codec
-loop: outside-in
-spec_criteria: 1
-suite_baseline: green
----
-# Test List — 1554: nested `Set<T>` in the boundary codec
+# TDD Test List — 1554: nested `Set<T>` in the boundary codec
 
-Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
-`tdd/cycle-log.md`.
+Feature: the boundary codec recognizes a nested `Set<Child>` inner element as a
+node (using the field's known/wire types) and emits/decodes it as such, instead
+of falling to `_ => null` and emitting raw JSON objects (#1554).
 
-## Outer loop: acceptance behaviors
+Backfilled from `tdd/cycle-log.md`.
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| R1 | nested-`Set` boundary fields (`List<Set<Duration>>`, `List<Set<Uri>>`, `List<Set<Uint8List>>`, `List<Set<Child>>`, `Map<String, Set<…>>`, generic `List<Set<T>>`) emit pure-JSON wire output and round-trip through real emitted boundary code | #1554 | unit | DONE | `zorphy/test/release/wire_capability_matrix_test.dart` |
+## Acceptance behaviors → tests
 
-## Inner loop: unit behaviors
+| # | Behavior | Test file | Status |
+|---:|---|---|---|
+| 1 | A nested `Set<Child>` boundary emits node-shaped JSON, not raw objects | `zorphy/test/release/wire_capability_matrix_test.dart` (matrix rows) | DONE |
+| 2 | The same nested `Set<Child>` decodes back to the original nested set | `zorphy/test/release/wire_capability_matrix_test.dart` (matrix rows) | DONE |
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| N1 | the encode walk threads `known`/`wireTypes`/`typeParams` through `_wireExpression` → `_encodeElement` → `_encodeListMapElement` and runs the full element conversion switch for nested-set elements | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/encode_test.dart`, `zorphy/test/emission/boundary_codec_emitter/towire_body_test.dart` |
-| N2 | the decode walk threads the same classification into `_nestedSetDecode`, so a nested `Set<Child>` decodes through `Child.fromWire` instead of a reified cast | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/decode_collections_test.dart`, `zorphy/test/emission/boundary_codec_emitter/decode_test.dart` |
-| N3 | the emitted boundary field code keeps its golden output for the changed emitter parts | #1554 | unit | DONE | `zorphy/test/emission/boundary_codec_emitter/boundary_field_test.dart` |
+## RED → GREEN evidence
+
+See `tdd/cycle-log.md` in this directory for the classification and
+threading cycles.
+
+## Verification commands
+
+- Single test: `dart test -n "<name>" <file>` (from `zorphy`)

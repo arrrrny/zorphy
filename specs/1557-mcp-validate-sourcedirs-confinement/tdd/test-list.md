@@ -1,23 +1,22 @@
----
-feature: 1557-mcp-validate-sourcedirs-confinement
-loop: outside-in
-spec_criteria: 2
-suite_baseline: green
----
-# Test List — 1557: MCP validate confines `sourceDirs` to the workspace root
+# TDD Test List — 1557: MCP validate confines sourceDirs to the workspace root
 
-Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
-`tdd/cycle-log.md`.
+Feature: `ZorphyMcpServer._validate` confines `sourceDirs` to the workspace root,
+rejecting escapes (#1557).
 
-## Outer loop: acceptance behaviors
+Backfilled from `tdd/cycle-log.md`.
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| R1 | `validate` rejects an absolute `sourceDirs` outside the workspace, a `../` traversal that escapes it, and a symlink that escapes it, without scanning the outside tree; it resolves relative entries against the `directory` argument | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
-| R2 | valid workspace-relative `sourceDirs` are still accepted (AC2 control) | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
+## Acceptance behaviors → tests
 
-## Inner loop: unit behaviors
+| # | Behavior | Test file | Status |
+|---:|---|---|---|
+| 1 | A `sourceDirs` entry outside the workspace root is rejected by `_validate` | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` | DONE |
+| 2 | In-workspace `sourceDirs` still validate and are accepted | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` | DONE |
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| N1 | every `effectiveSourceDirs` entry is confined via `confineWorkspacePath(p.join(directory, dir), argument: 'sourceDirs')` before `ProjectValidator` runs | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
+## RED → GREEN evidence
+
+See `tdd/cycle-log.md` in this directory for the RED confinement cycles on the
+unfixed tree.
+
+## Verification commands
+
+- Single test: `dart test -n "<name>" <file>` (from `zorphy`)

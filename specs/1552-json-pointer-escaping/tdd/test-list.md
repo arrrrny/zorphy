@@ -1,23 +1,24 @@
----
-feature: 1552-json-pointer-escaping
-loop: outside-in
-spec_criteria: 2
-suite_baseline: green
----
-# Test List — 1552: RFC 6901-escape pointer constants in `JsonPointerEmitter.pointerConstFields`
+# TDD Test List — 1552: RFC 6901-escaped pointer constants in JsonPointerEmitter
 
-Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
-`tdd/cycle-log.md`.
+Feature: `JsonPointerEmitter.pointerConstFields` emits each field's wireName
+through RFC 6901 escaping, so a field with `@ZorphyField(wireName: 'a/b')` or
+`'c~d'` emits a distinct, non-colliding pointer constant and survives a
+`resolvePath` round-trip (#1552).
 
-## Outer loop: acceptance behaviors
+Backfilled from `tdd/cycle-log.md`.
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| R1 | `pointerConstFields` RFC-6901-escapes wireNames containing `/` and `~` (`~` → `~0` then `/` → `~1`), while plain names stay unchanged | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |
-| R2 | `resolvePath` round-trips escaped pointers through the same emitted constants (arm keys and lens paths share the escaped constant) | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |
+## Acceptance behaviors → tests
 
-## Inner loop: unit behaviors
+| # | Behavior | Test file | Status |
+|---:|---|---|---|
+| 1 | A `/` in a wireName is emitted as an escaped pointer constant, not a colliding raw one | `zorphy/test/emission/json_pointer_emitter_test.dart` | DONE |
+| 2 | A `~` in a wireName is emitted as the RFC 6901 `~1` escape | `zorphy/test/emission/json_pointer_emitter_test.dart` | DONE |
+| 3 | The emitted constants round-trip through `resolvePath` | `zorphy/test/emission/json_pointer_emitter_test.dart` | DONE |
 
-| id | behavior | traces | kind | state | test |
-|----|----------|--------|------|-------|------|
-| N1 | the escape order is `~` → `~0` and then `/` → `~1` at the single constant-emission site | #1552 | unit | DONE | `zorphy/test/emission/json_pointer_emitter_test.dart` |
+## RED → GREEN evidence
+
+See `tdd/cycle-log.md` in this directory for the collision and escape cycles.
+
+## Verification commands
+
+- Single test: `dart test -n "<name>" <file>` (from `zorphy`)
