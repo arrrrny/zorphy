@@ -8,7 +8,23 @@ library;
 
 export '../utils/string_utils.dart' show dartStringContents, dartStringLiteral;
 
+import 'package:code_builder/code_builder.dart';
+
 import '../parser/polymorphic_ir.dart';
+
+/// [value] as a non-raw Dart string-literal [Expression] with `$` and `\`
+/// escaped.
+///
+/// `literalString(value)` alone leaves `$` live (zorphy#534/#1518), so a
+/// `$`-bearing field name would interpolate; `raw: true` fixes that but as a
+/// raw literal (`r'$price'`), which the #534 contract pins as the escaped form
+/// (`'\$price'`) and which rewrites every ordinary name (`r'Greeting'`).
+/// Pre-escaping `\` and `$` and letting code_builder escape quotes/newlines
+/// keeps ordinary strings byte-identical and `$`-bearing names escaped.
+Expression escapedStringLiteral(String value) => literalString(
+  value.replaceAll(r'\', r'\\').replaceAll(r'$', r'\$'),
+  raw: false,
+);
 
 /// The key [node] is stored and looked up under in the composer's and the
 /// emitters' maps: `qualifiedName` (`libraryUri#ClassName`, unique per
