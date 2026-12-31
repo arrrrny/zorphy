@@ -100,11 +100,22 @@ final class MapPatchDelta<K, V> implements ZorphyPatch<Map<K, V>> {
   @override
   Map<K, V> apply(Map<K, V> target) {
     if (isEmpty) return target;
-    var result = target;
+    // One mutable working copy for the whole delta: K ops fold into it instead
+    // of allocating K intermediate maps (#1591).
+    final working = <K, V>{...target};
     for (final op in ops) {
-      result = op.apply(result);
+      switch (op) {
+        case MapReplaceAll<K, V>(:final entries):
+          working
+            ..clear()
+            ..addEntries(entries.entries);
+        case MapPut<K, V>(:final key, :final value):
+          working[key] = value;
+        case MapRemove<K, V>(:final key):
+          working.remove(key);
+      }
     }
-    return result;
+    return working;
   }
 
   @override
