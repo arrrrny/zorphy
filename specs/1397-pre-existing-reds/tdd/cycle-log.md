@@ -950,3 +950,166 @@ $ dart analyze --fatal-warnings
   expectation now `zuraffa_ci: ^1.5.13` (PR #1546).
 - `zorphy/test/runtime/entity_descriptor_generator_test.dart` — `dart format`
   applied (PR #1509 left two stray blank lines).
+
+---
+
+## 17. PRISTINE BASE GREEN repair (task 2ea969f4): backfill the #1692 test list and escape the raw-less `literalString` sites from the #1580/#1692 conversions
+
+Fresh `origin/master` (`5e8e1576`) had two reds:
+
+1. `zorphy/test/release/tdd_backfill_completeness_test.dart` failed: spec
+   `1692-typed-codebuilder-emission` shipped only `tdd/cycle-log.md`, no
+   `tdd/test-list.md` (same class as the PR #1627 missing list, #1663).
+2. `zorphy/test/contract_test/raw_string_literal_guard_test.dart` (zorphy#1518)
+   failed on 9 unexpected raw-less `literalString(` call sites in the files the
+   #1580/#1692 typed `code_builder` conversions rewrote: `sections_a.dart`,
+   `towire_body.dart`, `fromwire_body.dart`.
+
+### 17.1 The missing #1692 test list
+
+**RED evidence** (fresh `origin/master` `5e8e1576`, before the backfill):
+
+```
+$ cd zorphy && dart test -j 2 test/release/tdd_backfill_completeness_test.dart
+00:00 +0 -1: TDD backfill completeness (issue #392, scope B) every specs/*/ carries a tdd/test-list.md [E]
+  Expected: empty
+    Actual: ['1692-typed-codebuilder-emission']
+  specs/*/ without tdd/test-list.md: 1692-typed-codebuilder-emission — every feature spec needs a backfilled test list
+00:00 +4 -1: Some tests failed.
+→ Some tests failed.
+```
+
+**GREEN evidence** (after adding `specs/1692-typed-codebuilder-emission/tdd/test-list.md`):
+
+```
+$ cd zorphy && dart test -j 2 test/release/tdd_backfill_completeness_test.dart
+00:00 +5: All tests passed!
+→ All tests passed!
+```
+
+### 17.2 Raw-less `literalString` sites from the #1580/#1692 conversions
+
+Raw-less `literalString(value)` escapes only `'` and `\n`: a `$` or `\` in
+the value (a field name — a legal Dart identifier may contain `$` (#534) — or
+a wire key / discriminator) reaches the generated source as live
+interpolation (the #1518 escape class).
+
+The 10 raw-less `literalString(` sites in the three files the #1580/#1692
+conversions rewrote now emit through `escapedStringLiteral(value)` (added to
+`emission_name_helpers.dart`): it pre-escapes `\` and `$`, then delegates the
+quote/newline escaping to code_builder's `literalString(..., raw: false)`:
+
+- `sections_a.dart` — `typeName`, the `encodeKey` map key, and the
+  `keyDigestOf` `_keySegment` argument.
+- `towire_body.dart` — the discriminator map key + value, and
+  `'schemaVersion'`.
+- `fromwire_body.dart` — the ignored-field violation `path`, `expected`,
+  `actual`, `code`.
+
+Ordinary names stay byte-identical; a `$`/`\` value is emitted escaped
+(`'\$price'`), never a raw splice. The guard keeps its pinned 24 safe sites
+(no allowlist growth). A first pass used conditional `raw:` (the
+`type_fit.dart:125` idiom), which emits the raw literal `r'$price'`; the #534
+contract test rejects that form (it requires the escaped `'\$price'` and
+forbids the `'$price'` splice, which `r'$price'` contains) — see RED evidence
+2 below.
+
+**RED evidence** (fresh `origin/master` `5e8e1576` full suite, before the fix):
+
+```
+$ cd zorphy && dart test -j 2
+→ 02:18 +95 -2: test/contract_test/raw_string_literal_guard_test.dart: no raw-less literalString outside the pinned 24 safe sites (zorphy#1518) [E]
+  Expected: empty
+    Actual: Set:[
+              ({String fp, String path}):(fp: 3784a00d, path: lib/src/emission/entity_descriptor_generator/sections_a.dart),
+              ({String fp, String path}):(fp: 90ae14c6, path: lib/src/emission/entity_descriptor_generator/sections_a.dart),
+              ({String fp, String path}):(fp: bbcc8dcb, path: lib/src/emission/entity_descriptor_generator/sections_a.dart),
+              ({String fp, String path}):(fp: 4ed66760, path: lib/src/emission/boundary_codec_emitter/fromwire_body.dart),
+              ({String fp, String path}):(fp: c8cac94f, path: lib/src/emission/boundary_codec_emitter/fromwire_body.dart),
+              ({String fp, String path}):(fp: 7160d63c, path: lib/src/emission/boundary_codec_emitter/fromwire_body.dart),
+              ({String fp, String path}):(fp: fe3876d2, path: lib/src/emission/boundary_codec_emitter/fromwire_body.dart),
+              ({String fp, String path}):(fp: 5d774a0f, path: lib/src/emission/boundary_codec_emitter/towire_body.dart),
+              ({String fp, String path}):(fp: 74a24d34, path: lib/src/emission/boundary_codec_emitter/towire_body.dart)
+            ]
+  raw-less literalString( call(s) with no `raw:` argument outside the pinned 24 safe sites — these interpolate a live dollar sign and break the generated test:
+  lib/src/emission/boundary_codec_emitter/fromwire_body.dart:277
+  lib/src/emission/boundary_codec_emitter/fromwire_body.dart:278
+  lib/src/emission/boundary_codec_emitter/fromwire_body.dart:281
+  lib/src/emission/boundary_codec_emitter/fromwire_body.dart:282
+  lib/src/emission/boundary_codec_emitter/towire_body.dart:40
+  lib/src/emission/boundary_codec_emitter/towire_body.dart:72
+  lib/src/emission/entity_descriptor_generator/sections_a.dart:123
+  lib/src/emission/entity_descriptor_generator/sections_a.dart:168
+  lib/src/emission/entity_descriptor_generator/sections_a.dart:33
+```
+
+**RED evidence 2** (first-pass conditional `raw:` fix — the full suite on the
+fix branch failed the #534 contract test):
+
+```
+$ cd zorphy && dart test -j 2
+→ 24:07 +729 ~1 -3: test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere the emitted literals carry the escaped form [E]
+  Expected: contains '\$price': entity.$price
+    Actual: '... r'$price': entity.$price ...' (raw literal, not the escaped form)
+→ 24:07 +729 ~1 -3: test/emission/dollar_field_name_escape_test.dart: zorphy#534 — a $-bearing field name is escaped everywhere no raw splice of a $-bearing field name survives [E]
+  Expected: not contains ''$price',''
+```
+
+**GREEN evidence** (after the escaped-literal fix):
+
+```
+$ cd zorphy && dart test -j 2 test/emission/dollar_field_name_escape_test.dart
+00:25 +3: All tests passed!
+→ All tests passed!
+
+$ cd zorphy && dart test -j 2 test/contract_test/raw_string_literal_guard_test.dart test/release/wire_capability_matrix_test.dart --name "raw-less|num collection widening"
+00:05 +2: All tests passed!
+→ All tests passed!
+
+$ cd zorphy && dart test -j 2 test/contract_test/contract_test_escaping_test.dart test/emission/entity_descriptor_generator_test.dart
+00:04 +13: All tests passed!
+→ All tests passed!
+```
+
+**What changed:**
+
+- `specs/1692-typed-codebuilder-emission/tdd/test-list.md` — new; the #1692
+  acceptance/unit rows traced to the PR's guard, paired emitter tests and goldens.
+- `zorphy/lib/src/emission/emission_name_helpers.dart` — new
+  `escapedStringLiteral` helper (`$`/`\` pre-escaped, non-raw output).
+- `zorphy/lib/src/emission/entity_descriptor_generator/sections_a.dart` —
+  `escapedStringLiteral` for `typeName`, the `encodeKey` map key, and the
+  `keyDigestOf` `_keySegment` argument.
+- `zorphy/lib/src/emission/boundary_codec_emitter/towire_body.dart` —
+  `escapedStringLiteral` for the discriminator map key + value and
+  `'schemaVersion'`.
+- `zorphy/lib/src/emission/boundary_codec_emitter/fromwire_body.dart` —
+  `escapedStringLiteral` for the ignored-field violation `path`, `expected`,
+  `actual`, `code`.
+
+### 17.3 The orphaned #1565 `num collection widening` test (analyzer warning)
+
+PR #1636's merge conflict resolution (`fb58a014`) replaced the
+`num collection widening (#1565)` test group with master's `#1555` group,
+leaving `_buildNumCollectionsProgram` unreferenced (`unused_element` warning
+under `dart analyze --fatal-warnings`). Restored the group next to the #1555
+group so the helper is used again and the #1565 round-trip coverage is back.
+
+**RED evidence** (`dart analyze --fatal-warnings`, before the restore):
+
+```
+$ cd zorphy && dart analyze --fatal-warnings
+warning - test/release/wire_capability_matrix_test.dart:1862:8 - The declaration '_buildNumCollectionsProgram' isn't referenced. Try removing the declaration of '_buildNumCollectionsProgram'. - unused_element
+7 issues found.  (exit 2)
+```
+
+**GREEN evidence** (after restoring the group):
+
+```
+$ cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart --name "num collection widening"
+00:11 +1: All tests passed!
+→ All tests passed!
+
+$ cd zorphy && dart analyze --fatal-warnings
+6 issues found.  (exit 0 — info only)
+```
