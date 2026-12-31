@@ -487,5 +487,102 @@ void main() {
         expect(a, contains("import 'dart:typed_data';")); // Uint8List tail
       },
     );
+
+  // Issue #1576: the umbrella scan must not follow symlinks (loops/escapes),
+  // and `dart:typed_data` must be emitted on an exact `Uint8List` type token,
+  // not a substring match (a custom `MyUint8ListWrapper` must not import it).
+  group('issue #1576 — symlink traversal disabled & exact Uint8List match', () {
+    test('a symlinked directory escaping the umbrella lib is not scanned', () {
+      // A real umbrella lib with one legit type, plus an OUTSIDE directory
+      // reachable only through a symlink inside the umbrella lib: the scan
+      // must not follow the link (symlink escape / loop risk).
+      final dir = Directory.systemTemp.createTempSync('zorphy_ir_symlink_');
+      try {
+        final config = _writePackages(dir, {
+          'zuraffa_core': ['ZfaMoney'],
+        });
+        final outside = Directory('${dir.path}/outside')
+          ..createSync(recursive: true);
+        File('${outside.path}/escaped.dart')
+            .writeAsStringSync('class EscapedType { const EscapedType(); }\n');
+        Link('${dir.path}/zuraffa_core/lib/escaped_link')
+            .createSync(outside.path);
+        final types = resolveUmbrellaTypes(
+          const UmbrellaConfig(packageName: 'zuraffa_core'),
+          packageConfigPath: config,
+        );
+        expect(
+          types,
+          isNot(contains('EscapedType')),
+          reason:
+              'the umbrella scan must not follow symlinks out of the umbrella '
+              'lib (issue #1576)',
+        );
+        expect(
+          types,
+          contains('ZfaMoney'),
+          reason: 'real umbrella types are still discovered',
+        );
+      } finally {
+        dir.deleteSync(recursive: true);
+      }
+    });
+
+    test(
+      'a custom MyUint8ListWrapper field does not import dart:typed_data',
+      () {
+        // The old substring match (`f.type.contains('Uint8List')`) fired on the
+        // custom type's name; the exact type token must not (#1576).
+        final imports = resolver.resolveImports('Wrapper', [
+          const FieldDefinition(name: 'data', type: 'MyUint8ListWrapper'),
+        ]);
+        expect(
+          imports,
+          isNot(contains("import 'dart:typed_data';")),
+          reason: 'MyUint8ListWrapper is not the dart:typed_data type (#1576).',
+        );
+      },
+    );
+
+    test('resolveSubtypeImports has the same false-positive fix', () {
+      final imports = resolver.resolveSubtypeImports('Base', 'Derived', [
+        const FieldDefinition(name: 'data', type: 'MyUint8ListWrapper'),
+      ]);
+      expect(
+        imports,
+        isNot(contains("import 'dart:typed_data';")),
+        reason: 'same exact-token rule in subtype resolution (#1576).',
+      );
+    });
+
+    test(
+      'a real Uint8List field still imports dart:typed_data (no over-reach)',
+      () {
+        expect(
+          resolver.resolveImports('X', [
+            const FieldDefinition(name: 'd', type: 'Uint8List'),
+          ]),
+          contains("import 'dart:typed_data';"),
+        );
+      },
+    );
+
+    test('a nullable Uint8List? field still imports dart:typed_data', () {
+      expect(
+        resolver.resolveImports('X', [
+          const FieldDefinition(name: 'd', type: 'Uint8List?'),
+        ]),
+        contains("import 'dart:typed_data';"),
+      );
+    });
+
+    test('Uint8List inside a generic still imports dart:typed_data', () {
+      expect(
+        resolver.resolveImports('X', [
+          const FieldDefinition(name: 'd', type: 'List<Uint8List>'),
+        ]),
+        contains("import 'dart:typed_data';"),
+      );
+    });
   });
 }

@@ -45,6 +45,12 @@ class ZorphyRenderer {
   /// in field types get the `$` prefix.
   final Set<String> siblingClassNames;
 
+  /// Diagnostics recorded during [render]: static factories that could not be
+  /// re-parsed as methods are skipped and described here instead of aborting
+  /// the migration with a `StateError` (issue #1588). Surface them after
+  /// rendering to get a clean diagnostic for the skipped factories.
+  final List<String> warnings = <String>[];
+
   /// Creates a renderer. [siblingClassNames] should contain every freezed
   /// class detected in the migration run (all files), so cross-references
   /// are rewritten consistently.
@@ -314,7 +320,8 @@ class ZorphyRenderer {
       }
       c.constructors.add(_constConstructor(model.fields, preserveForm: false));
       for (final methodSource in model.staticMethods) {
-        c.methods.add(_parseStaticFactory(methodSource, model.name));
+        final method = _parseStaticFactory(methodSource, model.name);
+        if (method != null) c.methods.add(method);
       }
     });
   }
@@ -331,7 +338,7 @@ class ZorphyRenderer {
   /// literals and comments are preserved verbatim, so a factory body may
   /// still legitimately mention the old name (a user-facing tag, a doc
   /// reference) without corruption.
-  Method _parseStaticFactory(String methodSource, String name) {
+  Method? _parseStaticFactory(String methodSource, String name) {
     final oldName = '${name}_';
     // The source is captured from the start of its line (including the
     // original indentation), so no re-indent pass is needed here. Re-point
@@ -368,10 +375,30 @@ class ZorphyRenderer {
 
     final wrapped = 'class __ZorphyFactoryHolder {\n$signatureSource\n}';
     final unit = parseString(content: wrapped, throwIfDiagnostics: false).unit;
-    final holder = unit.declarations.whereType<ClassDeclaration>().first;
-    final method = holder.body.childEntities
-        .whereType<MethodDeclaration>()
-        .first;
+    // #1588: an empty/malformed static factory must not throw `StateError`
+    // from an unchecked `.first`. Check the holder and the method list before
+    // touching `.first`, skip the factory, and record a structured diagnostic
+    // in [warnings] instead so the migration reports it and carries on.
+    final holders = unit.declarations.whereType<ClassDeclaration>();
+    if (holders.isEmpty) {
+      warnings.add(
+        _skippedFactoryWarning(
+          name,
+          methodSource,
+          'no class declaration to hold the method',
+        ),
+      );
+      return null;
+    }
+    final holder = holders.first;
+    final methods = holder.body.childEntities.whereType<MethodDeclaration>();
+    if (methods.isEmpty) {
+      warnings.add(
+        _skippedFactoryWarning(name, methodSource, 'no method declaration'),
+      );
+      return null;
+    }
+    final method = methods.first;
 
     return Method((b) {
       b
@@ -451,6 +478,20 @@ class ZorphyRenderer {
             : MethodModifier.async;
       }
     });
+  }
+
+  /// Builds the diagnostic recorded when a static factory cannot be parsed
+  /// back into a [Method]: the class, a short source snippet, and why (#1588).
+  String _skippedFactoryWarning(
+    String name,
+    String methodSource,
+    String reason,
+  ) {
+    final snippet = methodSource.trim().replaceAll('\n', ' ');
+    final shown = snippet.length > 120
+        ? '${snippet.substring(0, 120)}…'
+        : snippet;
+    return '$name: skipped static factory ($reason): $shown';
   }
 
   /// Renders an `@ExchangeableEnum()` class-based enum as a plain Dart

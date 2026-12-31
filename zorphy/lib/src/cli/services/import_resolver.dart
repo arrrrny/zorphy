@@ -101,7 +101,7 @@ String? _umbrellaRoot(String packageName, String? packageConfigPath) {
 Iterable<String> _dartFiles(String dir) sync* {
   final d = Directory(dir);
   if (!d.existsSync()) return;
-  for (final entity in d.listSync()) {
+  for (final entity in d.listSync(followLinks: false)) {
     if (entity is File && entity.path.endsWith('.dart')) {
       yield entity.path;
     } else if (entity is Directory) {
@@ -239,7 +239,9 @@ class ImportResolver {
       }
     }
 
-    if (fields.any((f) => f.type.contains('Uint8List'))) {
+    if (fields.any(
+      (f) => NamingUtils.extractTypeReferences(f.type).contains('Uint8List'),
+    )) {
       imports.add("import 'dart:typed_data';");
     }
 

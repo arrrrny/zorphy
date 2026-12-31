@@ -210,14 +210,14 @@ final class ZorphyWireCodecTable<Base> {
     if (result != null) {
       try {
         return result(wire, mode: resolvedMode, maxDepth: resolvedMaxDepth);
-      } on Object {
+      } on Object catch (e) {
         return BoundaryErr<Base>(
           targetType: entry.typeName,
           violations: <FieldViolation>[
             FieldViolation(
               path: '',
               expected: 'a decodable wire map',
-              actual: 'decoder threw',
+              actual: _decoderDiagnostic(e),
             ),
           ],
         );
@@ -238,19 +238,40 @@ final class ZorphyWireCodecTable<Base> {
               ],
             )
           : BoundaryOk<Base>(value);
-    } on Object {
+    } on Object catch (e) {
       return BoundaryErr<Base>(
         targetType: entry.typeName,
         violations: <FieldViolation>[
           FieldViolation(
             path: '',
             expected: 'a decodable wire map',
-            actual: 'decoder threw',
+            actual: _decoderDiagnostic(e),
           ),
         ],
       );
     }
   }
+}
+
+/// Renders a decoder failure as the bounded `actual` of a [FieldViolation]:
+/// the throwable's runtime type and message, clipped so a pathological message
+/// cannot bloat the boundary result. The old catch discarded `e` and reported
+/// the constant `'decoder threw'`, hiding why a decode failed — including an
+/// [Error] such as a [TypeError] from a malformed wire — so the failure was
+/// silent (#1572). The table stays total and fail-closed (it never throws);
+/// every captured failure is now actionable, and a failure whose own rendering
+/// throws (e.g. a broken `toString`) still returns the bounded fallback rather
+/// than escaping the catch (PR #1639 review hardening).
+String _decoderDiagnostic(Object e) {
+  final text = () {
+    try {
+      final t = '${e.runtimeType}: $e';
+      return t.length > 200 ? '${t.substring(0, 200)}…' : t;
+    } on Object {
+      return 'decoder threw';
+    }
+  }();
+  return text;
 }
 
 /// Builds the name→entry map, refusing a duplicate

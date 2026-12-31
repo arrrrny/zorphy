@@ -14,7 +14,6 @@
 library;
 
 import 'lens.dart';
-import 'zorphy_query_predicates.dart';
 
 part 'zorphy_field/extensions_and_index.dart';
 
@@ -169,54 +168,6 @@ final class ZorphyField<T extends Object?, V extends Object?> {
     get: (instance) => get(instance),
     set: (instance, value) => set(instance, value as V),
   );
-
-  /// Matches when the field equals [value].
-  ZorphyFilter<T> equals(V value) => ZorphyEquals<T, V>(this, value);
-
-  /// Matches when the field differs from [value].
-  ZorphyFilter<T> notEquals(V value) => ZorphyNotEquals<T, V>(this, value);
-
-  /// Matches when the field is one of [values].
-  ZorphyFilter<T> isIn(Iterable<V> values) =>
-      ZorphyIn<T, V>(this, List<V>.unmodifiable(values));
-
-  /// Matches when the field is one of [values] — the `Set`-typed spelling of
-  /// [isIn] for a membership query over a closed kind (an enum, a status flag,
-  /// a seller id), where the caller naturally holds a set (issue #845).
-  ///
-  /// Emits the same `in` wire op as [isIn], so a remote datasource sees one
-  /// predicate shape either way.
-  ZorphyFilter<T> oneOf(Set<V> values) =>
-      ZorphyIn<T, V>(this, List<V>.unmodifiable(values));
-
-  /// Matches when the field is absent (`null` at runtime).
-  ZorphyFilter<T> isNull() => ZorphyIsNull<T>(this);
-
-  /// Matches when the field is present (non-`null` at runtime).
-  ZorphyFilter<T> isNotNull() => ZorphyIsNotNull<T>(this);
-
-  /// An ascending order over this field.
-  ///
-  /// [nullsFirst] states where a `null` value lands: `false` (the default)
-  /// sorts nulls after every present value, `true` sorts them before — the
-  /// placement is a caller decision, never a side effect of the direction
-  /// (issue #845).
-  ZorphySort<T> asc({bool nullsFirst = false}) =>
-      ZorphySort<T>(field: this, descending: false, nullsFirst: nullsFirst);
-
-  /// A descending order over this field; [nullsFirst] as in [asc].
-  ZorphySort<T> desc({bool nullsFirst = false}) =>
-      ZorphySort<T>(field: this, descending: true, nullsFirst: nullsFirst);
-
-  /// Matches when this field's value — or any element of it, when the value
-  /// is an [Iterable] — matches [inner], a predicate over the nested value
-  /// (issue #303).
-  ///
-  /// [inner] is `ZorphyFilter<dynamic>`, not `ZorphyFilter<V>`: a scalar `V`
-  /// and an element of an `Iterable<V>` both erase to `dynamic`, the only
-  /// common supertype — tightening it would break the iterable case.
-  ZorphyFilter<T> nested(ZorphyFilter<dynamic> inner) =>
-      ZorphyNested<T, V>(this, inner);
 
   @override
   String toString() => '$name($pointer)';
