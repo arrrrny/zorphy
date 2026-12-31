@@ -1,0 +1,83 @@
+// Migration guard for arrrrny/zorphy#1692 — the follow-up increment for PR
+// #1659: convert the convertible raw `Code(...)` emission residuals to typed
+// code_builder AST nodes (parent #1580 criterion 1).
+//
+// Each test asserts the REMAINING raw `Code(` count in one named residual file
+// equals its irreducible set: sites the pinned code_builder 4.13.0 cannot build
+// with byte-identical output, or whose conversion requires an out-of-scope edit
+// to an unnamed helper. The counts are driven to their targets as the
+// increment lands (see specs/1692-typed-codebuilder-emission/tdd/cycle-log.md);
+// a rising count means a raw template came back, and a count ABOVE the target
+// means convertible work was skipped.
+//
+// Irreducible sets (reason in the per-file test comment):
+//  - runtime-interpolated generated strings: code_builder 4.13.0 has no
+//    interpolated-string expression node, and rebuilding them with `+` drifts
+//    the emitted text the goldens pin;
+//  - values produced by String-returning helpers in files the issue does not
+//    name (`encode.dart` `_wireExpression`, `key_helpers.dart`):
+//    typing the assignment needs those helpers to return typed expressions,
+//    which is outside the brief's blast radius;
+//  - `Parameter.defaultTo` is `Code?` by the 4.13 API;
+//  - multi-line blocks with hand-written indentation: the emitter's block
+//    formatting does not reproduce the templates' exact bytes.
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// The zorphy package root, walked up from [Directory.current].
+Directory _packageRoot() {
+  var dir = Directory.current;
+  while (true) {
+    if (File('${dir.path}/pubspec.yaml').existsSync() &&
+        Directory('${dir.path}/lib/src/emission').existsSync()) {
+      return dir;
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) {
+      fail('could not locate the zorphy package root above ${dir.path}');
+    }
+    dir = parent;
+  }
+}
+
+/// Raw `Code(` occurrences in [relPath] with comments stripped (same counting
+/// rule as `test/emission/raw_code_ratchet_test.dart`; `CodeExpression(` does
+/// not contain the `Code(` substring).
+int _countRawCode(String relPath) {
+  final src = File('${_packageRoot().path}/lib/src/emission/$relPath')
+      .readAsStringSync()
+      .replaceAll(RegExp(r'/\*.*?\*/'), '')
+      .replaceAll(RegExp(r'//[^\n]*'), '');
+  var count = 0;
+  var from = 0;
+  while (true) {
+    final idx = src.indexOf('Code(', from);
+    if (idx < 0) break;
+    count++;
+    from = idx + 4;
+  }
+  return count;
+}
+
+void main() {
+  group('raw Code( conversion guard (#1692 increment)', () {
+    test('towire_body.dart leaves only its irreducible templates (4)',
+        () {
+      // Remaining: 29 (runtime `$depth`/`$maxDepth` interpolation in the
+      // max_depth_exceeded reason string — no InterpolatedString node, `+`
+      // drifts the golden), 110/116/133 (the map writes whose `$value` comes
+      // from `_wireExpression`, a String-returning helper in encode.dart — an
+      // unnamed file, outside this brief's blast radius; typing the assignment
+      // needs that helper to return a typed Expression). Converted this
+      // increment: line 70 `map['schemaVersion'] = <n>;` (baked int).
+      expect(
+        _countRawCode('boundary_codec_emitter/towire_body.dart'),
+        4,
+        reason: 'towire_body.dart raw Code( count is '
+        '${_countRawCode('boundary_codec_emitter/towire_body.dart')}, '
+        'expected 4 irreducible (see the file header).',
+      );
+    });
+  });
+}
