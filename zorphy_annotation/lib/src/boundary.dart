@@ -111,8 +111,10 @@ final class BoundaryOk<T> extends ZorphyBoundaryResult<T> {
           runtimeType == other.runtimeType &&
           value == other.value;
 
+  /// Mirrors [operator ==]'s runtimeType check; hashing the class token
+  /// instead collided `BoundaryOk<int>` with `BoundaryOk<num>` (#1573).
   @override
-  int get hashCode => Object.hash(BoundaryOk, value);
+  int get hashCode => Object.hash(runtimeType, value);
 
   @override
   String toString() => 'BoundaryOk<$T>($value)';

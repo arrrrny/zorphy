@@ -44,6 +44,7 @@ void main() async {
   // Step 1 — generation is the prerequisite. A non-zero exit here is the loud
   // build-time failure #234's acceptance gate requires; nothing is measured on
   // a tree the generator could not produce.
+  final genStopwatch = Stopwatch()..start();
   stdout.writeln(
     'Generating v3 fixtures (build_runner, scoped to benchmark/)…',
   );
@@ -55,6 +56,7 @@ void main() async {
     '--build-filter',
     'benchmark/**',
   ], root.toFilePath());
+  genStopwatch.stop();
   if (gen != 0) {
     stderr.writeln(
       'FAILED: build_runner generation exited $gen — the cost guards measure '
@@ -63,6 +65,12 @@ void main() async {
     exitCode = 1;
     return;
   }
+  // Phase marker: a later timeout in the test launcher shows whether generation
+  // or measurement overran (#1689 — the old 4-minute deadline killed this
+  // phase silently on a loaded host).
+  stdout.writeln(
+    'Generation done in ${genStopwatch.elapsedMilliseconds}ms; starting measurement phase…',
+  );
 
   // Step 2 — run the generated-aware guards. The runner imports the generated
   // part, so a missing surface fails to compile here (loud), and its exit code

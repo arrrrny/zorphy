@@ -30,7 +30,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..name = 'typeName'
           ..type = MethodType.getter
           ..returns = referType('String')
-          ..body = Code("return '$name';");
+          ..body = literalString(name).returned.statement;
       }),
     );
 
@@ -45,7 +45,7 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..name = 'schemaVersion'
           ..type = MethodType.getter
           ..returns = referType('int')
-          ..body = Code('return ${node.schemaVersion};');
+          ..body = literalNum(node.schemaVersion).returned.statement;
       }),
     );
 
@@ -54,9 +54,9 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
     // never a bare unbound `migrateWire` identifier. When no name is resolvable
     // (the deprecated function-tear-off form, which callers should express via
     // `migrateWireName:`) the getter yields null rather than an unbound ref.
-    final migrateWireBody = upcasterName != null
-        ? 'return $upcasterName;'
-        : 'return null;';
+    // The body is a single `return <expr>;` in both arms, built as a typed
+    // expression (a bare `return;` has no code_builder node; a valued return
+    // does via `Expression.returned`).
 
     c.methods.add(
       Method((m) {
@@ -66,7 +66,9 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..returns = referType(
             'Map<String, Object?> Function(Map<String, Object?> raw, int fromVersion)?',
           )
-          ..body = Code(migrateWireBody);
+          ..body = (upcasterName != null ? refer(upcasterName) : literalNull)
+              .returned
+              .statement;
       }),
     );
 
@@ -76,6 +78,13 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
           ..name = 'principalKeyFields'
           ..type = MethodType.getter
           ..returns = referType('List<ZorphyDescriptorField<$name, Object?>>')
+<<<<<<< HEAD
+=======
+          // The elements are the `fieldDescriptor` seam's rendered text (a
+          // String Function), not AST expressions, so this list literal stays
+          // a raw template (#1580 residual: a String-returning seam cannot be
+          // lifted into Expression nodes without changing its contract).
+>>>>>>> origin/master
           ..body = Code(
             'return ['
             '${keyDescriptors.map((field) => fieldDescriptor(field, writable: byName.containsKey(field.name))).join(', ')}'
@@ -108,11 +117,14 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType(name),
             ),
           )
-          ..body = Code(
-            'return <String, Object?>{'
-            '${keyFields.map((key) => '${dartStringLiteral(key)}: entity.$key').join(', ')}'
-            '};',
-          );
+          ..body = literalMap(
+            {
+              for (final key in keyFields)
+                literalString(key): refer('entity').property(key),
+            },
+            referType('String'),
+            referType('Object?'),
+          ).returned.statement;
       }),
     );
 
@@ -150,9 +162,14 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType(name),
             ),
           )
-          ..body = Code(
-            'return ${keyFields.map((key) => "_keySegment(${dartStringLiteral(key)}, entity.$key)").join(' + ')};',
-          );
+          ..body = keyFields
+              .map(
+                (key) => refer('_keySegment')
+                    .call([literalString(key), refer('entity').property(key)]),
+              )
+              .reduce((a, b) => a.operatorAdd(b))
+              .returned
+              .statement;
       }),
     );
 
@@ -181,8 +198,8 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
     // Issue #1274: digest a TYPED key — the value `decodeKey` answers and the
     // principal-key field carries — with the exact encoding [keyDigest] uses.
     // One `_keySegment` call per component, in declaration order, so the two
-    // encodings agree byte-for-byte and no dummy entity is needed to reach
-    // the digest.
+    // encodings agree byte-for-byte and no dummy entity is needed to reach the
+    // digest.
     c.methods.add(
       Method((m) {
         m
@@ -195,6 +212,9 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType(singleKey ? 'Object' : '${name}Key'),
             ),
           )
+          // The single-key arm opens with an `is!` guard + `throw`
+          // ArgumentError (no code_builder if/throw-statement nodes), so the
+          // whole conditional body stays a raw template (#1580 residual).
           ..body = Code(
             singleKey
                 // The parameter is `Object` because a single-key family is not
@@ -231,6 +251,9 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType('String'),
             ),
           ])
+          // A `switch` statement has no code_builder node (the switch
+          // expression is for expression positions), so this body stays a raw
+          // template (#1580 residual).
           ..body = Code(
             'switch (field) {\n'
             '${keyFields.map((key) => "  case ${dartStringLiteral(key)}: return entity.$key;").join('\n')}\n'
@@ -259,7 +282,10 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = refer('String'),
             ),
           )
-          ..body = Code('return _descriptorByPointer(jsonPointer);');
+          ..body = refer('_descriptorByPointer')
+              .call([refer('jsonPointer')])
+              .returned
+              .statement;
       }),
     );
 
@@ -283,7 +309,11 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType('ZorphyPatch<$name>'),
             ),
           ])
-          ..body = Code('return a.conflictingPaths(b);');
+          ..body = refer('a')
+              .property('conflictingPaths')
+              .call([refer('b')])
+              .returned
+              .statement;
       }),
     );
 
@@ -304,7 +334,11 @@ extension _DescriptorSectionsA on EntityDescriptorGenerator {
                 ..type = referType('ZorphyPatch<$name>'),
             ),
           ])
-          ..body = Code('return base.compose(next);');
+          ..body = refer('base')
+              .property('compose')
+              .call([refer('next')])
+              .returned
+              .statement;
       }),
     );
   }
