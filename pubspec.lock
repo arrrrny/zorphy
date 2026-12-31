@@ -73,14 +73,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
-  cli_util:
-    dependency: transitive
-    description:
-      name: cli_util
-      sha256: d074d976edc0137e8730a064b22c8e5ea25c7ef7dde32bd94ab736934fb815f5
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.2"
   collection:
     dependency: transitive
     description:
@@ -525,10 +517,10 @@ packages:
     dependency: "direct dev"
     description:
       name: zuraffa_ci
-      sha256: fe5c4f91ed7193e80446455fbb7d699f016f9cd5b0d7ca129f6b0f559a4eec21
+      sha256: cffd12dd597ab5930b1a341d8de30023766fde66361fc8c927bf62120742c9b9
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.14"
+    version: "1.5.8"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
