@@ -138,8 +138,12 @@ void main() {
 
       expect(first, equals(second));
       expect(second, equals(first));
-      expect(first.hashCode, Object.hash(BoundaryOk, 42));
+      // The hash is derived from the runtime type, not the raw class token:
+      // BoundaryOk<int> and BoundaryOk<num> must not collide (#1573).
+      expect(first.hashCode, Object.hash(first.runtimeType, 42));
       expect(first.hashCode, second.hashCode);
+      expect(first.hashCode, isNot(equals(BoundaryOk<int>(43).hashCode)));
+      expect(first.hashCode, isNot(equals(BoundaryOk<num>(42).hashCode)));
       expect(first, isNot(equals(BoundaryOk<int>(43))));
       expect(first, isNot(equals(BoundaryOk<num>(42))));
       expect(first, isNot(equals(Object())));
