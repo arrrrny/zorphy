@@ -2,6 +2,8 @@ export '../../archetype.dart';
 
 import '../../archetype.dart';
 
+import '../../utils/naming_utils.dart';
+
 part 'entity_config/field_definition.dart';
 
 /// Legacy semantic kind retained for source compatibility with callers of
@@ -291,25 +293,9 @@ class EntityConfig {
 
   String get defaultOutputDir => 'lib/src/domain/entities';
 
-  String get className {
-    final n = name.replaceAll('\$', '');
-    final parts = n.split(RegExp(r'[_\s\-]+'));
-    return parts
-        .map((part) {
-          if (part.isEmpty) return '';
-          return part[0].toUpperCase() + part.substring(1);
-        })
-        .join('');
-  }
+  String get className => NamingUtils.toPascalCase(name);
 
-  String get snakeName {
-    final camel = className;
-    return camel.replaceAllMapped(RegExp(r'[A-Z]'), (match) {
-      final char = match.group(0)!;
-      final index = match.start;
-      return (index == 0) ? char.toLowerCase() : '_${char.toLowerCase()}';
-    });
-  }
+  String get snakeName => NamingUtils.toSnakeCase(name);
 
   EntityConfig copyWith({
     String? name,
@@ -430,25 +416,9 @@ class EnumConfig {
 
   String get defaultOutputDir => 'lib/src/domain/entities';
 
-  String get className {
-    final n = name.replaceAll('\$', '');
-    final parts = n.split(RegExp(r'[_\s\-]+'));
-    return parts
-        .map((part) {
-          if (part.isEmpty) return '';
-          return part[0].toUpperCase() + part.substring(1);
-        })
-        .join('');
-  }
+  String get className => NamingUtils.toPascalCase(name);
 
-  String get snakeName {
-    final camel = className;
-    return camel.replaceAllMapped(RegExp(r'[A-Z]'), (match) {
-      final char = match.group(0)!;
-      final index = match.start;
-      return (index == 0) ? char.toLowerCase() : '_${char.toLowerCase()}';
-    });
-  }
+  String get snakeName => NamingUtils.toSnakeCase(name);
 }
 
 /// Result of enum creation

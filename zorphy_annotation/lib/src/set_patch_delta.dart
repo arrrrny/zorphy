@@ -117,11 +117,22 @@ final class SetPatchDelta<E> implements ZorphyPatch<Set<E>> {
   @override
   Set<E> apply(Set<E> target) {
     if (isEmpty) return target;
-    var result = target;
+    // One mutable working copy for the whole delta: K ops fold into it instead
+    // of allocating K intermediate sets (#1591).
+    final working = <E>{...target};
     for (final op in ops) {
-      result = op.apply(result);
+      switch (op) {
+        case SetReplaceAll<E>(:final values):
+          working
+            ..clear()
+            ..addAll(values);
+        case SetAdd<E>(:final value):
+          working.add(value);
+        case SetRemove<E>(:final value):
+          working.remove(value);
+      }
     }
-    return result;
+    return working;
   }
 
   @override

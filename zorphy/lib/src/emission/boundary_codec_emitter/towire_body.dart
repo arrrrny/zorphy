@@ -33,14 +33,32 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
     // round-trip through `toWire` dispatches back to this same leaf.
     if (node.superTypes.isNotEmpty) {
       body.add(
-        Code(
-          'final map = <String, Object?>{'
-          '${dartStringLiteral(node.discriminatorKey)}: '
-          '${dartStringLiteral(node.discriminatorValue)}};',
-        ),
+        declareFinal('map')
+            .assign(
+              literalMap(
+                {
+                  literalString(node.discriminatorKey): literalString(
+                    node.discriminatorValue,
+                  ),
+                },
+                referType('String'),
+                referType('Object?'),
+              ),
+            )
+            .statement,
       );
     } else {
-      body.add(const Code('final map = <String, Object?>{};'));
+      body.add(
+        declareFinal('map')
+            .assign(
+              literalMap(
+                <Object?, Object?>{},
+                referType('String'),
+                referType('Object?'),
+              ),
+            )
+            .statement,
+      );
     }
 
     // Same reservation rule as the decode side: a declared `schemaVersion`
@@ -67,11 +85,18 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           source: local,
           encoders: encoders,
           encoderNames: encoderNames,
+          known: known,
+          wireTypes: field.wireElementTypes,
+          typeParams: paramSet,
         );
         // Read through `this`: a field named `map` would otherwise bind the
         // output `map` local declared above, feeding the map into itself and
         // losing the field's value.
-        body.add(Code('final $local = this.${field.name};'));
+        body.add(
+          declareFinal(local)
+              .assign(refer('this').property(field.name))
+              .statement,
+        );
         // `@ZorphyField(includeIfNull: false)` always omits a null key, even
         // on a defaulted field; `true` always writes an explicit null. With no
         // explicit override, a defaulted nullable field writes its null so the
@@ -101,12 +126,15 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
           type,
           encoders: encoders,
           encoderNames: encoderNames,
+          known: known,
+          wireTypes: field.wireElementTypes,
+          typeParams: paramSet,
         );
         body.add(Code('map[${dartStringLiteral(field.wireKey)}] = $value;'));
       }
     }
 
-    body.add(const Code('return map;'));
+    body.add(refer('map').returned.statement);
     return body;
   }
 
@@ -135,6 +163,9 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
         recursion: recursion,
         encoders: encoders,
         encoderNames: encoderNames,
+        known: known,
+        wireTypes: field.wireElementTypes,
+        typeParams: typeParams,
       );
     }
     // A nullable field cannot have a member called on it without a guard, and
@@ -151,6 +182,9 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
       recursion: recursion,
       encoders: encoders,
       encoderNames: encoderNames,
+      known: known,
+      wireTypes: field.wireElementTypes,
+      typeParams: typeParams,
     );
     return '(() { final $local = this.${field.name}; '
         'return $local == null ? null : $expression; })()';

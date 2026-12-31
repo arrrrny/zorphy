@@ -1,5 +1,32 @@
 part of 'shared_part_builder.dart';
 
+typedef _FormatterKey = (Version, TrailingCommas);
+
+/// Memoized [DartFormatter]s keyed by the exact pair the formatter is built
+/// from, so repeated builds with the same consumer language version and
+/// trailing-commas policy reuse one formatter instead of allocating a new one
+/// per build step (#1592). Bounded by the distinct configs consumers can
+/// request (a few language versions x two policies).
+final Map<_FormatterKey, DartFormatter> _formatterCache = {};
+
+/// Number of [DartFormatter] constructions, observed by the memoization
+/// regression test (#1592): it must stay flat across repeated identical keys
+/// once memoized.
+int _formatterConstructions = 0;
+
+DartFormatter _formatterFor(Version version, TrailingCommas trailingCommas) {
+  final key = (version, trailingCommas);
+  final cached = _formatterCache[key];
+  if (cached != null) return cached;
+  final created = DartFormatter(
+    languageVersion: version,
+    trailingCommas: trailingCommas,
+  );
+  _formatterConstructions++;
+  _formatterCache[key] = created;
+  return created;
+}
+
 /// The `// ignore_for_file` header `PartBuilder` used to prepend.
 ///
 /// Without this every consumer would lint generated code it cannot edit, under
@@ -81,10 +108,8 @@ String _format(
 }) {
   final version = canonicalFormatVersion(languageVersion);
   try {
-    return DartFormatter(
-      languageVersion: version,
-      trailingCommas: trailingCommas,
-    ).format(source, uri: sourcePath);
+    final formatter = _formatterFor(version, trailingCommas);
+    return formatter.format(source, uri: sourcePath);
   } on FormatterException catch (error) {
     throw InvalidGenerationSourceError(
       'zorphy emitted Dart that dart_style cannot parse: ${error.message}'
@@ -115,6 +140,15 @@ String formatSourceForTest(
   trailingCommas: trailingCommas,
   sourcePath: sourcePath,
 );
+
+@visibleForTesting
+int get formatterConstructionsForTest => _formatterConstructions;
+
+@visibleForTesting
+void resetFormatterCachesForTest() {
+  _formatterCache.clear();
+  _formatterConstructions = 0;
+}
 
 /// The trailing-commas policy the consumer's formatter config asks for.
 ///
@@ -262,52 +296,14 @@ String? _resolveConsumerLibraryPath(
   return null;
 }
 
-/// The filesystem root of [packageName] read from the nearest
-/// `.dart_tool/package_config.json` walking up from the build working
-/// directory. Returns null when no config lists the package with a file root.
+/// The filesystem root of [packageName] as a URI, from the single
+/// authoritative walk-up helper in `builder_core_support.dart`
+/// (`findPackageConfigRoot`, #1582) that the build graph also uses.
+/// Returns null when no config in the chain lists [packageName] with a file
+/// root that has a `lib/` directory.
 Uri? _filesystemRootFromCwd(String packageName) {
-  final Directory start;
-  try {
-    start = Directory.current;
-  } on FileSystemException {
-    // The build working directory was removed mid-build: there is no cwd to
-    // walk up from, so there is no on-disk root to recover (review of #1424).
-    return null;
-  }
-  var dir = start;
-  for (var i = 0; i < 32; i++) {
-    final configFile = File('${dir.path}/.dart_tool/package_config.json');
-    if (configFile.existsSync()) {
-      try {
-        final config =
-            jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
-        for (final raw in (config['packages'] as List<dynamic>? ?? const [])) {
-          final entry = raw as Map<String, dynamic>;
-          if (entry['name'] != packageName) continue;
-          final rootUri = Uri.parse(entry['rootUri'] as String);
-          // rootUri is relative to the directory holding package_config.json
-          // (i.e. <dir>/.dart_tool/); resolve it there, verifying lib/ exists.
-          final base = Uri.file('${dir.path}/.dart_tool/');
-          final root = rootUri.isAbsolute ? rootUri : base.resolveUri(rootUri);
-          if (root.scheme == 'file' &&
-              Directory('${root.toFilePath()}/lib').existsSync()) {
-            return root;
-          }
-          final alt = Uri.file(dir.path).resolveUri(rootUri);
-          if (alt.scheme == 'file' &&
-              Directory('${alt.toFilePath()}/lib').existsSync()) {
-            return alt;
-          }
-        }
-      } on Object catch (_) {
-        // malformed/unreadable config: keep walking up
-      }
-    }
-    final parent = dir.parent;
-    if (parent.path == dir.path) break; // reached the filesystem root
-    dir = parent;
-  }
-  return null;
+  final path = findPackageConfigRoot(packageName);
+  return path == null ? null : Uri.file(path);
 }
 
 /// The package name for an `asset:`/non-file URI: the AssetId's package when
