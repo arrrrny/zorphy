@@ -104,7 +104,7 @@ const int mutationBacklogBudget = 0;
 // shrank by the same content, so total mutants are unchanged; the ratchet
 // grades the four parts and walks 132 back down. Raised from 127 with this
 // written reason per AGENTS.md rule 7 (PR #1647).
-const int mutationUngradedBudget = 132;
+const int mutationUngradedBudget = 123;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

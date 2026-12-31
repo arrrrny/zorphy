@@ -16,11 +16,17 @@
 #
 # A row is WITHDRAWN, never kept, when a later sweep finds a survivor: the ledger
 # records evidence, not ambition.
+# #1441 (2026-12-30): promoted from exclusion with green probes — 0 undetected
+# survivors (zorphy/mutation-exclusion-probes.txt): construct_mode 8, json_pointer 3,
+# boundary_codec 1, entity_fields 1, polymorphic_class 1, polymorphic_matcher 2,
+# polymorphic_morphing 1 — 17 mutants total, 0 undetected.
 zorphy/lib/builder.dart
 zorphy/lib/json_to_entity.dart
 zorphy/lib/src/archetype.dart
 zorphy/lib/src/ast/type_ref.dart
 zorphy/lib/src/canonical_json.dart
+zorphy/lib/src/cli/commands/build_commands.dart
+zorphy/lib/src/cli/commands/entity_commands.dart
 zorphy/lib/src/cli/entity_creator.dart
 zorphy/lib/src/cli/entity_creator/enum_helpers.dart
 zorphy/lib/src/cli/generators/entity_template_generator.dart
@@ -49,22 +55,31 @@ zorphy/lib/src/contract_test/zorphy_contract_extractor.dart
 zorphy/lib/src/contract_test/zorphy_contract_spec.dart
 zorphy/lib/src/contract_test/zorphy_contract_test_builder.dart
 zorphy/lib/src/emission/archetype_composer/payload_helpers.dart
+zorphy/lib/src/emission/boundary_codec_emitter.dart
 zorphy/lib/src/emission/boundary_codec_emitter/boundary_field.dart
+zorphy/lib/src/emission/construct_mode.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
 zorphy/lib/src/emission/entity_descriptor_generator.dart
 zorphy/lib/src/emission/entity_descriptor_generator/field_helpers.dart
 zorphy/lib/src/emission/entity_descriptor_generator/sections_b.dart
 zorphy/lib/src/emission/entity_descriptor_generator/statics.dart
+zorphy/lib/src/emission/entity_fields_generator.dart
+zorphy/lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart
 zorphy/lib/src/emission/intent_emitter.dart
 zorphy/lib/src/emission/intent_emitter/class_members.dart
+zorphy/lib/src/emission/intent_emitter/decode.dart
 zorphy/lib/src/emission/intent_emitter/payload_helpers.dart
 zorphy/lib/src/emission/intent_emitter/type_helpers.dart
+zorphy/lib/src/emission/json_pointer_emitter.dart
+zorphy/lib/src/emission/polymorphic_class_emitter.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_constants.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_equality_members.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_misc_helpers.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/class_named_constructors.dart
 zorphy/lib/src/emission/polymorphic_class_emitter/polymorphic_field.dart
+zorphy/lib/src/emission/polymorphic_matcher_emitter.dart
+zorphy/lib/src/emission/polymorphic_morphing_emitter.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
 zorphy/lib/src/emission/wire_codec_table_emitter.dart
 zorphy/lib/src/emission/wire_kind.dart
@@ -76,6 +91,7 @@ zorphy/lib/src/lints/no_bool_flags_lint.dart
 zorphy/lib/src/mcp/zorphy_mcp_server.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/json_helpers.dart
 zorphy/lib/src/mcp/zorphy_mcp_server/tool_dispatch.dart
+zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart
 zorphy/lib/src/migration/migrate_v3_runner.dart
 zorphy/lib/src/migration/part_directive_cleaner.dart
 zorphy/lib/src/migration/v3_codemod.dart
@@ -141,17 +157,3 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
-zorphy/lib/src/cli/commands/build_commands.dart
-zorphy/lib/src/cli/commands/entity_commands.dart
-
-# #1441 (2026-12-30): promoted from exclusion with green probes — 0 undetected
-# survivors (zorphy/mutation-exclusion-probes.txt): construct_mode 8, json_pointer 3,
-# boundary_codec 1, entity_fields 1, polymorphic_class 1, polymorphic_matcher 2,
-# polymorphic_morphing 1 — 17 mutants total, 0 undetected.
-zorphy/lib/src/emission/construct_mode.dart
-zorphy/lib/src/emission/json_pointer_emitter.dart
-zorphy/lib/src/emission/boundary_codec_emitter.dart
-zorphy/lib/src/emission/entity_fields_generator.dart
-zorphy/lib/src/emission/polymorphic_class_emitter.dart
-zorphy/lib/src/emission/polymorphic_matcher_emitter.dart
-zorphy/lib/src/emission/polymorphic_morphing_emitter.dart
