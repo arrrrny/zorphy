@@ -147,6 +147,62 @@ Set<String> _enumElementTypes(DartType type, {String? written}) {
   return Set.unmodifiable(names);
 }
 
+/// The enum type names in [type] (itself or a type argument) that declare a
+/// complete wire codec — a static `fromWire(String)` returning the enum AND an
+/// instance `toWire()` returning `String` (issue #1719).
+///
+/// Both halves are required so the generated codec can call each side safely:
+/// an enum with only one of the two keeps the name-based path, which always
+/// compiles (a wire-only enum would otherwise emit a `toWire`/`fromWire` call
+/// that does not exist). The names are the same clean spelling the emitter
+/// looks up with — `$`-stripped, `?`-stripped — via `_stripNullable`.
+Set<String> _enumWireCodecTypes(DartType type, {String? written}) {
+  final names = <String>{};
+  for (final (current, name) in _writtenTypeTree(type, written)) {
+    final element = current.element;
+    if (element is EnumElement &&
+        name.isNotEmpty &&
+        _declaresEnumWireCodec(element)) {
+      names.add(name.replaceAll(r'$', ''));
+    }
+  }
+  return Set.unmodifiable(names);
+}
+
+/// Whether [element] declares BOTH halves of an enum wire codec: a static
+/// `fromWire` taking one `String` and returning the enum, and an instance
+/// `toWire` returning `String` and taking no required parameters (issue #1719).
+///
+/// The return type must be the enum itself so the generated call can assign it
+/// to a field of that type without a cast; a `fromWire` returning a supertype
+/// or `dynamic` is not recognized and the enum keeps the name path.
+bool _declaresEnumWireCodec(EnumElement element) {
+  final types = element.library.typeSystem;
+  final stringType = element.library.typeProvider.stringType;
+  final hasFromWire = element.methods.any((method) {
+    if (!method.isStatic || method.name != 'fromWire') return false;
+    final params = method.formalParameters;
+    if (params.length != 1 || !params.single.isRequiredPositional) return false;
+    // The generated helper hands the raw wire a `String`, so the parameter must
+    // accept one (String, Object?, dynamic …); an `int`-taking `fromWire` does
+    // not qualify. `isSubtypeOf` holds for `dynamic` too.
+    if (!types.isSubtypeOf(stringType, params.single.type)) return false;
+    // It must hand back the enum itself (nullable allowed) for the field's type.
+    return method.returnType.element == element;
+  });
+  final hasToWire = element.methods.any((method) {
+    if (method.isStatic || method.name != 'toWire') return false;
+    if (method.formalParameters.any(
+      (p) => p.isRequiredPositional || p.isRequiredNamed,
+    )) {
+      return false;
+    }
+    return method.returnType.element ==
+        element.library.typeProvider.stringType.element;
+  });
+  return hasFromWire && hasToWire;
+}
+
 /// [type]'s tree paired with the spelling each level has in [written] (a
 /// declaration's type text as the source wrote it), falling back to the
 /// analyzer display text once the written text runs out.
