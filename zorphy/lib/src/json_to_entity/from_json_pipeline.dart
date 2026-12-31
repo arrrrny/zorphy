@@ -48,7 +48,7 @@ class FromJsonPipeline {
   /// the CLI passes null (it writes wherever it is told). On any failure the
   /// root is not written and the failure is returned in [error].
   static Future<FromJsonResult> generate({
-    required dynamic sample,
+    required Object? sample,
     required String name,
     String? outputDir,
     required bool prefixNested,

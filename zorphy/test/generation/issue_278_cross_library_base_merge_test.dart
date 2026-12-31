@@ -16,6 +16,32 @@ import 'package:test/test.dart';
 
 import '../support/provision_example_fixture.dart';
 
+/// The zorphy package root, located by upward search rather than a relative
+/// `Directory.current.parent` lookup. Under `dart test`, `Platform.script` is
+/// a compiled kernel dill, not the source file, so the process CWD (the runner
+/// sets it to the package root, and no test mutates it any more) is the
+/// primary seed; the script parent is a fallback for direct `dart run`. Both
+/// walk up to `pubspec.yaml` + `lib/zorphy.dart`.
+Directory _packageRoot() {
+  final seeds = <Directory>[
+    Directory.current,
+    File.fromUri(Platform.script).parent,
+  ];
+  for (final seed in seeds) {
+    var dir = seed;
+    while (true) {
+      if (File('${dir.path}/pubspec.yaml').existsSync() &&
+          File('${dir.path}/lib/zorphy.dart').existsSync()) {
+        return dir;
+      }
+      final parent = dir.parent;
+      if (parent.path == dir.path) break;
+      dir = parent;
+    }
+  }
+  fail('could not locate the zorphy package root');
+}
+
 void main() {
   final basePart = File('example/lib/crosslib/base_shape.zorphy.dart');
   final intermediatePart = File(
@@ -131,7 +157,7 @@ void main() {
           probeParent.deleteSync();
         }
       });
-      final annotationRoot = Directory.current.parent.uri
+      final annotationRoot = _packageRoot().parent.uri
           .resolve('zorphy_annotation/')
           .toFilePath();
       File('${probe.path}/pubspec.yaml').writeAsStringSync(
@@ -226,7 +252,7 @@ void main() {
           probeParent.deleteSync();
         }
       });
-      final annotationRoot = Directory.current.parent.uri
+      final annotationRoot = _packageRoot().parent.uri
           .resolve('zorphy_annotation/')
           .toFilePath();
       File('${probe.path}/pubspec.yaml').writeAsStringSync(
@@ -320,7 +346,7 @@ void main() {
           probeParent.deleteSync();
         }
       });
-      final annotationRoot = Directory.current.parent.uri
+      final annotationRoot = _packageRoot().parent.uri
           .resolve('zorphy_annotation/')
           .toFilePath();
       File('${probe.path}/pubspec.yaml').writeAsStringSync(

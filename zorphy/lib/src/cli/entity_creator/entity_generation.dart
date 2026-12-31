@@ -84,7 +84,7 @@ Future<List<SubtypeResult>> _generateInlineSubtypes(
   final results = <SubtypeResult>[];
 
   for (final subtype in parentConfig.explicitSubtypes) {
-    final className = _formatClassName(subtype);
+    final className = NamingUtils.toPascalCase(subtype);
     final fields = subtypeFields[subtype] ?? [];
 
     final content = EntityTemplateGenerator.generateInlineSubtype(
@@ -129,8 +129,8 @@ Future<List<EntityResult>> _generateSubtypeFiles(
     final spec = EntityCreator.parseSubtypeSpec(subtype);
     final rawName = spec.name.trim().replaceAll(RegExp(r'^\$+'), '');
     final wireValue = spec.wireValue;
-    final className = _formatClassName(rawName);
-    final snakeName = _toSnakeCase(className);
+    final className = NamingUtils.toPascalCase(rawName);
+    final snakeName = NamingUtils.toSnakeCase(className);
     final fields = subtypeFields[subtype] ?? subtypeFields[rawName] ?? [];
 
     final subtypeConfig = EntityConfig(

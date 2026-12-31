@@ -437,7 +437,13 @@ class _HashCtx {
       ],
     ];
     active.remove(value);
-    final h = Object.hashAllUnordered(parts.map((p) => p.$1));
+    // Pair each (key, value) before the unordered fold: folding the flat
+    // [k1, v1, k2, v2] parts collides maps that differ only by entry pairing
+    // (#1573).
+    final h = Object.hashAllUnordered([
+      for (var i = 0; i < parts.length; i += 2)
+        Object.hash(parts[i].$1, parts[i + 1].$1),
+    ]);
     final clean = parts.every((p) => p.$2);
     if (clean) (ctx.cleanMemo[value] ??= <int, int>{})[depth] = h;
     return (h, clean);

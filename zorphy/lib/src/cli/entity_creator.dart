@@ -11,12 +11,13 @@ import 'models/entity_config.dart';
 import 'services/field_normalizer.dart';
 import 'services/import_resolver.dart';
 import 'generators/entity_template_generator.dart';
+import '../json_to_entity/engine.dart';
+import '../utils/naming_utils.dart';
 
 part 'entity_creator/creation_helpers.dart';
 part 'entity_creator/enum_helpers.dart';
 part 'entity_creator/field_helpers.dart';
 part 'entity_creator/entity_generation.dart';
-part 'entity_creator/name_helpers.dart';
 
 /// Main orchestrator for creating Zorphy entities
 class EntityCreator {
@@ -68,8 +69,8 @@ class EntityCreator {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
       final normalizer = FieldNormalizer(baseOutputDir: effectiveOutputDir);
 
-      final className = _formatClassName(entityName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(entityName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final entityDir = p.join(effectiveOutputDir, snakeName);
       final filePath = p.join(entityDir, '$snakeName.dart');
       final file = File(filePath);
@@ -131,8 +132,8 @@ class EntityCreator {
   }) async {
     try {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
-      final className = _formatClassName(entityName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(entityName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
       final file = File(filePath);
       if (!file.existsSync()) {
@@ -166,11 +167,19 @@ class EntityCreator {
       // Prune the imports the remaining library no longer references — decided
       // from the WHOLE remaining file (review of #1497, #12/#13/#14). No
       // imports are added: a removal never creates a new import need.
-      final remainingUnit = parseString(content: withoutMember).unit;
-      final remainingTarget = _findEntityClass(remainingUnit, className);
-      final remaining = remainingTarget == null
-          ? const <FieldDefinition>[]
-          : _classGetters(remainingTarget.body);
+      // Reuse the single parse above: the remaining getters are the target
+      // class's getters minus the removed member, so the re-parse of
+      // `withoutMember` that recomputed the same list is dropped (#1595).
+      // Filter out the getters only when the SELECTED member was the getter:
+      // when a setter named the same was removed (it can appear first), the
+      // getter survives in the text and must survive this list too (review of
+      // #1595).
+      final selectedGetter = member is ast.MethodDeclaration && member.isGetter;
+      final remaining = selectedGetter
+          ? _classGetters(target.body)
+                .where((field) => field.name != fieldName)
+                .toList()
+          : _classGetters(target.body).toList();
       final rewritten = _rewriteImports(withoutMember);
       final formatted = DartFormatter(
         languageVersion: DartFormatter.latestLanguageVersion,
@@ -207,8 +216,8 @@ class EntityCreator {
   }) async {
     try {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
-      final className = _formatClassName(unionName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(unionName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
       final file = File(filePath);
       if (!file.existsSync()) {
@@ -222,7 +231,7 @@ class EntityCreator {
         return EntityResult.failure('Could not find class definition');
       }
 
-      final variantClassName = _formatClassName(variant.name);
+      final variantClassName = NamingUtils.toPascalCase(variant.name);
       if (_topLevelClassNames(unit).contains('\$$variantClassName') ||
           _topLevelClassNames(unit).contains(variantClassName)) {
         return EntityResult.failure(
@@ -329,8 +338,8 @@ class EntityCreator {
   }) async {
     try {
       final effectiveOutputDir = outputDir ?? baseOutputDir;
-      final className = _formatClassName(entityName);
-      final snakeName = _toSnakeCase(className);
+      final className = NamingUtils.toPascalCase(entityName);
+      final snakeName = NamingUtils.toSnakeCase(className);
       final filePath = p.join(effectiveOutputDir, snakeName, '$snakeName.dart');
       final file = File(filePath);
       if (!file.existsSync()) {

@@ -103,11 +103,11 @@ void main() {
     test('VersionChecker verifies by running zorphy, not zorphy_cli', () async {
       final invoked = <String>[];
       final checker = VersionChecker(
-        currentVersion: '3.11.8',
+        currentVersion: '4.0.0',
         processRunner: (executable, args) async {
           invoked.add(executable);
           if (args.contains('--version')) {
-            return ProcessResult(1, 0, '3.11.9', '');
+            return ProcessResult(1, 0, '4.0.1', '');
           }
           return ProcessResult(1, 0, '', '');
         },

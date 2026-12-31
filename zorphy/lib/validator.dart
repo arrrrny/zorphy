@@ -327,9 +327,10 @@ final class ZorphyArchetypeValidator {
   ) {
     final base = _basename(filePath);
     if (base == null) return;
-    final expected = '$base.zorphy.dart';
+    final expected = _normalizePartUri('$base.zorphy.dart');
     for (final directive in unit.directives) {
-      if (directive is PartDirective && directive.uri.stringValue == expected) {
+      if (directive is PartDirective &&
+          _normalizePartUri(directive.uri.stringValue) == expected) {
         return;
       }
     }
@@ -370,13 +371,26 @@ final class ZorphyArchetypeValidator {
   }
 
   /// The file's basename without its extension, or `null` when [filePath] is
-  /// absent or has no basename.
+  /// absent or has no basename. Both separators are treated as separators, so a
+  /// Windows path (`C:\proj\lib\nodes.dart`) resolves to `nodes` (#1568).
   static String? _basename(String? filePath) {
     if (filePath == null || filePath.isEmpty) return null;
-    final slash = filePath.lastIndexOf('/');
-    final name = slash < 0 ? filePath : filePath.substring(slash + 1);
+    final normalized = filePath.replaceAll('\\', '/');
+    final slash = normalized.lastIndexOf('/');
+    final name = slash < 0 ? normalized : normalized.substring(slash + 1);
     if (name.isEmpty) return null;
     final dot = name.lastIndexOf('.');
     return dot <= 0 ? name : name.substring(0, dot);
+  }
+
+  /// The part URI in comparable form: path separators unified to `/` and a
+  /// leading `./` dropped, so `'./nodes.zorphy.dart'`, `'.\\nodes.zorphy.dart'`
+  /// and `'nodes.zorphy.dart'` all name the same beside-the-file part (#1568).
+  /// A null URI normalizes to `''`, which never equals a real part (fail-closed).
+  static String _normalizePartUri(String? uri) {
+    if (uri == null) return '';
+    var normalized = uri.replaceAll('\\', '/');
+    if (normalized.startsWith('./')) normalized = normalized.substring(2);
+    return normalized;
   }
 }

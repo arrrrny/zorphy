@@ -1,3 +1,12 @@
+## [4.0.0] - 2026-12-30
+
+### Changed
+
+- Version bump to 4.0.0 (lockstep with `zorphy` / `zorphy_migrator`).
+- The supported generated-part floor is 3.8.1 (#1669): migrated sources must
+  be 3.8.1+-shaped. The annotation base-typed wire/digest calls reject
+  pre-floor parts with a named error (see `zorphy_annotation`'s 4.0.0 entry).
+
 ## [3.11.8] - 2026-12-29
 
 ### Change

@@ -13,7 +13,7 @@ extension _ZorphyRendererFactories on ZorphyRenderer {
     return CodeExpression(Code(body));
   }
 
-  Method _parseStaticFactory(String methodSource, String name) {
+  Method? _parseStaticFactory(String methodSource, String name) {
     final oldName = '${name}_';
     // The source is captured from the start of its line (including the
     // original indentation), so no re-indent pass is needed here. Re-point
@@ -50,10 +50,30 @@ extension _ZorphyRendererFactories on ZorphyRenderer {
 
     final wrapped = 'class __ZorphyFactoryHolder {\n$signatureSource\n}';
     final unit = parseString(content: wrapped, throwIfDiagnostics: false).unit;
-    final holder = unit.declarations.whereType<ClassDeclaration>().first;
-    final method = holder.body.childEntities
-        .whereType<MethodDeclaration>()
-        .first;
+    // #1588: an empty/malformed static factory must not throw `StateError`
+    // from an unchecked `.first`. Check the holder and the method list before
+    // touching `.first`, skip the factory, and record a structured diagnostic
+    // in [warnings] instead so the migration reports it and carries on.
+    final holders = unit.declarations.whereType<ClassDeclaration>();
+    if (holders.isEmpty) {
+      warnings.add(
+        _skippedFactoryWarning(
+          name,
+          methodSource,
+          'no class declaration to hold the method',
+        ),
+      );
+      return null;
+    }
+    final holder = holders.first;
+    final methods = holder.body.childEntities.whereType<MethodDeclaration>();
+    if (methods.isEmpty) {
+      warnings.add(
+        _skippedFactoryWarning(name, methodSource, 'no method declaration'),
+      );
+      return null;
+    }
+    final method = methods.first;
 
     return Method((b) {
       b

@@ -84,7 +84,10 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
       // a nested node or a type parameter keeps insertion order (sorting it
       // could throw or change the value).
       final mapped = '$value$bang.map((element) => $encoded)';
-      final comparator = _setSortComparator(element, enumTypes);
+      final comparator = setSortComparator(
+        element,
+        isEnum: enumTypes.contains(element),
+      );
       if (nullable) {
         // The input may be null, so the expression must stay null-safe (it
         // yields null for a null set, like the List arm). A cascade `..sort()`
@@ -146,33 +149,6 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
     // nullable field's encode expression carries.
     if (bare == 'Uint8List') return 'ZorphyPatchWire.base64Of($value)';
     return value;
-  }
-
-  /// The sort comparator for a `Set` encode, mirroring the boundary codec's
-  /// `_setSortComparator` (encode.dart:261): enums and the orderable
-  /// primitives default-sort, `bool` needs an explicit comparator (it is not
-  /// `Comparable`), and a nested node / type parameter / nullable element keeps
-  /// insertion order.
-  String? _setSortComparator(String element, Set<String> enumTypes) {
-    // A nullable element is never sorted (parity with the boundary codec,
-    // #1024): sorting it would throw on the null and the wire order would not
-    // be canonical anyway, so it keeps insertion order.
-    if (element.endsWith('?')) return null;
-    final bare = element;
-    if (enumTypes.contains(bare)) return '';
-    if (bare == 'bool') {
-      return '(a, b) => (a == true ? 1 : 0) - (b == true ? 1 : 0)';
-    }
-    return const {
-          'String',
-          'int',
-          'double',
-          'num',
-          'DateTime',
-          'Duration',
-        }.contains(bare)
-        ? ''
-        : null;
   }
 
   /// The decode expression for one field's wire value.
@@ -296,24 +272,6 @@ extension _PolymorphicPatchWireStageEncode on PolymorphicPatchEmitter {
   }
 }
 
-/// The `unknownEnumValue` fallback matching [enumType]'s COMPLETE resolved
-/// enum identity, or `null` when the fallback names a different enum (or no
-/// enum at all). An `unknownValue:` argument must be assignable to `E?`, so a
-/// prefixed `p.E.unknown` matches only `p.E` — never a local `E` — and a
-/// field-level fallback (`ValueEnum.unknown`) is only forwarded to readers of
-/// its own enum, never to a `Map<KeyEnum, ValueEnum>` key reader of another
-/// enum type.
-String? _enumFallbackFor(String? unknownEnumValue, String enumType) {
-  if (unknownEnumValue == null) return null;
-  final memberDot = unknownEnumValue.lastIndexOf('.');
-  if (memberDot <= 0) return null;
-  final qualifier = unknownEnumValue.substring(0, memberDot).trim();
-  final bareEnum = enumType.endsWith('?')
-      ? enumType.substring(0, enumType.length - 1).trim()
-      : enumType.trim();
-  return qualifier == bareEnum ? unknownEnumValue : null;
-}
-
 extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
   String _readValue(
     String type,
@@ -337,7 +295,7 @@ extension _PolymorphicPatchWireReadStage on PolymorphicPatchEmitter {
       // and the recursion policy, matching the boundary codec (issue #1275 /
       // #384). The fallback is only valid for its own enum type, so a
       // `Map<KeyEnum, ValueEnum>` field's fallback does not reach a key reader.
-      final fallback = _enumFallbackFor(unknownEnumValue, type);
+      final fallback = enumFallbackFor(unknownEnumValue, type);
       return 'ZorphyPatchWire.enumByName<$type>('
           '$type.values, $value, $path, violations, '
           '${fallback != null ? 'unknownValue: $fallback, ' : ''}'

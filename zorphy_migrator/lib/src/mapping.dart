@@ -46,6 +46,12 @@ class ZorphyRenderer {
   /// in field types get the `$` prefix.
   final Set<String> siblingClassNames;
 
+  /// Diagnostics recorded during [render]: static factories that could not be
+  /// re-parsed as methods are skipped and described here instead of aborting
+  /// the migration with a `StateError` (issue #1588). Surface them after
+  /// rendering to get a clean diagnostic for the skipped factories.
+  final List<String> warnings = <String>[];
+
   /// Creates a renderer. [siblingClassNames] should contain every freezed
   /// class detected in the migration run (all files), so cross-references
   /// are rewritten consistently.
@@ -309,7 +315,8 @@ class ZorphyRenderer {
       }
       c.constructors.add(_constConstructor(model.fields, preserveForm: false));
       for (final methodSource in model.staticMethods) {
-        c.methods.add(_parseStaticFactory(methodSource, model.name));
+        final method = _parseStaticFactory(methodSource, model.name);
+        if (method != null) c.methods.add(method);
       }
     });
   }
@@ -326,6 +333,20 @@ class ZorphyRenderer {
   /// literals and comments are preserved verbatim, so a factory body may
   /// still legitimately mention the old name (a user-facing tag, a doc
   /// reference) without corruption.
+
+  /// Builds the diagnostic recorded when a static factory cannot be parsed
+  /// back into a [Method]: the class, a short source snippet, and why (#1588).
+  String _skippedFactoryWarning(
+    String name,
+    String methodSource,
+    String reason,
+  ) {
+    final snippet = methodSource.trim().replaceAll('\n', ' ');
+    final shown = snippet.length > 120
+        ? '${snippet.substring(0, 120)}…'
+        : snippet;
+    return '$name: skipped static factory ($reason): $shown';
+  }
 
   /// Renders an `@ExchangeableEnum()` class-based enum as a plain Dart
   /// enum. Member names and declaration order (== the old wire order) are

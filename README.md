@@ -93,10 +93,10 @@ to get wrong.
 
 ```yaml
 dependencies:
-  zorphy_annotation: ^3.11.8
+  zorphy_annotation: ^4.0.0
 
 dev_dependencies:
-  zorphy: ^3.11.8
+  zorphy: ^4.0.0
   build_runner: ^2.17.2
 ```
 
@@ -409,25 +409,35 @@ Names generated per archetype:
 
 ## Repository analysis
 
-`zorphy/example` is a nested Dart package. Its generated `.zorphy.dart` parts
-are intentionally not committed, so generate them before running
-package-wide analysis from `zorphy/`:
+Build and test the audit fixtures from the repository root before the
+`example/` build. A root build can delete `example/` generated parts
+(CI order: .github/workflows/ci.yaml:336-338). Each code block below starts
+from the repository root:
+
+```bash
+cd zorphy
+dart run build_runner build --build-filter 'test/audit/**'
+dart test test/audit/v3_golden_matrix_and_structural_guards_test.dart
+```
+
+`zorphy/example` is a nested Dart package with its own analysis. Its generated
+`.zorphy.dart` parts are intentionally not committed, so build it before
+analyzing it in its own scope:
 
 ```bash
 cd zorphy/example
 dart pub get
 dart run build_runner build
-cd ..
 dart analyze --fatal-infos
 ```
 
-If example generation is intentionally skipped, scope analysis to the
-`zorphy` package's own source and test directories:
-
-```bash
-cd zorphy
-dart analyze --fatal-infos lib bin test
-```
+The default `dart analyze` from `zorphy/` scopes to the zorphy package's own
+source and test directories. It excludes the build-required generated surface
+— the nested `example/` package and the golden-matrix audit
+fixtures/probe — because those files reference generated parts that do not
+exist on a fresh checkout, and analyzing them without their build cascades
+missing-URI diagnostics (issue #1678). Analyze `example/` in its own scope
+after its build (above).
 
 ## Migrating v2 → v3
 
