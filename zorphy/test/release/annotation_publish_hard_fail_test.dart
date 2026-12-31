@@ -108,6 +108,8 @@ class Harness {
     // Post-publish artifacts the script copies back / regenerates.
     Directory('${repo.path}/zorphy/example').createSync(recursive: true);
     _write(repo, 'zorphy/example/pubspec.lock', '# lock\n');
+    Directory('${repo.path}/zorphy_migrator/example').createSync(recursive: true);
+    _write(repo, 'zorphy_migrator/example/pubspec.lock', '# lock\n');
     _write(repo, 'zorphy/api.txt', '// api\n');
     _write(
       repo,
@@ -145,6 +147,8 @@ class Harness {
     _git(repo, ['init', '-b', 'master']);
     _git(repo, ['config', 'user.email', 'harness@example.com']);
     _git(repo, ['config', 'user.name', 'Harness']);
+    // .gitignore prevents .dart_tool/ from triggering the #1569 dirty-tree guard.
+    _write(repo, '.gitignore', '.dart_tool/\n*.iml\n');
     _git(repo, ['add', '-A']);
     _git(repo, ['commit', '-m', 'skeleton']);
     _git(tmp, ['init', '--bare', 'origin.git']);
@@ -211,11 +215,16 @@ class Harness {
       'CHANGELOG.md',
       '# $name changelog\n\n## [Unreleased]\n\n- work\n',
     );
-    _write(
-      dir,
-      'lib/src/version.dart',
-      "const String packageVersion = '$version';\n",
-    );
+    // zorphy_annotation does not carry lib/src/version.dart; only create it
+    // for the packages that actually have it, so the #1569 dirty-tree guard
+    // does not abort on an untracked file.
+    if (name != 'zorphy_annotation') {
+      _write(
+        dir,
+        'lib/src/version.dart',
+        "const String packageVersion = '$version';\n",
+      );
+    }
     _write(dir, 'pubspec.lock', '# lock\n');
   }
 

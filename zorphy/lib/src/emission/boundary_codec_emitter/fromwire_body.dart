@@ -274,13 +274,12 @@ extension _BoundaryFromWireBody on BoundaryCodecEmitter {
           body.add(
             refer('violations').property('add').call([
               refer('FieldViolation').call(const [], {
-                'path': literalString('/${field.wireKey}', raw: true),
-                'expected': literalString(
+                'path': escapedStringLiteral('/${field.wireKey}'),
+                'expected': escapedStringLiteral(
                   'an ignored field needs a constructor default or a nullable type',
-                  raw: true,
                 ),
-                'actual': literalString('none', raw: true),
-                'code': literalString('ignored_field', raw: true),
+                'actual': escapedStringLiteral('none'),
+                'code': escapedStringLiteral('ignored_field'),
               }),
             ]).statement,
           );

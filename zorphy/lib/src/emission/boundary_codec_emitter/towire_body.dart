@@ -37,8 +37,8 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
             .assign(
               literalMap(
                 {
-                  literalString(node.discriminatorKey, raw: true):
-                      literalString(node.discriminatorValue, raw: true),
+                  escapedStringLiteral(node.discriminatorKey):
+                      escapedStringLiteral(node.discriminatorValue),
                 },
                 referType('String'),
                 referType('Object?'),
@@ -68,7 +68,7 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
     if (node.schemaVersion > 1 && !declaresSchemaVersionField) {
       body.add(
         refer('map')
-            .index(literalString('schemaVersion', raw: true))
+            .index(escapedStringLiteral('schemaVersion'))
             .assign(literalNum(node.schemaVersion))
             .statement,
       );
