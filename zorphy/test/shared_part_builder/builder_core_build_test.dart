@@ -25,6 +25,9 @@ import '../support/shared_part_builder_harness.dart';
 /// Counts `readAsString` calls on the build input, so a test can prove the
 /// input is not re-read from disk once the AST is available (#1587).
 class _CountingBuildStep extends CapturingBuildStep {
+  // CapturingBuildStep exposes a positional this._resolver and body-defaulted
+  // inputId/packageConfig, so clean super parameters are impractical here.
+  // ignore: use_super_parameters
   _CountingBuildStep(
     Resolver resolver,
     Map<String, String> initialDigests, {
