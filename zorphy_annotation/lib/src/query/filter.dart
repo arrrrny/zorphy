@@ -1,133 +1,29 @@
 import 'field.dart';
+import '../equality.dart';
+import 'compare.dart';
 
 part 'filter/leaf_filters.dart';
 
-/// Reads [field]'s value from [item].
-///
-/// A descriptor without a getter cannot be evaluated in memory; that is a
-/// [StateError] naming the field, never a raw null-check [TypeError].
-TValue _readField<TEntity, TValue>(Field<TEntity, TValue> field, TEntity item) {
-  final getValue = field.getValue;
-  if (getValue == null) {
-    throw StateError(
-      'Field "${field.name}" has no getValue; it cannot be evaluated in memory.',
-    );
-  }
-  return getValue(item);
-}
-
-/// Identity-keyed pair of objects, used to track collection comparisons.
-class _ObjectPair {
-  final Object a;
-  final Object b;
-
-  const _ObjectPair(this.a, this.b);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _ObjectPair && identical(a, other.a) && identical(b, other.b);
-
-  @override
-  int get hashCode => Object.hash(identityHashCode(a), identityHashCode(b));
-}
-
-bool _isCollection(Object? value) =>
-    value is List || value is Map || value is Set;
-
 /// Structural equality for the collection values a filter can hold.
 ///
-/// Scalars keep Dart's `==` semantics (so `NaN` never equals itself);
-/// collections compare structurally. Cyclic and shared structure are handled
-/// by remembering the pairs on the current path and the pairs already decided,
-/// so independently built equal cycles terminate and shared subtrees are
-/// compared once.
+/// Collection comparison delegates to the hardened [ZorphyCollections.equals]
+/// (cycle- and depth-guarded, #1443/#1467) instead of the stale divergent copy
+/// (#1548). Scalars keep Dart's `==` so `NaN` never equals itself — routing
+/// scalars through the equalizer would let its identity fast path treat two
+/// identical `NaN` doubles as equal and regress that scalar contract.
 bool _deepEquals(Object? a, Object? b) {
-  if (!_isCollection(a) || !_isCollection(b)) return a == b;
-  return _deepCollectionEquals(a!, b!, <_ObjectPair>{}, <_ObjectPair, bool>{});
-}
-
-bool _deepCollectionEquals(
-  Object a,
-  Object b,
-  Set<_ObjectPair> inProgress,
-  Map<_ObjectPair, bool> completed,
-) {
-  if (identical(a, b)) return true;
-  final pair = _ObjectPair(a, b);
-  final decided = completed[pair];
-  if (decided != null) return decided;
-  // A pair already on the path is a cycle: both sides repeat the same
-  // structure, so assume them equal; the rest of the comparison can still
-  // falsify the assumption.
-  if (!inProgress.add(pair)) return true;
-
-  bool result;
-  try {
-    result = _compareCollections(a, b, inProgress, completed);
-  } finally {
-    inProgress.remove(pair);
-  }
-  completed[pair] = result;
-  return result;
-}
-
-bool _compareCollections(
-  Object a,
-  Object b,
-  Set<_ObjectPair> inProgress,
-  Map<_ObjectPair, bool> completed,
-) {
-  bool elementEquals(Object? left, Object? right) {
-    if (!_isCollection(left) || !_isCollection(right)) return left == right;
-    return _deepCollectionEquals(left!, right!, inProgress, completed);
-  }
-
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!elementEquals(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (a is Map && b is Map) {
-    if (a.length != b.length) return false;
-    for (final key in a.keys) {
-      if (!b.containsKey(key) || !elementEquals(a[key], b[key])) return false;
-    }
-    return true;
-  }
-  if (a is Set && b is Set) {
-    if (a.length != b.length) return false;
-    final remaining = b.toList();
-    for (final element in a) {
-      final index = remaining.indexWhere(
-        (other) => elementEquals(element, other),
-      );
-      if (index < 0) return false;
-      remaining.removeAt(index);
-    }
-    return true;
-  }
-  return a == b;
+  final aIsCollection = a is List || a is Map || a is Set;
+  final bIsCollection = b is List || b is Map || b is Set;
+  if (!aIsCollection || !bIsCollection) return a == b;
+  return ZorphyCollections.equals(a, b);
 }
 
 /// Compares [left] with [right], or returns null when their types are not
 /// comparable: same runtime type, both [num] (so `int` and `double` mix), or a
 /// Comparable subclass whose inherited `compareTo` accepts the other operand.
-int? _compare(Object? left, Object? right) {
-  if (left is! Comparable || right is! Comparable) return null;
-  if (left.runtimeType == right.runtimeType || (left is num && right is num)) {
-    return left.compareTo(right);
-  }
-  // Different runtime types can still be comparable: a subclass inherits its
-  // base's compareTo, so the call is valid when the operand satisfies it.
-  // Probe it and treat a rejected operand (a cast TypeError) as incomparable.
-  try {
-    return left.compareTo(right);
-  } on TypeError {
-    return null;
-  }
-}
+/// Delegates to the shared type-safe [compareComparable] (`query/compare.dart`,
+/// zorphy#1444); the probe already covers the num/runtime-type cases.
+int? _compare(Object? left, Object? right) => compareComparable(left, right);
 
 /// Base class for all filters
 sealed class Filter<TEntity> {
@@ -172,7 +68,7 @@ class Eq<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Returns true when the field value equals [value].
-  bool matches(TEntity item) => _deepEquals(_readField(field, item), value);
+  bool matches(TEntity item) => _deepEquals(readField(field, item), value);
 }
 
 /// Not equal filter (e.g., field != value)
@@ -191,7 +87,7 @@ class Neq<TEntity, TValue> extends Filter<TEntity> {
 
   @override
   /// Returns true when the field value differs from [value].
-  bool matches(TEntity item) => !_deepEquals(_readField(field, item), value);
+  bool matches(TEntity item) => !_deepEquals(readField(field, item), value);
 }
 
 /// Greater than filter
@@ -211,7 +107,7 @@ class Gt<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is greater than [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison > 0;
   }
 }
@@ -233,7 +129,7 @@ class Gte<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is greater than or equal to [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison >= 0;
   }
 }
@@ -255,7 +151,7 @@ class Lt<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is less than [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison < 0;
   }
 }
@@ -277,7 +173,7 @@ class Lte<TEntity, TValue> extends Filter<TEntity> {
   @override
   /// Returns true when the field value is less than or equal to [value].
   bool matches(TEntity item) {
-    final comparison = _compare(_readField(field, item), value);
+    final comparison = _compare(readField(field, item), value);
     return comparison != null && comparison <= 0;
   }
 }

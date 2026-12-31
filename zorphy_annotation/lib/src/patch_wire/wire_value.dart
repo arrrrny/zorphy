@@ -118,7 +118,26 @@ Uint8List? _asUint8List(
   List<FieldViolation> violations,
 ) {
   if (value is Uint8List) return value;
-  if (value is List<int>) return Uint8List.fromList(value);
+  if (value is List<int>) {
+    // `Uint8List.fromList` masks out-of-range elements with `& 0xFF`, so
+    // [-1, 300] would decode as [255, 44] with zero violations; a corrupt
+    // wire value must be a violation, never a silent wrap (#1561). A real
+    // Uint8List is fast-pathed above and cannot hold an out-of-range element,
+    // so it needs no per-element check.
+    for (final byte in value) {
+      if (byte < 0 || byte > 255) {
+        violations.add(
+          FieldViolation(
+            path: path,
+            expected: 'Uint8List (List<int> bytes 0-255)',
+            actual: _describe(value),
+          ),
+        );
+        return null;
+      }
+    }
+    return Uint8List.fromList(value);
+  }
   if (value is String) {
     try {
       return base64Decode(value);
@@ -186,10 +205,18 @@ K? _mapKey<K>(
 /// A JSON object only accepts String keys, so every supported key type gets a
 /// String spelling that [_mapKey] parses back: an enum its name, a `Duration`
 /// its microsecond count, a `Uri`/`DateTime` their canonical strings, and the
-/// primitives their `toString`. A key type with no round-trip is refused here
-/// rather than silently corrupting every entry after transport.
+/// primitives their `toString`. A key type with no round-trip, and a `null`
+/// key (which has no JSON spelling and would collide with the string key
+/// "null"), is refused here rather than silently corrupting the wire.
 String _mapKeyOf<K>(K key) {
-  if (key == null) return 'null';
+  if (key == null) {
+    throw ArgumentError.value(
+      key,
+      'key',
+      'a null Map key has no JSON spelling and collides with the string key '
+          '"null"; refusing to encode it would silently merge or drop entries',
+    );
+  }
   if (key is String) return key;
   if (key is Enum) return key.name;
   if (key is Duration) return key.inMicroseconds.toString();
@@ -332,48 +359,64 @@ Map<K, V>? _mapValue<K, V>(
   return out;
 }
 
+// ISO-8601 matchers behind `_hasValidIsoCalendar`, hoisted to top level so
+// the patterns compile once (ENG02). Both anchor the whole string and share a
+// group layout: 1 year, 2 month, 3 day, 4 hour, 5 minute, 6 second, 7 timezone
+// (whole token), 8 offset sign, 9 offset hour, 10 offset minute.
+//
+// The extended form allows `-` date separators and `:` in the time; the compact
+// form concatenates the date and allows optional `:` in the time. Both spellings
+// are ones `DateTime.tryParse` accepts, so both are modelled — a shape that is
+// not modelled here would otherwise fall through to tryParse's normalization
+// (#1445, #1560).
+final _isoExtendedPattern = RegExp(
+  r'^([+-]?\d{4,6})-(\d{2})-(\d{2})'
+  r'(?:[T ](\d{2})(?::?(\d{2})(?::?(\d{2})(?:[,.]\d+)?)?)?)?'
+  r'((?:Z|([+-])(\d{2})(?::?(\d{2}))?))?$',
+);
+final _isoCompactPattern = RegExp(
+  r'^([+-]?\d{4,6})(\d{2})(\d{2})'
+  r'(?:[T ](\d{2})(?::?(\d{2})(?::?(\d{2})(?:[,.]\d+)?)?)?)?'
+  r'((?:Z|([+-])(\d{2})(?::?(\d{2}))?))?$',
+);
+
+int _isoGroupOrZero(RegExpMatch match, int group) =>
+    match.group(group) == null ? 0 : int.parse(match.group(group)!);
+
 /// Whether [value]'s ISO-8601 calendar components are in range.
 ///
 /// `DateTime.tryParse` normalizes an out-of-range component instead of
 /// rejecting it, so a wire string must be checked before its parse is trusted
-/// (#215). A string whose format `tryParse` accepts but this matcher does not
-/// recognize is left to `tryParse`'s own validation.
+/// (#215). The matcher anchors the whole string and covers every ISO-8601
+/// spelling `tryParse` accepts — extended and compact, signed/unsigned
+/// 4-6 digit years, optional time with fraction, and `Z`/`±HH[:MM]` offsets —
+/// then validates every component (month/day incl. leap years, hour 0-23,
+/// minute/second 0-59, offset hour 0-23 / minute 0-59). A string it does not
+/// fully match is rejected rather than left to `tryParse`'s normalization
+/// (#1560): compact+time and signed-year dates such as `20200142T120000Z` or
+/// `+002020-01-42` used to fall through and be silently normalized, and an
+/// offset like `+24:00` used to be ignored.
 bool _hasValidIsoCalendar(String value) {
-  // Compact basic format YYYYMMDD / YYYYMMDDHHMMSS. The extended regex below
-  // does not recognise a dash-less string, so a compact out-of-range day
-  // ('20200142') would otherwise bypass validation (#1445).
-  final compact14 = RegExp(r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$')
-      .firstMatch(value);
-  final compact8 = RegExp(r'^(\d{4})(\d{2})(\d{2})$').firstMatch(value);
-  final compact = compact14 ?? compact8;
-  if (compact != null) {
-    final year = int.parse(compact.group(1)!);
-    final month = int.parse(compact.group(2)!);
-    final day = int.parse(compact.group(3)!);
+  for (final pattern in <RegExp>[_isoExtendedPattern, _isoCompactPattern]) {
+    final match = pattern.firstMatch(value);
+    if (match == null) continue;
+    final year = int.parse(match.group(1)!);
+    final month = int.parse(match.group(2)!);
+    final day = int.parse(match.group(3)!);
+    final hour = _isoGroupOrZero(match, 4);
+    final minute = _isoGroupOrZero(match, 5);
+    final second = _isoGroupOrZero(match, 6);
+    // A timezone marker with no time part is malformed, not a valid date.
+    if (match.group(7) != null && match.group(4) == null) return false;
+    final offsetHour = _isoGroupOrZero(match, 9);
+    final offsetMinute = _isoGroupOrZero(match, 10);
     if (month < 1 || month > 12) return false;
     if (day < 1 || day > DateTime(year, month + 1, 0).day) return false;
-    if (compact14 != null) {
-      final hour = int.parse(compact.group(4)!);
-      final minute = int.parse(compact.group(5)!);
-      final second = int.parse(compact.group(6)!);
-      if (hour > 23 || minute > 59 || second > 59) return false;
-    }
+    if (hour > 23 || minute > 59 || second > 59) return false;
+    if (offsetHour > 23 || offsetMinute > 59) return false;
     return true;
   }
-  final match = RegExp(
-    r'^(\d{4})-(\d{2})-(\d{2})'
-    r'(?:[T ](\d{2})(?::(\d{2})(?::(\d{2}))?)?)?',
-  ).firstMatch(value);
-  if (match == null) return true;
-  final year = int.parse(match.group(1)!);
-  final month = int.parse(match.group(2)!);
-  final day = int.parse(match.group(3)!);
-  if (month < 1 || month > 12) return false;
-  final daysInMonth = DateTime(year, month + 1, 0).day;
-  if (day < 1 || day > daysInMonth) return false;
-  final hour = match.group(4) == null ? 0 : int.parse(match.group(4)!);
-  final minute = match.group(5) == null ? 0 : int.parse(match.group(5)!);
-  final second = match.group(6) == null ? 0 : int.parse(match.group(6)!);
-  if (hour > 23 || minute > 59 || second > 59) return false;
-  return true;
+  // Not a shape this matcher models: fail closed instead of letting
+  // DateTime.tryParse normalize an out-of-range component (#1560).
+  return false;
 }

@@ -21,7 +21,8 @@ import 'parser/hierarchy_resolver.dart';
 import 'parser/polymorphic_ir.dart';
 import 'plugin/zorphy_plugin.dart';
 
-part 'shared_part_builder/builder_core.dart';
+part 'shared_part_builder/builder_core_graph.dart';
+part 'shared_part_builder/builder_core_build.dart';
 part 'shared_part_builder/builder_core_support.dart';
 part 'shared_part_builder/contract_visibility.dart';
 part 'shared_part_builder_emission.dart';
@@ -106,6 +107,12 @@ class SharedPartCacheDebug {
     return graph?.libraries.map((l) => l.uri.toString()).toList() ??
         const <String>[];
   }
+
+  /// Test-visible (#1567): the POSIX relative-path conversion, so the
+  /// Windows-separator branch can be exercised with Windows-style paths on any
+  /// host (a POSIX filesystem never yields a `\` separator via the real API).
+  static String posixRelative(String entityPath, String libDirPath) =>
+      _BuilderCoreSupport._posixRelative(entityPath, libDirPath);
 
   static void reset() {
     _ZorphySharedPartBuilder._irCache.clear();

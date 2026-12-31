@@ -4,30 +4,13 @@
 part of '../boundary_codec_emitter.dart';
 
 extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
-  /// The enum type named by an `unknownEnumValue` fallback expression
-  /// (`E.unknown`, or a prefixed `prefix.E.unknown`), or `null` when it cannot
-  /// be named. An `unknownValue:` argument is only assignable to `E?`, so a
-  /// fallback must match the reader's COMPLETE resolved enum identity before
-  /// it is forwarded: `p.E.unknown` matches `p.E` only, never a local `E`, and
-  /// a `Map<KeyEnum, ValueEnum>` field's fallback must not reach a key reader
-  /// of another enum type.
-  String? _fallbackForEnumType(String? unknownEnumValue, String enumType) {
-    if (unknownEnumValue == null) return null;
-    final memberDot = unknownEnumValue.lastIndexOf('.');
-    if (memberDot <= 0) return null;
-    final qualifier = unknownEnumValue.substring(0, memberDot).trim();
-    return qualifier == _stripNullable(enumType).trim()
-        ? unknownEnumValue
-        : null;
-  }
-
   /// The named `enumByName` arguments for a collection element decode: the
   /// field's `@ZorphyField(unknownEnumValue: …)` fallback when set AND its enum
   /// type matches [enumType] (always threading the decode `mode` separately —
   /// issue #1451). Returns `''` when there is no matching fallback so the
   /// emitted call keeps the default `unknownValue`.
   String _enumByNameArgs(String? unknownEnumValue, String enumType) {
-    final fallback = _fallbackForEnumType(unknownEnumValue, enumType);
+    final fallback = enumFallbackFor(unknownEnumValue, _strip(enumType));
     return fallback == null ? '' : 'unknownValue: $fallback, ';
   }
 
@@ -48,6 +31,8 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     Set<String> enumTypes = const {},
     Map<String, String> wireCodecs = const {},
     String? unknownEnumValue,
+    Set<String> known = const {},
+    Set<String> wireTypes = const {},
   }) {
     final variable = 'element_$suffix';
     // A nullable element (`List<T?>`) is a genuine `null` OR a `T`: the static
@@ -197,6 +182,9 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           typeParams: typeParams,
           enumTypes: enumTypes,
           unknownEnumValue: unknownEnumValue,
+          wireCodecs: wireCodecs,
+          known: known,
+          wireTypes: wireTypes,
         );
       case _Shape.list:
       case _Shape.map:
@@ -215,12 +203,17 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // scalar enum field (issue #313). #1451: honor the field's
         // @ZorphyField(unknownEnumValue: …) fallback and the decode mode, so an
         // unrecognized member falls back instead of failing the whole collection.
+        // #1555: the generic argument and `.values` receiver use the BARE static
+        // type (`staticElementType`, trailing `?` stripped) — a nullable `T?`
+        // is not a valid `T extends Enum` type argument nor a `.values`
+        // receiver, so `List<T?>` / `Map<K, T?>` must not emit `T?`. For a
+        // non-nullable enum the two are identical, so behavior is unchanged.
         body = [
           Code(
             '    final $variable = '
-            'ZorphyPatchWire.enumByName<$elementType>('
-            '$elementType.values, $element, $pathVar, violations, '
-            '${_enumByNameArgs(unknownEnumValue, elementType)}'
+            'ZorphyPatchWire.enumByName<$staticElementType>('
+            '$staticElementType.values, $element, $pathVar, violations, '
+            '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
             'mode: mode);',
           ),
           Code('    if ($variable != null) { $assign }'),
@@ -267,6 +260,9 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     required String variable,
     required Set<String> typeParams,
     required Set<String> enumTypes,
+    Map<String, String> wireCodecs = const {},
+    Set<String> known = const {},
+    Set<String> wireTypes = const {},
     String? unknownEnumValue,
   }) {
     final trimmed = _strip(elementType);
@@ -277,6 +273,12 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         ? _strip(bare.substring(4, bare.length - 1))
         : 'Object?';
     final nullable = inner.endsWith('?');
+    // #1554: the bare (non-nullable) inner, used to look up a node's wire
+    // codec; a nested Set<Child> element decodes through the child codec, not a
+    // reified cast.
+    final staticInner = inner.endsWith('?')
+        ? inner.substring(0, inner.length - 1).trim()
+        : inner;
     // The enumByName type argument and `.values` must use the BARE enum type
     // (not the nullable `MyEnum?` — `E extends Enum` can't be nullable), so
     // the nullable arm null-short-circuits and decodes the bare enum by name.
@@ -289,7 +291,17 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     // string. Non-enums keep the original shape classification.
     final shape = enumTypes.contains(enumBare)
         ? _Shape.enumValue
-        : _shapeOfType(inner, typeParams: typeParams, enumTypes: enumTypes);
+        : _shapeOfType(
+            inner,
+            // #1554: use the field's real known/wireTypes (threaded from the
+            // decode classification) so a nested Set<Child>/Set<T> element
+            // classifies as a node/typeParam instead of falling through to a
+            // reified cast. wireCodecs.keys alone lacks plain value nodes.
+            known: known,
+            typeParams: typeParams,
+            enumTypes: enumTypes,
+            wireTypes: wireTypes,
+          );
     final listVar = 'nestedList_$suffix';
     final sourceVar = 'nestedSource_$suffix';
     final setVar = 'nestedSet_$suffix';
@@ -297,6 +309,53 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     final pathVarI = 'nestedPath_$suffix';
     final valueVar = 'nestedValue_$suffix';
     final raw = '$listVar[$indexVar]';
+    // #1554 decoder parity: a nested Set whose element is a NODE / PATCH / TYPE
+    // PARAMETER must decode through that element's codec/fold (object-bound and
+    // re-pathed), not the reified `_boundaryAs<inner>` cast below — which fails
+    // on a JSON map. Mirrors the _Shape.node/patch/typeParam cases in
+    // [_elementDecode]; without this List<Set<Child>>/List<Set<T>> could not
+    // round-trip even with the encoder fixed.
+    final nodeCodec = _Shape.node == shape
+        ? (wireCodecs[staticInner] ?? staticInner)
+        : null;
+    final typeParamDecoder = _Shape.typeParam == shape
+        ? _decoderName(inner)
+        : null;
+    final nestedObj = 'nestedObj_$suffix';
+    String? nodeExpr;
+    String? patchExpr;
+    String? typeParamExpr;
+    if (nodeCodec != null) {
+      nodeExpr =
+          '(() { final $nestedObj = '
+          '_boundaryObject($raw, $pathVarI, violations); '
+          'return $nestedObj == null ? null : '
+          '$nodeCodec.fromWire($nestedObj, mode: mode, depth: depth + 1, '
+          'maxDepth: maxDepth)'
+          '.fold((nValue) => nValue, (nErr) { '
+          'violations.addAll(_boundaryPrefix(nErr.violations, $pathVarI)); '
+          'return null; }); })()';
+    }
+    if (shape == _Shape.patch) {
+      patchExpr =
+          '(() { final $nestedObj = '
+          '_boundaryObject($raw, $pathVarI, violations); '
+          'return $nestedObj == null ? null : $staticInner.fromWire($nestedObj)'
+          '.fold((nValue) => nValue, (nErr) { '
+          'violations.addAll(_boundaryPrefix(nErr.violations, $pathVarI)); '
+          'return null; }); })()';
+    }
+    if (typeParamDecoder != null) {
+      typeParamExpr =
+          '(() { final $nestedObj = '
+          '_boundaryObject($raw, $pathVarI, violations); '
+          'return $nestedObj == null ? null : '
+          '$typeParamDecoder($nestedObj, mode: mode, depth: depth + 1, '
+          'maxDepth: maxDepth)'
+          '.fold((nValue) => nValue, (nErr) { '
+          'violations.addAll(_boundaryPrefix(nErr.violations, $pathVarI)); '
+          'return null; }); })()';
+    }
     final decode = switch (shape) {
       // #1451: a NULLABLE enum element decodes by NAME too (not only when
       // non-nullable) — a JSON string must resolve, and a genuine null stays
@@ -317,6 +376,12 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         'ZorphyPatchWire.asUint8List($raw, $pathVarI, violations)',
       _Shape.uri => '_boundaryUri($raw, $pathVarI, violations)',
       _Shape.number => '_boundaryDouble($raw, $pathVarI, violations)',
+      _Shape.node =>
+        nodeExpr ?? '_boundaryAs<$inner>($raw, $pathVarI, violations)',
+      _Shape.patch =>
+        patchExpr ?? '_boundaryAs<$inner>($raw, $pathVarI, violations)',
+      _Shape.typeParam =>
+        typeParamExpr ?? '_boundaryAs<$inner>($raw, $pathVarI, violations)',
       _ => '_boundaryAs<$inner>($raw, $pathVarI, violations)',
     };
     final add =
