@@ -138,7 +138,7 @@ void main() {
 
       expect(first, equals(second));
       expect(second, equals(first));
-      expect(first.hashCode, Object.hash(BoundaryOk, 42));
+      expect(first.hashCode, Object.hash(first.runtimeType, 42));
       expect(first.hashCode, second.hashCode);
       expect(first, isNot(equals(BoundaryOk<int>(43))));
       expect(first, isNot(equals(BoundaryOk<num>(42))));
