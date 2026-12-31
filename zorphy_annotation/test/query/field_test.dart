@@ -1,6 +1,8 @@
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+<<<<<<< HEAD
+=======
 final class Item {
   final int value;
   final String? name;
@@ -19,6 +21,7 @@ class _Entity {
   final int v;
 }
 
+>>>>>>> origin/master
 final class FieldItem {
   final int quantity;
 
@@ -26,6 +29,8 @@ final class FieldItem {
 }
 
 void main() {
+<<<<<<< HEAD
+=======
   group('readField (the shared safe field read)', () {
     test('reads the field value through the getter', () {
       expect(readField(value, const Item(7, 'a')), 7);
@@ -76,6 +81,7 @@ void main() {
     });
   });
 
+>>>>>>> origin/master
   group('ZorphyDescriptorField', () {
     test('aliases Field and preserves name and read/write accessors', () {
       final Field<FieldItem, int> field = ZorphyDescriptorField<FieldItem, int>(
