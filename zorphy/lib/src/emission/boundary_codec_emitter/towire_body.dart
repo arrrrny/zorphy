@@ -67,7 +67,12 @@ extension BoundaryToWireBody on BoundaryCodecEmitter {
       (BoundaryField field) => field.wireKey == 'schemaVersion',
     );
     if (node.schemaVersion > 1 && !declaresSchemaVersionField) {
-      body.add(Code("map['schemaVersion'] = ${node.schemaVersion};"));
+      body.add(
+        refer('map')
+            .index(literalString('schemaVersion'))
+            .assign(literalNum(node.schemaVersion))
+            .statement,
+      );
     }
 
     for (final field in own) {
