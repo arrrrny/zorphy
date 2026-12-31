@@ -1,26 +1,26 @@
 ---
 feature: 1550-patch-wire-depth-guards
-branch: fix/issue-1550
 loop: outside-in
-profile: .specify/memory/tdd-profile.md
-spec_criteria: 7
-planned_at: d1104a83
-updated_at: d1104a83
+spec_criteria: 3
 suite_baseline: green
 ---
-# Test List — 1550: cycle + maxDepth guards on the patch wire
+# Test List — 1550: cycle and maxDepth guards on the patch wire
 
-Backfilled from `tdd/cycle-log.md` (issue #1550). The defect: `PatchBase._encodeWireValue` recursed into `Iterable`/`Map` with no depth limit and no active-container identity set (unlike `ZorphyIntentDigest._canonicalJson`), so a cyclic `List`/`Map` or a payload deeper than `zorphyWireMaxDepth` (64) threw `StackOverflowError` on `toWire()` instead of a deterministic `ArgumentError`. Fix: thread `depth`/`maxDepth`/`active` through the recursion and route every container through `_enterWireValueContainer`, throwing `ArgumentError` when `depth > maxDepth` or the container is already active, removing it in a `finally` so a shared (non-cyclic) subtree is not mistaken for a cycle.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-| # | Behavior | State | Test file |
-| --- | --- | --- | --- |
-| 1 | A self-referential list throws `ArgumentError`, not `StackOverflowError` | DONE | `zorphy_annotation/test/patch_base_test.dart` |
-| 2 | A self-referential map throws `ArgumentError` | DONE | `zorphy_annotation/test/patch_base_test.dart` |
-| 3 | A mutual list↔map cycle throws `ArgumentError` | DONE | `zorphy_annotation/test/patch_base_test.dart` |
-| 4 | A payload deeper than `zorphyWireMaxDepth` throws `ArgumentError` (message contains `maxDepth`) | DONE | `zorphy_annotation/test/patch_base_test.dart` |
-| 5 | Controls: a shared subtree is not a cycle, nesting at the accepted bound encodes, and a shallow payload still encodes | DONE | `zorphy_annotation/test/patch_base_test.dart` |
+## Outer loop: acceptance behaviors
 
-## Evidence
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | a cyclic `List`/`Map` (self-referential or mutual) throws `ArgumentError` from `toWire()`, never `StackOverflowError` | #1550 | unit | DONE | `zorphy_annotation/test/patch_base_test.dart` |
+| R2 | a payload deeper than `zorphyWireMaxDepth` throws `ArgumentError` naming the depth bound | #1550 | unit | DONE | `zorphy_annotation/test/patch_base_test.dart` |
+| R3 | nesting at the accepted bound still encodes and a shared (non-cyclic) subtree is not mistaken for a cycle | #1550 | unit | DONE | `zorphy_annotation/test/patch_base_test.dart` |
 
-- `cd zorphy_annotation && dart test test/patch_base_test.dart -j 2` → 4 red on the pre-fix encoder (`+9 -4`), 13 passed on the fix (`+13: All tests passed!`).
-- `dart format --output=none --set-exit-if-changed` clean; `dart analyze --fatal-warnings` clean.
+## Inner loop: unit behaviors
+
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | a nested patch's encode restarts the guard with its own depth while carrying the active-container set | #1550 | unit | DONE | `zorphy_annotation/test/patch_base_test.dart` |
+| N2 | a bounded archetype nested inside a container receives the threaded depth instead of depth 0 | #1550 | unit | DONE | `zorphy_annotation/test/patch_base_test.dart` |
+| N3 | shared String-keyed and non-String-keyed map subtrees encode without a false cycle verdict (`finally` removes each container from the active set) | #1550 | unit | DONE | `zorphy_annotation/test/patch_base_test.dart` |

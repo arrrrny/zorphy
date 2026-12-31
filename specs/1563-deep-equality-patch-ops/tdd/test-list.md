@@ -1,33 +1,25 @@
 ---
 feature: 1563-deep-equality-patch-ops
-branch: fix/issue-1563
 loop: outside-in
-profile: .specify/memory/tdd-profile.md
-spec_criteria: 8
-planned_at: 0e79d384
-updated_at: 0e79d384
+spec_criteria: 2
 suite_baseline: green
 ---
 # Test List — 1563: deep equality/hash on element-level patch ops
 
-Backfilled from `tdd/cycle-log.md` (issue #1563, G16 oracle audit bug). The
-element-level patch ops `ListAppend`, `ListUpdateAt`, `ListUpsert`, `MapPut`,
-`SetAdd`, `SetRemove` compared their carried collection value with shallow
-`==`/`hashCode` while the replace-all siblings used deep equality. Fix: route
-the carried value through `ZorphyCollections.equals`/`hash` (deep,
-cycle/depth-guarded, hash-consistent). `SetReplaceAll` is deliberately
-untouched (its own #1462 order-insensitive design). Follow-up (PR #1617) made
-the deep comparison hash-gated so a path-sensitive cyclic pair cannot hash
-apart.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-| # | Behavior | State | Test file |
-| --- | --- | --- | --- |
-| 1 | `ListAppend`/`ListUpdateAt`/`ListUpsert` compare their carried collection value with deep equality, so a nested `[1]` element held by two distinct instances compares equal | DONE | `zorphy_annotation/test/list_patch_op_test.dart` |
-| 2 | `SetAdd`/`SetRemove` compare their carried collection value with deep equality | DONE | `zorphy_annotation/test/set_patch_op_test.dart` |
-| 3 | `MapPut` compares its carried collection value with deep equality | DONE | `zorphy_annotation/test/map_patch_op_test.dart` |
-| 4 | The deep pair is hash-consistent: equal cyclic carried values hash equally (the #1617 follow-up, via `_deepEqualsWithHashGate` in `equality.dart`) | DONE | `zorphy_annotation/test/equality_test.dart` |
+## Outer loop: acceptance behaviors
 
-## Evidence
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | the six element-level ops (`ListAppend`, `ListUpdateAt`, `ListUpsert`, `MapPut`, `SetAdd`, `SetRemove`) compare and hash their carried collection values with deep equality; `SetReplaceAll` stays on its #1462 design | #1563 | unit | DONE | `zorphy_annotation/test/list_patch_op_test.dart`, `zorphy_annotation/test/map_patch_op_test.dart`, `zorphy_annotation/test/set_patch_op_test.dart` |
+| R2 | equal cyclic carried values hash consistently — the deep-equality gate confirms an equal verdict against `_deepHash` so `==` and `hashCode` cannot diverge | #1563 | unit | DONE | `zorphy_annotation/test/equality_test.dart`, `zorphy_annotation/test/list_patch_op_test.dart`, `zorphy_annotation/test/map_patch_op_test.dart`, `zorphy_annotation/test/set_patch_op_test.dart` |
 
-- `cd zorphy_annotation && dart test -j 2 test/list_patch_op_test.dart test/set_patch_op_test.dart test/map_patch_op_test.dart` → 15 red on the base (`+15 -8`), 23 passed on the fix (`+23: All tests passed!`).
-- Blast-radius slice with pre-existing `ListReplaceAll`/`SetReplaceAll`/scalar `ListUpsert` composition tests: `+75: All tests passed!`; `dart analyze --fatal-warnings` clean; `bash scripts/check_test_pairing.sh` OK (baseline clean and shrank-only).
+## Inner loop: unit behaviors
+
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | scalar carried values keep the established `Object.hash(index, key, value)` composition while collections hash deeply (`_hashableElement`) | #1563 | unit | DONE | `zorphy_annotation/test/list_patch_op_test.dart`, `zorphy_annotation/test/set_patch_op_test.dart` |
+| N2 | the scalar fallback preserves argument order for non-collection left operands and the runtime equality caller stays green | #1563 | unit | DONE | `zorphy/test/runtime/equality_evaluated_test.dart` |
+| N3 | patch deltas over the changed ops stay green | #1563 | unit | DONE | `zorphy_annotation/test/list_patch_delta_test.dart`, `zorphy_annotation/test/map_patch_delta_test.dart`, `zorphy_annotation/test/set_patch_delta_test.dart` |

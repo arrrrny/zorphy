@@ -21,6 +21,8 @@ ZorphyNodeIr _node(
   String className, {
   String lib = 'test.dart',
   bool concreteLeaf = true,
+  ArchetypeKind archetype = ArchetypeKind.entity,
+  bool? sealedRoot,
   List<String> typeParameters = const [],
   List<ZorphyNodeIr> directSubTypes = const [],
   List<ZorphyNodeIr> allConcreteLeaves = const [],
@@ -29,8 +31,8 @@ ZorphyNodeIr _node(
   className: className,
   qualifiedName: '$lib#$className',
   cleanName: concreteTypeName(className),
-  archetype: ArchetypeKind.entity,
-  isSealedRoot: !concreteLeaf,
+  archetype: archetype,
+  isSealedRoot: sealedRoot ?? !concreteLeaf,
   isAbstractIntermediate: !concreteLeaf,
   isConcreteLeaf: concreteLeaf,
   superTypes: const [],
@@ -275,5 +277,382 @@ void main() {
     expect(code, contains('path: $name'), reason: 'lens path:\n$code');
     // The unescaped pointer must never be emitted as a pointer literal.
     expect(code, isNot(contains("'/a/b'")));
+  });
+
+  // #1670 — mutation-survivor killers for the JSON-pointer emitter. Each test
+  // pins an emitted shape that a cheap-rung mutant would change, so a re-sweep
+  // goes green instead of reporting survivors. Ported from the #1599 kill
+  // tests (arrrrny/zorphy#1599), which were never merged to master; adapted to
+  // this file's `_node` helper (`archetype`/`sealedRoot` params).
+  group('#1670 — json-pointer emitter mutation survivors', () {
+    test('a subtype-only field gets a pointer constant declared for its owner', () {
+      // allocatePointerConstNames(memberNames, fieldNames, className): swapping
+      // the two key sets (mutant at the pointerConstFields call site) drops the
+      // subtype-only key `extra` from the owner's constant map.
+      final s = _node(r'$S', fields: [_fld('extra', 'String')]);
+      final r = _node(
+        r'$R',
+        concreteLeaf: false,
+        directSubTypes: [s],
+        allConcreteLeaves: [s],
+        fields: [_fld('id', 'String')],
+      );
+      final ep = JsonPointerEmitter(_ir([r]));
+      final ownerConsts = ep.pointerConstNames()['test.dart#${r'$R'}']!;
+      expect(ownerConsts['extra'], 'extraPointer');
+      expect(ownerConsts['id'], 'idPointer');
+    });
+
+    test('a subtype-only field is referenced by its constant in the resolver', () {
+      // The _constNames call site swaps the key sets (mutant), so the resolver
+      // emits a null arm key for the subtype-only field instead of extraPointer.
+      final s = _node(r'$S', fields: [_fld('extra', 'String')]);
+      final r = _node(
+        r'$R',
+        concreteLeaf: false,
+        directSubTypes: [s],
+        allConcreteLeaves: [s],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([r]));
+      expect(code, contains('extraPointer => ZorphyLens<R, Object?>'));
+    });
+
+    test('a nested field emits an RFC 6901 /field/ descent head', () {
+      // The nested delegation head is the string '/<field>/'; the arithmetic
+      // mutants rewrite it to '*<field>/' or '/<field>*'.
+      final inner = _node(r'$Inner', fields: [_fld('v', 'String')]);
+      final outer = _node(
+        r'$Outer',
+        fields: [_fld('inner', 'Inner')],
+        directSubTypes: const [],
+        allConcreteLeaves: const [],
+      );
+      final code = _render(_ir([outer, inner]));
+      expect(code, contains('/inner/'));
+    });
+
+    test('a non-intent intermediate does not unseal the dispatch (no read fallback)', () {
+      // _hasUnsealedDispatch must stay false for a non-intent, non-leaf,
+      // non-sealed-root node; the ==/!=/&& mutants and the negation mutants
+      // flip it true and inject a read fallback.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        concreteLeaf: false,
+        sealedRoot: false,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      // mid's own read (node-side mutants) and root's read through the child
+      // loop (child-side mutants) must stay exhaustive for the covered field:
+      // no read closure may carry a `_ => null` fallback after its last arm.
+      expect(code, contains('L1 _node => _node.tag'));
+      expect(
+        code,
+        isNot(contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null'))),
+        reason: 'a non-intent intermediate must not unseal the dispatch',
+      );
+    });
+
+    test('an intent non-leaf non-sealed-root intermediate unseals the dispatch', () {
+      // The intent case must keep the read fallback; the ==/!=/&& negation
+      // mutants drop it.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        concreteLeaf: false,
+        sealedRoot: false,
+        archetype: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(
+        code,
+        contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null')),
+        reason:
+            'an intent non-leaf non-sealed-root node must unseal the dispatch',
+      );
+    });
+
+    test('an intent non-leaf non-sealed-root root unseals its own dispatch (node loop)', () {
+      // The intent node as the IR root: its own read is driven by the node
+      // loop, and its entity-leaf children mean the child loop adds nothing,
+      // so dropping the node-loop condition drops the fallback.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        sealedRoot: false,
+        archetype: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(
+        code,
+        contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null')),
+        reason: 'an intent non-leaf non-sealed-root root must unseal its own dispatch',
+      );
+    });
+
+    test('an intent non-leaf non-sealed-root child unseals the parent (child loop)', () {
+      // The child carries the same fields as its leaves (no subtype-only field
+      // of its own), so its own read has no fallback to mask the child loop;
+      // the parent's covered read is driven solely by the child loop.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        concreteLeaf: false,
+        sealedRoot: false,
+        archetype: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(
+        code,
+        contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null')),
+        reason:
+            'an intent non-leaf non-sealed-root child must unseal the parent',
+      );
+    });
+
+    test('an intent sealed root is not an unsealed dispatch (no read fallback)', () {
+      // A sealed root that is intent is not an unsealed dispatch; the inverted
+      // inner-condition mutants wrongly add a fallback.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('tag', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        sealedRoot: true,
+        archetype: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('L1 _node => _node.tag'));
+      expect(
+        code,
+        isNot(contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null'))),
+        reason: 'an intent sealed root is not an unsealed dispatch',
+      );
+    });
+
+    test(
+      'a clean covered hierarchy has no read fallback (wildcard predicate)',
+      () {
+        // _needsWildcard must be false when no dispatch is unsealed, no generic
+        // leaf is omitted and no parent is open; the ||-negation mutants at the
+        // _needsWildcard return flip it true and inject a read fallback.
+        final l1 = _node(
+          r'$L1',
+          fields: [_fld('id', 'String'), _fld('tag', 'String')],
+        );
+        final l2 = _node(
+          r'$L2',
+          fields: [_fld('id', 'String'), _fld('tag', 'String')],
+        );
+        final root = _node(
+          r'$Root',
+          concreteLeaf: false,
+          directSubTypes: [l1, l2],
+          allConcreteLeaves: [l1, l2],
+          fields: [_fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        expect(code, contains('L1 _node => _node.tag'));
+        expect(
+          code,
+          isNot(contains(RegExp(r'L2 _node => _node\.tag,?\s*_ => null'))),
+          reason: 'a clean covered hierarchy must not inject a read fallback',
+        );
+      },
+    );
+
+    // The three child-loop mutants (ids 25/31/38) rewrite the redundant
+    // direct-child check in `_hasUnsealedDispatch`. The recursive node loop
+    // rescues a NON-leaf non-sealed child, so these are only observable when
+    // the direct child is a leaf or a sealed node, where the correct check
+    // says "not unsealed" but the mutant says "unsealed" and injects a read
+    // fallback. Each fixture below is fully covered (the subtype-only field
+    // `extra` is carried by every leaf) so the correct output has no
+    // `_ => null` fallback; the mutant adds one.
+
+    test('an intent concrete-leaf NON-sealed child does not unseal (id25)', () {
+      // Mutant id25: `intent && !(!isConcreteLeaf) &&` treats a concrete-leaf
+      // child as unsealed. Correct: a leaf is not an unsealed dispatch.
+      final mid = _node(
+        r'$Mid',
+        archetype: ArchetypeKind.intent,
+        sealedRoot: false,
+        fields: [_fld('id', 'String'), _fld('extra', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [mid],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('Mid _node => _node.extra'));
+      expect(
+        code,
+        isNot(contains(RegExp(r'Mid _node => _node\.extra,?\s*_ => null'))),
+        reason: 'an intent concrete-leaf non-sealed child must not unseal',
+      );
+    });
+
+    test('an intent concrete-leaf SEALED child does not unseal (id31)', () {
+      // Mutant id31: `intent && (isConcreteLeaf && isSealedRoot)` wrongly
+      // unseals a sealed concrete-leaf child.
+      final mid = _node(
+        r'$Mid',
+        archetype: ArchetypeKind.intent,
+        sealedRoot: true,
+        fields: [_fld('id', 'String'), _fld('extra', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [mid],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('Mid _node => _node.extra'));
+      expect(
+        code,
+        isNot(contains(RegExp(r'Mid _node => _node\.extra,?\s*_ => null'))),
+        reason: 'an intent concrete-leaf sealed child must not unseal',
+      );
+    });
+
+    test('an intent non-leaf SEALED intermediate does not unseal (id38)', () {
+      // Mutant id38: `!isConcreteLeaf && !(!isSealedRoot)` wrongly unseals a
+      // sealed non-leaf intermediate with no unsealed descendants.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('extra', 'String')],
+      );
+      final l2 = _node(
+        r'$L2',
+        fields: [_fld('id', 'String'), _fld('extra', 'String')],
+      );
+      final mid = _node(
+        r'$Mid',
+        concreteLeaf: false,
+        sealedRoot: true,
+        archetype: ArchetypeKind.intent,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [mid],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('L1 _node => _node.extra'));
+      expect(
+        code,
+        isNot(contains(RegExp(r'L2 _node => _node\.extra,?\s*_ => null'))),
+        reason: 'an intent non-leaf sealed intermediate must not unseal',
+      );
+    });
+
+    test('a subtype-only field not covering every leaf keeps its read fallback (L518)', () {
+      // Mutant id6 flips `_coversEveryLeaf`'s `&&` to `||`. For a subtype-only
+      // field carried by SOME but not all non-generic leaves, the correct
+      // `_coversEveryLeaf` is false, so the subtype read keeps its `_ => null`
+      // fallback; the mutant returns true and drops the fallback, emitting a
+      // non-exhaustive read. `L2` does not carry `extra`, so coverage is false.
+      final l1 = _node(
+        r'$L1',
+        fields: [_fld('id', 'String'), _fld('extra', 'String')],
+      );
+      final l2 = _node(r'$L2', fields: [_fld('id', 'String')]);
+      final root = _node(
+        r'$Root',
+        concreteLeaf: false,
+        directSubTypes: [l1, l2],
+        allConcreteLeaves: [l1, l2],
+        fields: [_fld('id', 'String')],
+      );
+      final code = _render(_ir([root]));
+      expect(code, contains('L1 _node => _node.extra'));
+      expect(
+        code,
+        contains(RegExp(r'L1 _node => _node\.extra,?\s*_ => null')),
+        reason: 'a subtype-only field not covering every leaf must keep the fallback',
+      );
+    });
   });
 }

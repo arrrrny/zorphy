@@ -1,29 +1,23 @@
 ---
 feature: 1557-mcp-validate-sourcedirs-confinement
-branch: fix/issue-1557
 loop: outside-in
-profile: .specify/memory/tdd-profile.md
-spec_criteria: 4
-planned_at: 09c06640
-updated_at: 09c06640
+spec_criteria: 2
 suite_baseline: green
 ---
-# Test List — 1557: MCP validate confines sourceDirs to the workspace root
+# Test List — 1557: MCP validate confines `sourceDirs` to the workspace root
 
-Backfilled from `tdd/cycle-log.md` (issue #1557). The regression tests were
-written first and run against the unfixed tree (`4bb94211`, the fork point of
-`fix/issue-1557`); the fix confines every `effectiveSourceDirs` entry with
-`confineWorkspacePath` before the scanner runs. Every row is credited `DONE`
-only against a test file that exists and passes on the fix.
+Backfilled (issue #392, scope B). The RED/GREEN commands and evidence live in
+`tdd/cycle-log.md`.
 
-| # | Behavior | State | Test file |
-| --- | --- | --- | --- |
-| 1 | `validate` rejects an absolute `sourceDirs` outside the workspace and never scans it | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
-| 2 | `validate` rejects a `../` traversal in `sourceDirs` that escapes the workspace | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
-| 3 | `validate` rejects a `sourceDirs` symlink that escapes the workspace | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
-| 4 | `validate` resolves `sourceDirs` against the directory argument (pins the confinement join) | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
+## Outer loop: acceptance behaviors
 
-## Evidence
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| R1 | `validate` rejects an absolute `sourceDirs` outside the workspace, a `../` traversal that escapes it, and a symlink that escapes it, without scanning the outside tree; it resolves relative entries against the `directory` argument | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
+| R2 | valid workspace-relative `sourceDirs` are still accepted (AC2 control) | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
 
-- `cd zorphy && dart test -j 2 test/mcp/zorphy_mcp_server/more_tools_test.dart` → 4 red on the base (`00:33 +16 -4`), 20 passed on the fix (`00:33 +20: All tests passed!`).
-- The AC2 control (`still accepts valid workspace-relative sourceDirs`) passes on both trees — the confinement does not break valid relative dirs.
+## Inner loop: unit behaviors
+
+| id | behavior | traces | kind | state | test |
+|----|----------|--------|------|-------|------|
+| N1 | every `effectiveSourceDirs` entry is confined via `confineWorkspacePath(p.join(directory, dir), argument: 'sourceDirs')` before `ProjectValidator` runs | #1557 | unit | DONE | `zorphy/test/mcp/zorphy_mcp_server/more_tools_test.dart` |
