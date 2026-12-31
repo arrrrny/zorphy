@@ -77,7 +77,10 @@ void main() {
 
     test('a target outside the hierarchy fails loudly', () {
       final dynamic patch = SystemEventPatch(source: PatchValue.set('x'));
+      // The alien must bypass static typing so the runtime refusal is
+      // exercised; the TypeError is asserted below.
       expect(
+        // ignore: avoid_dynamic_calls
         () => patch.apply(_Stranger(id: 's') as dynamic),
         throwsA(isA<TypeError>()),
         reason:

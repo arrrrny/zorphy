@@ -142,7 +142,7 @@ void main() {
 
   group('set deltas (#1462)', () {
     test('a set element change diffs to a SetPatchDelta and round-trips', () {
-      PatchProbe _withSet(Set<PatchProbeStatus> set) => PatchProbe(
+      PatchProbe withSet(Set<PatchProbeStatus> set) => PatchProbe(
         id: 'p1',
         title: 'ada',
         tags: const ['a'],
@@ -153,8 +153,8 @@ void main() {
         offers: const <ProbeOffer>[],
         statusSet: set,
       );
-      final previous = _withSet({PatchProbeStatus.active});
-      final next = _withSet({PatchProbeStatus.active, PatchProbeStatus.paused});
+      final previous = withSet({PatchProbeStatus.active});
+      final next = withSet({PatchProbeStatus.active, PatchProbeStatus.paused});
 
       final patch = PatchProbePatch.diff(previous, next);
       final delta =
