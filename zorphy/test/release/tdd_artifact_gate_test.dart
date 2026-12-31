@@ -143,6 +143,41 @@ const _detectionNeutralBaseOnlyRed = '''
   → base: `Undetected Mutations: 43 (23.89%)`
 ''';
 
+/// A detection-neutral record carrying TWO base-side counts (base-focused 43
+/// and base-broad 43) and NO head side. The old shape-4 `uniq -d` check saw 43
+/// twice anywhere in the record and accepted it — a fail-open with no head
+/// attestation. The gate must reject it: a neutral attestation needs a base AND
+/// a head side.
+const _detectionNeutralTwoBaseCountsRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral partition, double base sweep, no head
+
+**RED evidence (detection-neutral):**
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base (focused): `Undetected Mutations: 43 (23.89%)`
+  → base (broad): `Undetected Mutations: 43 (23.89%)`
+''';
+
+/// A detection-neutral record carrying matching MULTI-SWEEP counts on both
+/// sides (base focused 43 + broad 31, head focused 43 + broad 31). The
+/// equality is on the count sets, not on a single pair, so a log with two
+/// sweeps per side attests neutrality honestly.
+const _detectionNeutralMultiSweepRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral partition, focused and broad sweeps
+
+**RED evidence (detection-neutral):**
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base (focused): `Undetected Mutations: 43 (23.89%)`
+  → base (broad): `Undetected Mutations: 31 (17.22%)`
+  → head (focused): `Undetected Mutations: 43 (23.89%)`
+  → head (broad): `Undetected Mutations: 31 (17.22%)`
+''';
+
 /// A detection-neutral record claiming zero survivors (0 -> 0). The shape requires
 /// N > 0 — a zero claim is shape-2 territory and the neutral shape must not
 /// accept a fabricated zero. The gate must reject it.
@@ -1275,6 +1310,61 @@ exec "$realGrep" "\$@"
             'must fail the gate:\n$out',
       );
     });
+
+    test('a detection-neutral record with two base counts and no head FAILS', () {
+      // The old shape-4 check accepted ANY duplicated count, so a log with two
+      // base-side 43 counts and no head line passed — a fail-open with no head
+      // attestation. The gate must require the equal N on a base AND a head side.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        {
+          'zorphy/lib/src/placeholder.dart':
+              '// partitioned into parts, pure move\n',
+          'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+              _detectionNeutralTwoBaseCountsRed,
+        },
+        'refactor: partition, neutral record with two base counts and no head',
+      );
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a detection-neutral record with two base counts and no head side '
+            'must fail the gate — a neutral attestation needs a base AND a head '
+            'side:\n$out',
+      );
+    });
+
+    test(
+      'a detection-neutral record with matching multi-sweep counts PASSES',
+      () {
+        // Both sides carry focused 43 + broad 31: the count sets are equal, so
+        // the neutrality attestation holds even though there is no single
+        // base/head pair. The set comparison must not false-negative this.
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit({
+          'zorphy/lib/src/placeholder.dart':
+              '// partitioned into parts, pure move\n',
+          'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+              _detectionNeutralMultiSweepRed,
+        }, 'refactor: partition, neutral record with multi-sweep counts');
+
+        final result = runGate(base, head);
+        final out = '${result.stdout}\n${result.stderr}';
+
+        expect(
+          result.exitCode,
+          0,
+          reason:
+              'a detection-neutral record with matching counts on both sides '
+              '(focused 43 + broad 31) must pass:\n$out',
+        );
+      },
+    );
 
     test('a detection-neutral record claiming zero survivors FAILS', () {
       // N must be > 0: a fabricated 0 -> 0 is shape-2 territory, not a neutral

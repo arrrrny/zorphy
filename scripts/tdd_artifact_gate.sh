@@ -403,26 +403,36 @@ while IFS= read -r log; do
     # <N>` and head `Undetected Mutations: <N>`, N > 0 and equal — accepted under
     # the explicit `(detection-neutral)` marker and, for records written before
     # this shape (PR #1723), under the `(behaviour-preserving)` marker whose
-    # counts are equal. A single count (base-only), a decrease to a different N
-    # (neither neutral nor a shape-2 simplification), and a zero claim (N=0) are
-    # all rejected. Allowed ONLY under the unchanged-test lock, for the same
-    # reason shape 2 is: the executable falsification is the mutation sweep
-    # itself, and an unchanged suite cannot certify a behaviour change.
+    # counts are equal. A single count (base-only), two base-side counts with no
+    # head side, a decrease to a different N (neither neutral nor a shape-2
+    # simplification), and a zero claim (N=0) are all rejected. Allowed ONLY
+    # under the unchanged-test lock, for the same reason shape 2 is: the
+    # executable falsification is the mutation sweep itself, and an unchanged
+    # suite cannot certify a behaviour change.
     if [ "$TESTS_LOCKED" -eq 1 ] \
         && { grep -q -- '\*\*RED evidence (detection-neutral)' <<< "$ADDED" \
              || grep -q -- '\*\*RED evidence (behaviour-preserving)' <<< "$ADDED"; } \
         && grep -Eq -- 'dart run (zuraffa_)?mutation_test' <<< "$ADDED" \
         && grep -Eq -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED"; then
-        # Require a base AND a head side carrying the SAME non-zero count: at
-        # least one value appearing twice. A single count carries no head side;
-        # a decrease to a different N is neither neutral (equal) nor a shape-2
-        # simplification (head 0); a zero claim is not N > 0.
-        NEUTRAL_DUP="$(
-            grep -oE -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED" \
-                | grep -oE -- '[1-9][0-9]*' \
-                | sort | uniq -d
+        # Require the equal N on a BASE side AND a HEAD side, not merely a value
+        # appearing twice anywhere: two base-side counts with no head line (a
+        # base-focused 43 + base-broad 43 log) would duplicate N with no head
+        # attestation, and a single count carries no head side. Compare the
+        # non-zero counts on the base lines against the head lines — both sides
+        # must be present and carry the same set of counts. A decrease to a
+        # different N is neither neutral (equal) nor a shape-2 simplification
+        # (head 0); a zero claim is not N > 0.
+        NEUTRAL_BASE="$(
+            grep -E -- '→ base[^:]*:' <<< "$ADDED" \
+                | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
+                | grep -oE -- '[1-9][0-9]*' | sort -u
         )"
-        if [ -n "$NEUTRAL_DUP" ]; then
+        NEUTRAL_HEAD="$(
+            grep -E -- '→ head[^:]*:' <<< "$ADDED" \
+                | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
+                | grep -oE -- '[1-9][0-9]*' | sort -u
+        )"
+        if [ -n "$NEUTRAL_BASE" ] && [ "$NEUTRAL_BASE" = "$NEUTRAL_HEAD" ]; then
             RED_FOUND=1
             break
         fi
