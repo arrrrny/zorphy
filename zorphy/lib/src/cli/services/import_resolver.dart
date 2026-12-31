@@ -259,7 +259,9 @@ class ImportResolver {
     // original position (field imports, enums, Uint8List).
     final imports = _resolveFieldImports(className, fields);
 
-    if (fields.any((f) => f.type.contains('Uint8List'))) {
+    if (fields.any(
+      (f) => NamingUtils.extractTypeReferences(f.type).contains('Uint8List'),
+    )) {
       imports.add("import 'dart:typed_data';");
     }
 

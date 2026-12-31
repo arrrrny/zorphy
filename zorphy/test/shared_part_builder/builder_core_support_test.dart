@@ -137,7 +137,10 @@ abstract class \$Shape {
           final nested = Directory('${root.path}/a/b/c')
             ..createSync(recursive: true);
           inCwd(nested.path, () {
-            expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
+            expect(
+              findPackageConfigRoot('my_pkg'),
+              Directory("${root.path}/my_pkg").resolveSymbolicLinksSync(),
+            );
           });
         } finally {
           root.deleteSync(recursive: true);
@@ -161,7 +164,10 @@ abstract class \$Shape {
         final nested = Directory('${root.path}/sub/a')
           ..createSync(recursive: true);
         inCwd(nested.path, () {
-          expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
+          expect(
+            findPackageConfigRoot('my_pkg'),
+            Directory("${root.path}/my_pkg").resolveSymbolicLinksSync(),
+          );
         });
       } finally {
         root.deleteSync(recursive: true);
@@ -187,11 +193,16 @@ abstract class \$Shape {
       try {
         Directory('${root.path}/my_pkg/lib').createSync(recursive: true);
         File('${root.path}/my_pkg/lib/a.dart').writeAsStringSync('');
-        final absRoot = Uri.file('${root.path}/my_pkg').toString();
+        final absRoot = Uri.file(
+          Directory("${root.path}/my_pkg").resolveSymbolicLinksSync(),
+        ).toString();
         writeConfig(root.path, {'my_pkg': absRoot});
         final nested = Directory('${root.path}/n')..createSync(recursive: true);
         inCwd(nested.path, () {
-          expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
+          expect(
+            findPackageConfigRoot('my_pkg'),
+            Directory("${root.path}/my_pkg").resolveSymbolicLinksSync(),
+          );
         });
       } finally {
         root.deleteSync(recursive: true);
@@ -211,7 +222,10 @@ abstract class \$Shape {
         final nested = Directory('${root.path}/sub')
           ..createSync(recursive: true);
         inCwd(nested.path, () {
-          expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
+          expect(
+            findPackageConfigRoot('my_pkg'),
+            Directory("${root.path}/my_pkg").resolveSymbolicLinksSync(),
+          );
         });
       } finally {
         root.deleteSync(recursive: true);
@@ -236,7 +250,10 @@ abstract class \$Shape {
         final nested = Directory('${root.path}/sub')
           ..createSync(recursive: true);
         inCwd(nested.path, () {
-          expect(findPackageConfigRoot('my_pkg'), '${root.path}/my_pkg');
+          expect(
+            findPackageConfigRoot('my_pkg'),
+            Directory("${root.path}/my_pkg").resolveSymbolicLinksSync(),
+          );
         });
       } finally {
         root.deleteSync(recursive: true);

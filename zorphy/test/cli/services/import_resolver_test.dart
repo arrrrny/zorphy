@@ -487,6 +487,7 @@ void main() {
         expect(a, contains("import 'dart:typed_data';")); // Uint8List tail
       },
     );
+  });
 
   // Issue #1576: the umbrella scan must not follow symlinks (loops/escapes),
   // and `dart:typed_data` must be emitted on an exact `Uint8List` type token,
