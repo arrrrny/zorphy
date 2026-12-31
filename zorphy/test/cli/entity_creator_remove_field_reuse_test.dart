@@ -67,6 +67,36 @@ void main() {
     },
   );
 
+  test('removing a field whose SETTER appears first keeps the surviving getter '
+      '(setter-first regression)', () async {
+    // $Foo { set id(String value); String get id; }: _findMemberToRemove
+    // selects the setter (it appears first), the text removal keeps the
+    // getter, and EntityResult.fields must keep that surviving getter too —
+    // the name filter applies only when the selected member was the getter.
+    final path = writeEntity(
+      'Foo',
+      entitySrc('Foo', '''
+          set id(String value);
+          String get id;
+          String get name;
+        '''),
+    );
+
+    final result = await creator().removeField('Foo', 'id');
+
+    expect(result.isSuccess, isTrue, reason: result.error);
+    expect(
+      result.fields.map((f) => f.name).toList(),
+      ['id', 'name'],
+      reason:
+          'the getter named id was NOT the removed member (the setter '
+          'was), so it must survive',
+    );
+    final updated = File(path).readAsStringSync();
+    expect(updated, contains('String get id;'));
+    expect(updated, isNot(contains('set id(')));
+  });
+
   test('removing the last field leaves the earlier getters intact', () async {
     final path = writeEntity(
       'Foo',

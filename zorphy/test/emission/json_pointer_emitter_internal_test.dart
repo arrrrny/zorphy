@@ -73,13 +73,29 @@ void main() {
         fields: [_fld('extra', 'String')],
       );
 
-      final code = _render(_ir([base, derived]));
+      // Assert on the $Der resolver ALONE: $Base's own render supplies `id`
+      // regardless of inheritance, so a broken superTypes walk is masked when
+      // the combined output is searched (review of #1595).
+      final methods = JsonPointerEmitter(_ir([base, derived]))
+          .resolvePathMethods()
+          .entries
+          .where((e) => e.key.endsWith(r'$Der'))
+          .toList();
+      expect(methods, hasLength(1), reason: 'one \$Der resolver entry');
+      final code = ZorphyEmitter().emitSpecs([
+        Class((c) {
+          c.name = '_Probe';
+          c.methods.add(methods.single.value);
+        }),
+      ]);
 
       expect(code, contains('extra'), reason: 'own field missing:\n$code');
       expect(
         code,
         contains('id'),
-        reason: 'inherited (ancestor) field missing:\n$code',
+        reason:
+            'inherited (ancestor) field missing from the \$Der '
+            'resolver alone:\n$code',
       );
     },
   );
@@ -95,18 +111,26 @@ void main() {
       fields: [_fld('extra', 'String')],
     );
 
-    final emitter = JsonPointerEmitter(_ir([base, derived]));
+    // Assert on the $Der constants ALONE: $Base declares its own '/id'
+    // constant, so the combined output passes even when $Der loses the
+    // inherited field (review of #1595).
+    final consts = JsonPointerEmitter(_ir([base, derived]))
+        .pointerConstFields()
+        .entries
+        .where((e) => e.key.endsWith(r'$Der'))
+        .toList();
+    expect(consts, hasLength(1), reason: 'one \$Der constants entry');
     final joined = ZorphyEmitter().emitSpecs([
       Class((c) {
         c.name = '_Probe';
-        c.fields.addAll(emitter.pointerConstFields().values.expand((l) => l));
+        c.fields.addAll(consts.single.value);
       }),
     ]);
 
     expect(
       joined,
       contains("'/id'"),
-      reason: 'inherited const missing:\n$joined',
+      reason: 'inherited const missing from the \$Der entry:\n$joined',
     );
     expect(joined, contains("'/extra'"));
   });
