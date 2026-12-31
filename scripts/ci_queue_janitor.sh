@@ -26,9 +26,9 @@
 #                               [--dry-run] [--max-age-hours <n>]
 #                               [--limit <n>]
 #
-# `--repo` defaults to $GITHUB_REPOSITORY. `--owner` without `--repo` cleans
-# every repo that owner owns (account-wide): the local account scheduler uses
-# that form. `--limit` becomes the engine's `--cap` (mutations per invocation,
+# With neither `--repo` nor `--owner` the target defaults to $GITHUB_REPOSITORY.
+# `--owner` without `--repo` cleans every repo that owner owns (account-wide):
+# the local account scheduler uses that form. `--limit` becomes the engine's `--cap` (mutations per invocation,
 # cancels first). `--max-age-hours` is forwarded to the engine when it knows
 # the flag; an older engine falls back to supersession-only with a warning.
 #
@@ -51,7 +51,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CI_VERSION="${ZURAFFA_CI_VERSION:-^1.5.7}"
 JANITOR_TIMEOUT_SECONDS="${JANITOR_TIMEOUT_SECONDS:-600}"
 
-REPO="${GITHUB_REPOSITORY:-}"
+REPO=""
 OWNER_ARG=""
 DRY_RUN=0
 CAP="${JANITOR_CAP:-1000}"
@@ -69,6 +69,14 @@ while [ $# -gt 0 ]; do
         *) echo "ci_queue_janitor: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+# Default to the current repository only when neither --repo nor --owner is
+# given. `--owner` without `--repo` is account-wide and must not be scoped by
+# GITHUB_REPOSITORY (which CI sets), or the account-wide janitor would collapse
+# to the current repo — see ci_queue_janitor_test.dart.
+if [ -z "$REPO" ] && [ -z "$OWNER_ARG" ]; then
+    REPO="${GITHUB_REPOSITORY:-}"
+fi
 
 [ -n "$REPO" ] || [ -n "$OWNER_ARG" ] || { echo "ci_queue_janitor: no --repo, --owner or GITHUB_REPOSITORY" >&2; exit 2; }
 command -v dart >/dev/null 2>&1 || { echo "ci_queue_janitor: dart is required" >&2; exit 2; }
