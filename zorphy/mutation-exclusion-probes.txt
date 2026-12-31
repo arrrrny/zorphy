@@ -12,7 +12,7 @@ lib/src/emission/boundary_codec_emitter.dart	timeout	0	0	3600
 lib/src/emission/construct_mode.dart	no-report	0	0	0
 lib/src/emission/entity_descriptor_generator.dart	promotable	4	0	540
 lib/src/emission/entity_fields_generator.dart	timeout	0	0	3600
-lib/src/emission/json_pointer_emitter.dart	timeout	0	0	3600
+lib/src/emission/json_pointer_emitter.dart	promotable	57	0	300
 lib/src/emission/lens_emitter.dart	excluded	16	16	829
 lib/src/emission/mock_fixture_emitter.dart	timeout	0	0	1800
 lib/src/emission/polymorphic_class_emitter.dart	timeout	0	0	3600

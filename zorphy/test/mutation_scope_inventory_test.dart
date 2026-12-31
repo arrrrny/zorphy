@@ -84,9 +84,14 @@ const int mutationBacklogBudget = 0;
 /// `zorphy/lib/src/json_to_entity/from_json_pipeline.dart`) and one new part
 /// the repair split out of `entity_config.dart`
 /// (`zorphy/lib/src/cli/models/entity_config/field_definition.dart`) — 250
-/// scoped, 124 graded, 126 pending. The ratchet lowers it again once they are
-/// swept.
-const int mutationUngradedBudget = 126;
+/// scoped, 124 graded, 126 pending. The 126 -> 128 rise is the #1528
+/// `builder_core.dart` split: the manifest
+/// replaced the graded `shared_part_builder/builder_core.dart` row with two
+/// parts (`builder_core_graph.dart`, `builder_core_build.dart`) and the swept
+/// ledger withdrew the old row — 253 scoped, 125 graded, 128 pending (the two
+/// parts measured 43 + 45 mutants by the census). The ratchet lowers it again
+/// once they are swept.
+const int mutationUngradedBudget = 128;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
@@ -334,6 +339,7 @@ void main() {
       },
     );
 
+    // WORKAROUND(pr-1641-mutation-coverage-misfire): https://github.com/arrrrny/zorphy/issues/1683 — .workarounds/pr-1641-mutation-coverage-misfire/workaround.md
     test('the ungraded queue only shrinks', () {
       // A scope promotion changes the manifest, not a source: a push run
       // cancelled by the next merge leaves a file the manifest claims is

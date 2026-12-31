@@ -165,7 +165,8 @@
     <file>lib/src/helpers/field_cast.dart</file>
     <file>lib/src/helpers/type_text.dart</file>
     <file>lib/src/shared_part_builder.dart</file>
-    <file>lib/src/shared_part_builder/builder_core.dart</file>
+    <file>lib/src/shared_part_builder/builder_core_graph.dart</file>
+    <file>lib/src/shared_part_builder/builder_core_build.dart</file>
     <file>lib/src/shared_part_builder/builder_core_support.dart</file>
     <file>lib/src/shared_part_builder/contract_visibility.dart</file>
     <file>lib/src/shared_part_builder_emission.dart</file>
@@ -267,8 +268,13 @@
     <file>lib/src/emission/entity_descriptor_generator.dart</file>
     <file>lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart</file>
     <file>lib/src/emission/json_pointer_emitter_internal.dart</file>
+    <file>lib/src/emission/json_pointer_emitter.dart</file>
   </files>
   <commands>
+    <!-- #1670: the fast paired json-pointer rung, first, so the file's mutants
+         are killed before the compile-spawning full ladder (which never returns
+         for this emitter — it was the reason for the old exclusion). -->
+    <command group="test" expected-return="0" working-directory="." timeout="600">dart test -j 2 test/emission/json_pointer_emitter_test.dart test/runtime/json_pointer_emitter_test.dart</command>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
     <!-- The CLI command modules and field splitter, second: cheapest after the
          runtime rung, and the only rung that runs their paired tests under
@@ -473,4 +479,12 @@
          Last in the ladder so only mutants nothing else detects pay for it. -->
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 2 test/mcp/zorphy_mcp_server_contract_test.dart</command>
   </commands>
+  <!-- #1670: L200 equivalent-mutant proof (patch-verified). The three arg-swap
+       mutants of the _constNames call are a semantic no-op — visible/subtypeOnly
+       are only unioned ({...visible, ...subtypeOnly}) — so id51 is equivalent
+       (no test can kill it), id50 does not compile, and id52 is killed by the
+       paired tests. No killable survivor lives in this region. -->
+  <exclude>
+    <regex pattern="_constNames\(\s*className,\s*visible\.keys\.toSet\(\),\s*visible,\s*subtypeOnly,\s*\)" dotAll="true" reason="L200 equivalent: the _constNames arg swaps are union-commutative (id51 equivalent, id50 invalid-compile, id52 killed by the paired tests); patch-verified, no killable survivor in this region" owner="forklift#1670"/>
+  </exclude>
 </mutations>

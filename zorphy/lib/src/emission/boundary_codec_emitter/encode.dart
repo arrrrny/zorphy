@@ -14,6 +14,9 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     String? recursion,
     List<String> encoders = const [],
     Map<String, String> encoderNames = const {},
+    Set<String> known = const {},
+    Set<String> wireTypes = const {},
+    Set<String> typeParams = const {},
   }) {
     // An unqualified field name can be shadowed by the output `map` local in
     // `toWire` (e.g. a non-nullable field named `map`). Nullable fields arrive
@@ -46,6 +49,9 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           enumTypes: field.enumElementTypes,
           encoders: encoders,
           encoderNames: encoderNames,
+          known: known,
+          wireTypes: wireTypes,
+          typeParams: typeParams,
         );
         return element == null ? name : '$name.map((e) => $element).toList()';
       case _Shape.map:
@@ -56,6 +62,9 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           enumTypes: field.enumElementTypes,
           encoders: encoders,
           encoderNames: encoderNames,
+          known: known,
+          wireTypes: wireTypes,
+          typeParams: typeParams,
         );
         // A JSON object only accepts String keys: `jsonEncode` THROWS on a
         // non-String key, so a `Map<int, V>` is spelled with a String key and
@@ -94,6 +103,9 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           enumTypes: field.enumElementTypes,
           encoders: encoders,
           encoderNames: encoderNames,
+          known: known,
+          wireTypes: wireTypes,
+          typeParams: typeParams,
         );
         final mapped = element == null ? name : '$name.map((e) => $element)';
         final wire = 'List<Object?>.of($mapped, growable: false)';
@@ -156,6 +168,9 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     Set<String> enumTypes = const {},
     List<String> encoders = const [],
     Map<String, String> encoderNames = const {},
+    Set<String> known = const {},
+    Set<String> wireTypes = const {},
+    Set<String> typeParams = const {},
   }) {
     final args = recursion ?? _encodeRecursionArgs();
     switch (shape) {
@@ -196,7 +211,13 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
             ? _strip(bareSet.substring(4, bareSet.length - 1))
             : 'Object?';
         final nullable = nestedInner.endsWith('?');
-        final nestedShape = _shapeOfType(nestedInner, enumTypes: enumTypes);
+        final nestedShape = _shapeOfType(
+          nestedInner,
+          known: known,
+          typeParams: typeParams,
+          enumTypes: enumTypes,
+          wireTypes: wireTypes,
+        );
         final conversion = switch (nestedShape) {
           _Shape.enumValue =>
             nullable
@@ -204,6 +225,26 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
                 : 'EnumName(v).name',
           _Shape.dateTime =>
             nullable ? 'v?.toIso8601String()' : 'v.toIso8601String()',
+          _Shape.duration =>
+            nullable ? 'v?.inMicroseconds' : 'v.inMicroseconds',
+          _Shape.uint8List =>
+            nullable
+                ? 'v == null ? null : ZorphyPatchWire.base64Of(v)'
+                : 'ZorphyPatchWire.base64Of(v)',
+          _Shape.uri => nullable ? 'v?.toString()' : 'v.toString()',
+          _Shape.node => nullable ? 'v?.toWire($args)' : 'v.toWire($args)',
+          _Shape.patch => nullable ? 'v?.toWire()' : 'v.toWire()',
+          _Shape.typeParam =>
+            nullable
+                ? 'v == null ? null : '
+                      '${_encodeTypeParameter('v', nestedInner, args, encoders: encoders, encoderNames: encoderNames)}'
+                : _encodeTypeParameter(
+                    'v',
+                    nestedInner,
+                    args,
+                    encoders: encoders,
+                    encoderNames: encoderNames,
+                  ),
           _Shape.number => nullable ? 'v?.toDouble()' : 'v.toDouble()',
           _ => null,
         };
@@ -235,6 +276,9 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     Set<String> enumTypes = const {},
     List<String> encoders = const [],
     Map<String, String> encoderNames = const {},
+    Set<String> known = const {},
+    Set<String> wireTypes = const {},
+    Set<String> typeParams = const {},
   }) {
     final element = _encodeElement(
       shape,
@@ -243,6 +287,9 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       enumTypes: enumTypes,
       encoders: encoders,
       encoderNames: encoderNames,
+      known: known,
+      wireTypes: wireTypes,
+      typeParams: typeParams,
     );
     if (element == null) return null;
     // A nullable element (`List<Duration?>`, `Map<String, Uri?>`) must not
