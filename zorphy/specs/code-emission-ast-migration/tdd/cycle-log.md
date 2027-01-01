@@ -112,7 +112,7 @@ drifted to 273:
   00:00 +1 -1: raw Code( ratchet (#1580) emission tree raw Code( count is ratcheted (<= baseline) [E]
     Expected: a value less than or equal to <270>
       Actual: <273>
-  00:00 +1 -1: Some tests failed.
+  → 00:00 +1 -1: Some tests failed.
   ```
   (Same failure as CI run 53052174872, `test` job.)
 - **GREEN** — with the conversions applied, same command →
