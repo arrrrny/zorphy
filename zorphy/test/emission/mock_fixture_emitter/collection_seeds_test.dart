@@ -18,27 +18,26 @@ ZorphyNodeIr _node({
   List<ZorphyNodeIr> children = const [],
   List<ZorphyFieldIr> fields = const [],
 }) => ZorphyNodeIr(
-      className: className,
-      cleanName: className.replaceAll(r'$', ''),
-      archetype: archetype,
-      isSealedRoot: false,
-      isAbstractIntermediate: false,
-      isConcreteLeaf: children.isEmpty,
-      superTypes: const [],
-      directSubTypes: children,
-      allConcreteLeaves: const [],
-      discriminatorKey: '',
-      discriminatorValue: '',
-      principalKeyFields: const [],
-      replaySafe: false,
-      isSyntheticLeaf: false,
-      fields: fields,
-    );
+  className: className,
+  cleanName: className.replaceAll(r'$', ''),
+  archetype: archetype,
+  isSealedRoot: false,
+  isAbstractIntermediate: false,
+  isConcreteLeaf: children.isEmpty,
+  superTypes: const [],
+  directSubTypes: children,
+  allConcreteLeaves: const [],
+  discriminatorKey: '',
+  discriminatorValue: '',
+  principalKeyFields: const [],
+  replaySafe: false,
+  isSyntheticLeaf: false,
+  fields: fields,
+);
 
 void main() {
   group('collection_seeds _samplePatch()', () {
-    test('a fielded entity samplePatch applies each field and returns the patch',
-        () {
+    test('a fielded entity samplePatch applies each field and returns the patch', () {
       final emitted = MockFixtureEmitter().emitForNode(
         _node(
           className: r'$NamedEntity',

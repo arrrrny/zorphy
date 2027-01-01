@@ -111,36 +111,42 @@ String _nodeMapKey(ZorphyNodeIr node) =>
 Map<String, List<BoundaryField>> _payloadsFor(PolymorphicIr ir) {
   final result = <String, List<BoundaryField>>{};
   for (final node in ir.nodes.values) {
-    final nodeParameters = PolymorphicClassEmitter.bareParameterNames(node.typeParameters);
+    final nodeParameters = PolymorphicClassEmitter.bareParameterNames(
+      node.typeParameters,
+    );
     final seen = <String>{};
     final payload = <BoundaryField>[];
     for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
-      final ownerParameters = PolymorphicClassEmitter.bareParameterNames(owner.typeParameters);
+      final ownerParameters = PolymorphicClassEmitter.bareParameterNames(
+        owner.typeParameters,
+      );
       for (final field in owner.fields) {
         if (node.isComputedMember(field.name)) continue;
         if (seen.add(field.name)) {
-          payload.add(BoundaryField(
-            name: field.name,
-            type: PolymorphicClassEmitter.substituteTypeParameters(
-              field.emitsQuestionMark ? '${field.type}?' : field.type,
-              ownerParameters,
-              nodeParameters,
+          payload.add(
+            BoundaryField(
+              name: field.name,
+              type: PolymorphicClassEmitter.substituteTypeParameters(
+                field.emitsQuestionMark ? '${field.type}?' : field.type,
+                ownerParameters,
+                nodeParameters,
+              ),
+              isEnum: field.isEnum,
+              enumElementTypes: field.enumElementTypes,
+              enumWireTypes: field.enumWireTypes,
+              wireElementTypes: field.wireElementTypes,
+              wireInterfaceCodecs: field.wireInterfaceCodecs,
+              wireName: field.wireName,
+              ignore: field.isIgnored,
+              includeIfNull: field.includeIfNull,
+              unknownEnumValue: field.unknownEnumValue,
+              defaultValue: PolymorphicClassEmitter.portableConstructorDefault(
+                field.constructorDefault,
+                selfLowered: node.cleanName,
+                staticMemberNames: field.staticMemberNames,
+              ),
             ),
-            isEnum: field.isEnum,
-            enumElementTypes: field.enumElementTypes,
-            enumWireTypes: field.enumWireTypes,
-            wireElementTypes: field.wireElementTypes,
-            wireInterfaceCodecs: field.wireInterfaceCodecs,
-            wireName: field.wireName,
-            ignore: field.isIgnored,
-            includeIfNull: field.includeIfNull,
-            unknownEnumValue: field.unknownEnumValue,
-            defaultValue: PolymorphicClassEmitter.portableConstructorDefault(
-              field.constructorDefault,
-              selfLowered: node.cleanName,
-              staticMemberNames: field.staticMemberNames,
-            ),
-          ));
+          );
         }
       }
     }
