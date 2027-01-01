@@ -1,0 +1,18 @@
+# Root package (`zorphy_monorepo`) is dev-tooling-only: the `scripts/` tasks and
+# git hooks. It has no lib/ and publishes nothing, so a bare `dart analyze` at
+# the root is a local-dev convenience — the package analysis CI runs is per
+# sub-package, in its own working directory (.github/workflows/dart.yml). This
+# file scopes that convenience analysis to the root package's own files.
+#
+# Excluded: scripts/emitter_smoke/ — build-context-only probes. They import
+# package:zuraffa_core / package:build / package:zorphy/builder.dart and
+# generated *.zorphy.dart parts that exist only after a build_runner run in a
+# generated package; the emitter-smoke phase and the downstream-compat guard run
+# them by copying them into such a package (scripts/README.md). In the root
+# package those imports do not resolve, so including them cascades ~91
+# missing-URI / undefined-class diagnostics on every bare root analyze
+# (issue #1742). This exclusion is analysis-only — the build context that runs
+# them is unchanged.
+analyzer:
+  exclude:
+    - scripts/emitter_smoke/
