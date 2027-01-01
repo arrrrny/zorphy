@@ -159,3 +159,14 @@ zorphy/lib/src/emission/polymorphic_morphing_emitter.dart
 # #1691 (2027-01-01): archetype_composer promoted from exclusion with a green
 # probe — 12 mutants, 0 undetected; killed by the cheap paired rung.
 zorphy/lib/src/emission/archetype_composer.dart
+
+# #1712 (2026-12-31): the ratchet batch the push twin never graded — swept
+# clean (0 undetected) before the automated PR opened. All three sources are
+# byte-identical to that sweep commit (d0f05219) at merge resolution, so the
+# rows stay honest. The PR's later equality-partition bookkeeping was
+# superseded by the reviewed standalone partition #1723 and deliberately
+# dropped during conflict resolution; these three rows are the original
+# ratchet deliverable.
+zorphy/lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart
+zorphy/lib/src/emission/intent_emitter/decode.dart
+zorphy/lib/src/mcp/zorphy_mcp_server/tools.dart

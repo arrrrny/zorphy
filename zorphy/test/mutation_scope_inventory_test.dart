@@ -104,7 +104,18 @@ const int mutationBacklogBudget = 0;
 // shrank by the same content, so total mutants are unchanged; the ratchet
 // grades the four parts and walks 132 back down. Raised from 127 with this
 // written reason per AGENTS.md rule 7 (PR #1647).
-const int mutationUngradedBudget = 132;
+//
+// 132 -> 128 on the #1712 merge resolution (2027-01-01): the ledger gains the
+// three original ratchet rows the push twin never recorded
+// (`entity_fields_generator_internal.dart`, `intent_emitter/decode.dart`,
+// `mcp/zorphy_mcp_server/tools.dart`); all three sources are byte-identical to
+// their clean-sweep commit d0f05219. A forced-zero census on the merged tree
+// measured 128 ungraded with those rows (131 without them — the 132 ceiling
+// carried one unit of slack after #1731 promoted `archetype_composer.dart`).
+// Set to the measured value per AGENTS.md rule 7. The equality-partition
+// bookkeeping that had accumulated on the #1712 branch was dropped in favour
+// of the reviewed standalone partition #1723, so it contributes no rows here.
+const int mutationUngradedBudget = 128;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
