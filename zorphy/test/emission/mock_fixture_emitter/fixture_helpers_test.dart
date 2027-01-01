@@ -120,5 +120,17 @@ void main() {
       expect(body, isNot(contains("..remove('count')")));
       expect(body, contains("['count'] = 'not-an-int'"));
     });
+
+    test('the corruptMaps body closes with the return maps statement '
+        '(typed idiom — output-identical to the raw Code)', () {
+      final emitted = MockFixtureEmitter().emitForNode(
+        _intent(
+          className: r'$NamedIntent',
+          fields: const [ZorphyFieldIr(name: 'name', type: 'String')],
+        ),
+      );
+      final body = _corruptMapsBody(emitted);
+      expect(body, contains('return maps;'));
+    });
   });
 }
