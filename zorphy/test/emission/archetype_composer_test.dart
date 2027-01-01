@@ -618,7 +618,8 @@ abstract class $ProbeDoc {
       expect(
         withUrisOnly,
         plain,
-        reason: 'one-null must early-return, not fall through with a null registry',
+        reason:
+            'one-null must early-return, not fall through with a null registry',
       );
     });
 
@@ -629,25 +630,29 @@ abstract class $ProbeDoc {
       // into _withImportDiagnostics with a null import set (the && mutant does).
       const registry = PluginRegistry();
       expect(
-        () => const ArchetypeComposer(registry: registry).compose(_handBuiltIr()),
+        () =>
+            const ArchetypeComposer(registry: registry).compose(_handBuiltIr()),
         returnsNormally,
         reason: 'registry-set + uris-null must early-return, not fall through with a null import set',
       );
       // with uris present it proceeds past the guard and still returns normally
       expect(
-        () => const ArchetypeComposer(registry: registry).compose(
-          _handBuiltIr(),
-          providedImportUris: {'example.com/uri'},
-        ),
+        () => const ArchetypeComposer(registry: registry)
+            .compose(_handBuiltIr(), providedImportUris: {'example.com/uri'}),
         returnsNormally,
       );
     });
 
-    test('a rich entity composition emits codec helpers (no empty codecNodes / dropped codec call)', () async {
-      // The list.clear mutant empties `codecNodes` (dropping the spreads) and a
-      // removeVoidCall2 mutant drops the _addCodecHelperFragments call; both
-      // remove the generated codec helpers, so a composition with codec roots
-      // must still emit them.
+    test('a rich composition emits the codec helper classes and wire codec table', () async {
+      // The list.clear mutant empties `codecNodes` (dropping every spread) and
+      // a removeVoidCall2 mutant drops the `_addCodecHelperFragments` call;
+      // both wipe the top-level helper fragment — the `<Name>Lenses` and
+      // `<Name>Fields` classes that ONLY that fragment emits. The class-level
+      // `fromWire`/`toWire` ride the class emitters and cannot observe an
+      // empty `codecNodes`, so the assertions must name the helper classes.
+      // A second removeVoidCall2 mutant drops
+      // `_addWireCodecTableFragments`, which only that call emits: the
+      // `<Root>WireCodecs` table.
       final out = await _compose(
         '$_annotationImport'
         r'''
@@ -676,8 +681,28 @@ class $Thing {
 }
 ''',
       );
-      expect(out, contains('fromWire'), reason: 'codec helpers present (codecNodes non-empty)');
+      expect(
+        out,
+        contains('fromWire'),
+        reason: 'codec helpers present (codecNodes non-empty)',
+      );
       expect(out, contains('toWire'), reason: 'codec encode helpers present');
+      expect(
+        out,
+        contains('final class ThingLenses'),
+        reason: '_addCodecHelperFragments emitted the <Name>Lenses class',
+      );
+      expect(
+        out,
+        contains('abstract final class ThingFields'),
+        reason: '_addCodecHelperFragments emitted the <Name>Fields class',
+      );
+      expect(
+        out,
+        contains('final class ShapeWireCodecs'),
+        reason:
+            '_addWireCodecTableFragments emitted the <Root>WireCodecs table',
+      );
     });
   });
 }
