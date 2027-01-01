@@ -119,21 +119,77 @@ const _neutralRedPlainMarker = '''
 - `dart test test/placeholder/placeholder_test.dart` → `All tests passed!`
 ''';
 
+/// The same neutral record but with TWO base measurements and NO head
+/// measurement: the counts must bind to distinct base AND HEAD sides, so this
+/// must be rejected (#coderabbit 5114583155).
+const _neutralRedTwoBaseNoHead = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral pure move
+
+**RED evidence (detection-neutral pure move):**
+
+- reassembled `zorphy/lib/src/placeholder.dart` byte-for-byte from pristine
+  HEAD → byte-identical (byte-exact reassembly vs pristine, no behaviour change)
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 43 (4.3%)` on the base; `Undetected Mutations: 43 (4.3%)` on the base
+- `dart test test/placeholder/placeholder_test.dart` → `All tests passed!`
+''';
+
+/// The same neutral record but whose reassembly FAILED
+/// ("NOT byte-exact; pristine comparison differs") while carrying valid counts
+/// and green: the reassembly must be affirmative, not keyword-matched
+/// (#coderabbit 5114583162).
+const _neutralRedFailedReassembly = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral pure move
+
+**RED evidence (detection-neutral pure move):**
+
+- reassembled `zorphy/lib/src/placeholder.dart` from pristine
+  HEAD → NOT byte-exact; pristine comparison differs (behaviour changed)
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 43 (4.3%)` on the base; `Undetected Mutations: 43 (4.3%)` on HEAD
+- `dart test test/placeholder/placeholder_test.dart` → `All tests passed!`
+''';
+
+/// The shape-4 marker, reassembly, and counts sit in cycle 1 but the paired-test
+/// green lives in a DIFFERENT (plain-marker) cycle: evidence is evaluated
+/// inside the selected shape-4 record, never bleached from another cycle
+/// (#coderabbit 5114583164).
+const _neutralRedCrossCycleBleed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral pure move
+
+**RED evidence (detection-neutral pure move):**
+
+- reassembled `zorphy/lib/src/placeholder.dart` byte-for-byte from pristine
+  HEAD → byte-identical (byte-exact reassembly vs pristine, no behaviour change)
+- `dart run zuraffa_mutation_test -f all -o /tmp/out /tmp/scope.xml`
+  → `Undetected Mutations: 43 (4.3%)` on the base; `Undetected Mutations: 43 (4.3%)` on HEAD
+
+## Cycle 2 — unrelated
+
+**RED evidence:**
+
+- `dart test test/placeholder/placeholder_test.dart` → `All tests passed!`
+''';
+
 /// A detection-neutral pure move: `zorphy/lib/src/placeholder.dart` becomes a
 /// facade re-exporting the code moved into `placeholder/collections.dart` and
 /// `placeholder/core.dart`, with the shape-4 cycle-log [cycleLog]. No existing
 /// test is modified, so the unchanged-test lock holds.
 Map<String, String> _neutralPartitionHead(String cycleLog) => {
-  'zorphy/lib/src/placeholder.dart':
-      "// facade\nexport 'placeholder/collections.dart';\nexport 'placeholder/core.dart';\n",
+  'zorphy/lib/src/placeholder.dart': "// facade\nexport 'placeholder/collections.dart';\nexport 'placeholder/core.dart';\n",
   'zorphy/lib/src/placeholder/collections.dart': '// original part a\n',
   'zorphy/lib/src/placeholder/core.dart': '// original part b\n',
   'specs/142-v3-0-0-refactor/tdd/cycle-log.md': cycleLog,
 };
 
 void main() {
-  group('TDD artifact gate — shape 4 (detection-neutral pure move, #1727)',
-      () {
+  group('TDD artifact gate — shape 4 (detection-neutral pure move, #1727)', () {
     late Directory root;
     late String gateScript;
     setUp(() {
@@ -222,7 +278,6 @@ void main() {
       );
 
       final result = runGate(base, head);
-      final out = '${result.stdout}\n${result.stderr}';
 
       expect(
         result.exitCode,
@@ -231,23 +286,24 @@ void main() {
       );
     });
 
-    test('a detection-neutral record with no green paired-test summary FAILS',
-        () {
-      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
-      final head = commit(
-        _neutralPartitionHead(_neutralRedNoGreen),
-        'refactor: neutral move but green summary missing',
-      );
+    test(
+      'a detection-neutral record with no green paired-test summary FAILS',
+      () {
+        final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+        final head = commit(
+          _neutralPartitionHead(_neutralRedNoGreen),
+          'refactor: neutral move but green summary missing',
+        );
 
-      final result = runGate(base, head);
-      final out = '${result.stdout}\n${result.stderr}';
+        final result = runGate(base, head);
 
-      expect(
-        result.exitCode,
-        isNot(0),
-        reason: 'a neutral record without paired-test green must fail',
-      );
-    });
+        expect(
+          result.exitCode,
+          isNot(0),
+          reason: 'a neutral record without paired-test green must fail',
+        );
+      },
+    );
 
     test('a neutral record under the PLAIN marker FAILS (parenthetical selects '
         'shape 4)', () {
@@ -266,6 +322,92 @@ void main() {
         contains('detection-neutral pure move'),
         reason:
             'the verdict must name shape 4\'s parenthetical that selects it:\n$out',
+      );
+    });
+
+    test('a neutral record with two base counts and NO head count FAILS '
+        '(counts must bind to both sides)', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        _neutralPartitionHead(_neutralRedTwoBaseNoHead),
+        'refactor: neutral move but two base counts, no HEAD count',
+      );
+
+      final result = runGate(base, head);
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'a base-only count with no HEAD measurement must fail shape 4',
+      );
+    });
+
+    test('a neutral record whose reassembly FAILED (not byte-exact) FAILS, '
+        'though it carries the keywords', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        _neutralPartitionHead(_neutralRedFailedReassembly),
+        'refactor: neutral move but a failed reassembly recorded',
+      );
+
+      final result = runGate(base, head);
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a "NOT byte-exact … differs" reassembly must fail shape 4 '
+            'even though the keywords appear',
+      );
+    });
+
+    test('a neutral record with valid evidence in one cycle and the green in '
+        'another FAILS (evidence must stay in the selected record)', () {
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit(
+        _neutralPartitionHead(_neutralRedCrossCycleBleed),
+        'refactor: neutral move but the green bleeds from another cycle',
+      );
+
+      final result = runGate(base, head);
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: 'cross-cycle evidence bleed must not satisfy shape 4',
+      );
+    });
+
+    test('a neutral record FAILS when a non-pair test is DELETED '
+        '(the lock covers deletions, not just modifications)', () {
+      final baseCommit = commit({
+        'zorphy/test/runtime/example_test.dart': '// original test\n',
+      }, 'chore: seed an existing non-pair test');
+      // Head: the neutral partition + cycle-log, with the non-pair test
+      // actually removed (git rm) so the diff shows a deletion (D).
+      for (final entry in _neutralPartitionHead(_neutralPureMoveRed).entries) {
+        _write(root, entry.key, entry.value);
+      }
+      _git(root, ['rm', '-q', 'zorphy/test/runtime/example_test.dart']);
+      _git(root, ['add', '-A']);
+      _git(root, [
+        'commit',
+        '-q',
+        '-m',
+        'refactor: neutral move but a non-pair test was deleted',
+      ]);
+      final head = _run(root, ['git', 'rev-parse', 'HEAD']);
+
+      final result = runGate(baseCommit, head);
+      final out = '${result.stdout}\n${result.stderr}';
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'deleting a non-pair test must break the unchanged-test lock:\n$out',
+      );
+      expect(
+        out,
+        contains('unchanged-test lock is BROKEN'),
+        reason:
+            'the verdict must report the broken lock after a deletion:\n$out',
       );
     });
   });

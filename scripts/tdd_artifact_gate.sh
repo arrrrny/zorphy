@@ -277,21 +277,71 @@ pair_path() {
 # Shape 4's neutrality check (#1727): the record must carry the
 # undetected-mutation count on BOTH sides (base and HEAD) and they must be
 # EQUAL — detection neutrality means the move changed what the suite catches by
-# nothing, so the count cannot move. Two or more occurrences, all the same
-# value; a base-only count, a moved count, or a single mention all fail. A loose
-# "survivor" keyword or a single number is never enough (the same two-sided
-# discipline as shape 2, whose evidence is base>0 -> 0 rather than base==HEAD).
+# nothing, so the count cannot move. Each count binds to its own side:
+# "Undetected Mutations: N (..) on the base" and "... on HEAD". Both sides must
+# be present and every base value equal every HEAD value — a record with two
+# base measurements and no HEAD measurement must NOT pass (the counts are bound
+# to distinct base AND HEAD sides, #coderabbit 5114583155); a base-only count,
+# a moved count, or a single mention all fail. Two measurements on one line
+# (separated by ';') are still valid. A loose "survivor" keyword or a single
+# number is never enough (the same two-sided discipline as shape 2, whose
+# evidence is base>0 -> 0 rather than base==HEAD).
 # grep -o (not -c) so two counts on ONE line still count as two occurrences,
 # and here-strings (not `printf | grep -q`) so an early-exiting grep can never
 # SIGPIPE the writer under pipefail (#1267).
 _neutral_counts_equal() {
-    local added="$1" counts occurrences unique
-    counts="$(grep -oE 'Undetected Mutations: [0-9]+' <<< "$added" || true)"
-    [ -n "$counts" ] || return 1
-    occurrences="$(printf '%s\n' "$counts" | wc -l)"
-    [ "$occurrences" -ge 2 ] || return 1
-    unique="$(printf '%s\n' "$counts" | grep -oE '[0-9]+' | sort -u | wc -l)"
-    [ "$unique" -eq 1 ]
+    local added="$1" base_vals head_vals
+    # Per-side counts: the side keyword follows each count on the same line.
+    # grep -o takes each measurement; the second grep narrows it to
+    # "Undetected Mutations: N" so the "(x%)" percentage digits are not read as
+    # counts, and the third extracts N.
+    base_vals="$(printf '%s\n' "$added" \
+        | grep -oE 'Undetected Mutations: [0-9]+[^;]*on the base' \
+        | grep -oE 'Undetected Mutations: [0-9]+' \
+        | grep -oE '[0-9]+' | sort -u)"
+    head_vals="$(printf '%s\n' "$added" \
+        | grep -oE 'Undetected Mutations: [0-9]+[^;]*on HEAD' \
+        | grep -oE 'Undetected Mutations: [0-9]+' \
+        | grep -oE '[0-9]+' | sort -u)"
+    [ -n "$base_vals" ] || return 1
+    [ -n "$head_vals" ] || return 1
+    [ "$base_vals" = "$head_vals" ]
+}
+
+# One shape-4 record block is fully valid (finding 3 affirmative reassembly +
+# finding 4 in-record evidence): the reassembly must say YES (byte-identical /
+# byte-exact reassembly), not the "NOT byte-exact … differs" failure phrasing,
+# and the paired-test green + equal base/HEAD counts must be INSIDE this block.
+shape4_block_ok() {
+    local block="$1"
+    printf '%s\n' "$block" | grep -q 'detection-neutral pure move' || return 1
+    printf '%s\n' "$block" | grep -qiE 'byte-identical|byte-exact reassembly' || return 1
+    ! printf '%s\n' "$block" | grep -qiE 'NOT byte-exact|behaviour changed|differs' || return 1
+    printf '%s\n' "$block" | grep -Eq 'dart test|flutter test' || return 1
+    printf '%s\n' "$block" | grep -q 'All tests passed' || return 1
+    _neutral_counts_equal "$block"
+}
+
+# Evaluate the shape-4 evidence within each shape-4 record block only — never
+# consume the green or the counts from another cycle (#coderabbit 5114583164).
+# Splits $1 at each '**RED evidence' marker and accepts when ANY shape-4 block
+# is fully valid.
+shape4_evidence_ok() {
+    local added="$1" block="" line
+    while IFS= read -r line; do
+        if [ "$line" = "@@@SHAPE4BLOCK@@@" ]; then
+            shape4_block_ok "$block" && return 0
+            block=""
+        else
+            block="${block}${line}"$'\n'
+        fi
+    done < <(printf '%s\n' "$added" | awk '
+        /^\*\*RED evidence/ { if (buf != "") { print buf; print "@@@SHAPE4BLOCK@@@" } buf = $0; next }
+        { buf = buf "\n" $0 }
+        END { if (buf != "") print buf }
+    ')
+    [ -n "$block" ] && shape4_block_ok "$block" && return 0
+    return 1
 }
 
 # The pairs this PR's own lib changes owe: the ONLY test files its author is
@@ -303,14 +353,17 @@ while IFS= read -r changed_lib; do
 done <<< "$CHANGED_LIB"
 
 # The unchanged-test lock: a behaviour-preserving simplification is only a valid
-# RED when no EXISTING test file is Modified in this PR (added tests are fine).
+# RED when no EXISTING test file is Modified, Deleted, or Renamed in this PR
+# (added tests are fine — a new test cannot weaken an existing one); deleting or
+# renaming a non-pair test is the same bypass as modifying it, so all three
+# statuses are scanned.
 # The changed sources' OWN mirrored pairs are carved out — rule 9 requires that
 # pair to move with the source, so refusing it would make the two rules
 # unsatisfiable together (the equivalent-mutant flow could never satisfy both).
 # The carve-out cannot smuggle a behaviour change in: a weakened pair cannot
 # report the HEAD `0 (0.00%)` survivors the record must carry.
 MODIFIED_TESTS="$(
-    git -C "$ROOT_DIR" diff --name-only --diff-filter=M "$BASE..$HEAD" \
+    git -C "$ROOT_DIR" diff --name-only --diff-filter=MDR "$BASE..$HEAD" \
         -- "${TEST_PATHS[@]}" 2>/dev/null || true
 )"
 TESTS_LOCKED=1
@@ -425,13 +478,10 @@ while IFS= read -r log; do
     # The record is evidence, as in shapes 1-3; the lock (no existing test
     # weakened, the changed source's own pair carved out per AGENTS.md rule 9)
     # is what stops a behaviour change smuggling itself in behind it.
-    if [ "$TESTS_LOCKED" -eq 1 ] \
-        && grep -q '\*\*RED evidence (detection-neutral pure move)' <<< "$ADDED" \
-        && grep -qi 'byte-exact' <<< "$ADDED" \
-        && grep -qi 'pristine' <<< "$ADDED" \
-        && grep -Eq 'dart test|flutter test' <<< "$ADDED" \
-        && grep -q 'All tests passed' <<< "$ADDED" \
-        && _neutral_counts_equal "$ADDED"; then
+    # Shape 4 — evaluated inside the selected record with an affirmative
+    # reassembly; never consumes evidence from another cycle (#coderabbit
+    # 5114583162/64).
+    if [ "$TESTS_LOCKED" -eq 1 ] && shape4_evidence_ok "$ADDED"; then
         RED_FOUND=1
         break
     fi
@@ -444,9 +494,9 @@ if [ "$RED_FOUND" -ne 1 ]; then
     # that as "no RED record was added" — a reader who had just written one read
     # the verdict as a bug in the gate rather than a one-word fix (#993).
     if [ "$TESTS_LOCKED" -eq 1 ]; then
-        LOCK_STATE="holds (no existing test was modified)"
+        LOCK_STATE="holds (no existing test was modified, deleted, or renamed)"
     else
-        LOCK_STATE="is BROKEN (an existing test was modified), so shapes 2 and 4 are unavailable"
+        LOCK_STATE="is BROKEN (an existing test was modified, deleted, or renamed), so shapes 2 and 4 are unavailable"
     fi
     echo "tdd_artifact_gate: FAIL — lib/ changed and a cycle-log was touched, but no" >&2
     echo "  acceptable RED record was added to it. A record is one of four shapes:" >&2
