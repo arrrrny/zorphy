@@ -15,14 +15,16 @@ nullable nested fields, pinning assertions the resolver answers `null` to.
 **Test-first step.** Added `zorphy/test/contract_test/zorphy_contract_extractor/field_extraction_test.dart`
 before the source change, pinning the leaf-only pointer set for a nullable nested field.
 
-**RED evidence (command run, output excerpted).** Against the unfixed tree:
+**RED evidence.** Against the unfixed tree (fix 84de7842 temporarily reverted), the test failed:
 
 ```
 cd zorphy && dart test -j 2 test/contract_test/zorphy_contract_extractor/field_extraction_test.dart
 ```
 
-→ The new test failed: the extractor emitted nested pointer paths for a nullable
-nested field that the resolver answers `null` to.
+→ 00:16 +7 -1: field: a nullable nested field stays a leaf — no nested pointers [E]
+→   Expected: not contains '/child/leafId'
+→   Actual: ['/id', '/child', '/child/leafId']
+→ 00:16 +17 -1: Some tests failed.
 
 ## Cycle 2 — GREEN: fix gates recursion on !isNullable
 
