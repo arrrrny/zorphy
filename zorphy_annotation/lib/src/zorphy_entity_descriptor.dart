@@ -41,9 +41,11 @@ abstract interface class ZorphyWireDescriptor<T> {
 /// marker: the descriptor describes whatever generated archetype it belongs to.
 ///
 /// **Deprecated for v4 (issue #1462):** the [fields] / [fieldByPath]
-/// members bind the legacy v2 `Field`. They are retained so existing
-/// descriptors keep compiling; the v4 migration moves the descriptor surface
-/// to `ZorphyField`, which carries the full wire metadata and accessors.
+/// members bind the legacy v2 `ZorphyDescriptorField` (formerly `Field`,
+/// renamed to avoid colliding with `code_builder.Field` — issues #1667,
+/// #1746). They are retained so existing descriptors keep compiling; a future
+/// major migration moves the descriptor surface to `ZorphyField`, which carries
+/// the full wire metadata and accessors.
 abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase>
     implements ZorphyWireDescriptor<T> {
   /// The generated type's clean name, e.g. `'Product'`.
@@ -51,7 +53,7 @@ abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase>
 
   /// Every field visible on [T], in declaration order (own fields first, then
   /// each ancestor's), each widened to [Object] on read.
-  List<Field<T, Object?>> get fields;
+  List<ZorphyDescriptorField<T, Object?>> get fields;
 
   /// The wire form of [entity] — the generic seam over the generated
   /// `toWire`.
@@ -78,7 +80,7 @@ abstract interface class ZorphyTypeDescriptor<T extends ZorphyPolymorphicBase>
 
   /// The field addressed by [jsonPointer] (e.g. `'/name'` or `'name'`), or
   /// `null` when no visible field carries that name.
-  Field<T, Object?>? fieldByPath(String jsonPointer);
+  ZorphyDescriptorField<T, Object?>? fieldByPath(String jsonPointer);
 }
 
 /// A reflection-free, generic runtime seam over a generated `@ZorphyState`.
@@ -150,9 +152,10 @@ abstract interface class ZorphyEntityDescriptor<
   /// digest (issue #843).
   /// The fields the entity's identity is read from, in DECLARATION order.
   ///
-  /// **Deprecated for v4 (issue #1462):** binds the legacy v2 `Field`; the
-  /// v4 migration returns `ZorphyField`.
-  List<Field<T, Object?>> get principalKeyFields;
+  /// **Deprecated for v4 (issue #1462):** binds the legacy v2
+  /// `ZorphyDescriptorField` (formerly `Field`); a future major migration
+  /// returns `ZorphyField`.
+  List<ZorphyDescriptorField<T, Object?>> get principalKeyFields;
 
   /// The indexes DECLARED over [T], in declaration order (issue #996).
   ///

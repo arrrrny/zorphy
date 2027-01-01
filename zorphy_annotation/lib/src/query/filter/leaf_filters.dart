@@ -6,7 +6,7 @@ part of '../filter.dart';
 
 /// Contains filter (e.g., for strings or lists)
 class Contains<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final TValue value;
 
   /// Creates a filter that matches when [field] contains [value].
@@ -34,7 +34,7 @@ class Contains<TEntity, TValue> extends Filter<TEntity> {
 
 /// In list filter
 class InList<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final List<TValue> value;
 
   /// Creates a filter that matches when [field] is in [value].
@@ -92,7 +92,7 @@ class Or<TEntity> extends Filter<TEntity> {
 
 /// Nested object or collection filter
 class Nested<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final Filter<dynamic> filter;
 
   /// Creates a filter that matches when [field] matches [filter].
@@ -135,7 +135,7 @@ class Not<TEntity> extends Filter<TEntity> {
 }
 
 /// Extension methods for easier filter creation
-extension FieldOps<TEntity, TValue> on Field<TEntity, TValue> {
+extension FieldOps<TEntity, TValue> on ZorphyDescriptorField<TEntity, TValue> {
   /// Builds an equality filter for this field.
   Eq<TEntity, TValue> eq(TValue value) => Eq(this, value);
 
@@ -164,7 +164,7 @@ extension FieldOps<TEntity, TValue> on Field<TEntity, TValue> {
 
 /// List-contains-element filter (e.g., `List<T>.contains(value)`)
 class Has<TEntity, TElement> extends Filter<TEntity> {
-  final Field<TEntity, List<TElement>> field;
+  final ZorphyDescriptorField<TEntity, List<TElement>> field;
   final TElement value;
 
   /// Creates a filter that matches when [field] (a list) contains [value].
@@ -185,7 +185,7 @@ class Has<TEntity, TElement> extends Filter<TEntity> {
 }
 
 extension CollectionFieldOps<TEntity, TElement>
-    on Field<TEntity, List<TElement>> {
+    on ZorphyDescriptorField<TEntity, List<TElement>> {
   /// Builds a nested filter for a collection field.
   Nested<TEntity, List<TElement>> filter(Filter<dynamic> filter) =>
       Nested<TEntity, List<TElement>>(this, filter);
@@ -194,12 +194,13 @@ extension CollectionFieldOps<TEntity, TElement>
   Has<TEntity, TElement> has(TElement value) => Has(this, value);
 }
 
-extension StringFieldOps<TEntity> on Field<TEntity, String> {
+extension StringFieldOps<TEntity> on ZorphyDescriptorField<TEntity, String> {
   /// Builds a contains filter for string fields.
   Contains<TEntity, String> contains(String value) => Contains(this, value);
 }
 
-extension NullableStringFieldOps<TEntity> on Field<TEntity, String?> {
+extension NullableStringFieldOps<TEntity>
+    on ZorphyDescriptorField<TEntity, String?> {
   /// Builds a contains filter for nullable string fields.
   Contains<TEntity, String?> contains(String value) => Contains(this, value);
 }

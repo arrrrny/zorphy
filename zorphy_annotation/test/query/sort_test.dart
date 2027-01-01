@@ -10,10 +10,8 @@ final class SortItem {
   const SortItem(this.payload);
 }
 
-final Field<SortItem, Object?> payload = Field<SortItem, Object?>(
-  'payload',
-  (item) => item.payload,
-);
+final ZorphyDescriptorField<SortItem, Object?> payload =
+    ZorphyDescriptorField<SortItem, Object?>('payload', (item) => item.payload);
 
 void main() {
   group('v2 Sort.compare', () {
@@ -67,7 +65,7 @@ void main() {
     });
 
     test('getter-less field throws the descriptive StateError, not a null-check TypeError', () {
-      final noGetter = Field<SortItem, String>('noGetter');
+      final noGetter = ZorphyDescriptorField<SortItem, String>('noGetter');
       final sort = Sort<SortItem>(noGetter);
       expect(
         () => sort.compare(const SortItem('a'), const SortItem('b')),

@@ -15,32 +15,25 @@ final class Item {
   });
 }
 
-final Field<Item, String> name = Field<Item, String>('name', (i) => i.name);
-final Field<Item, List<String>> tags = Field<Item, List<String>>(
-  'tags',
-  (i) => i.tags,
-);
-final Field<Item, List<List<String>>> grid = Field<Item, List<List<String>>>(
-  'grid',
-  (i) => i.grid,
-);
-final Field<Item, Map<String, int>> attrs = Field<Item, Map<String, int>>(
-  'attrs',
-  (i) => i.attrs,
-);
+final ZorphyDescriptorField<Item, String> name =
+    ZorphyDescriptorField<Item, String>('name', (i) => i.name);
+final ZorphyDescriptorField<Item, List<String>> tags =
+    ZorphyDescriptorField<Item, List<String>>('tags', (i) => i.tags);
+final ZorphyDescriptorField<Item, List<List<String>>> grid =
+    ZorphyDescriptorField<Item, List<List<String>>>('grid', (i) => i.grid);
+final ZorphyDescriptorField<Item, Map<String, int>> attrs =
+    ZorphyDescriptorField<Item, Map<String, int>>('attrs', (i) => i.attrs);
 
 /// Descriptor-only fields: no getter, so they cannot be evaluated in memory.
-final Field<Item, String> noGetter = Field<Item, String>('noGetter');
-final Field<Item, List<String>> noGetterList = Field<Item, List<String>>(
-  'noGetterList',
-);
+final ZorphyDescriptorField<Item, String> noGetter =
+    ZorphyDescriptorField<Item, String>('noGetter');
+final ZorphyDescriptorField<Item, List<String>> noGetterList =
+    ZorphyDescriptorField<Item, List<String>>('noGetterList');
 
 /// Identity field over the value itself, for `Nested`'s inner filter (which
 /// matches the focused value, not the entity).
-final Field<String, String> identity = Field<String, String>(
-  'itself',
-  (v) => v,
-);
+final ZorphyDescriptorField<String, String> identity =
+    ZorphyDescriptorField<String, String>('itself', (v) => v);
 
 void main() {
   group('leaf filters (leaf_filters.dart)', () {

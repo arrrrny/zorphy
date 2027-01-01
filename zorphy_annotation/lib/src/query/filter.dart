@@ -33,7 +33,7 @@ sealed class Filter<TEntity> {
   Map<String, Object?> toJson();
 
   /// Evaluates the filter against an [item].
-  /// Requires [Field.getValue] to be defined for all fields in the filter.
+  /// Requires [ZorphyDescriptorField.getValue] to be defined for all fields in the filter.
   bool matches(TEntity item);
 
   /// A filter that matches everything.
@@ -56,7 +56,7 @@ class AlwaysMatch<TEntity> extends Filter<TEntity> {
 
 /// Equality filter (e.g., field == value)
 class Eq<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final TValue value;
 
   /// Creates a filter that matches when [field] equals [value].
@@ -73,7 +73,7 @@ class Eq<TEntity, TValue> extends Filter<TEntity> {
 
 /// Not equal filter (e.g., field != value)
 class Neq<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final TValue value;
 
   /// Creates a filter that matches when [field] does not equal [value].
@@ -92,7 +92,7 @@ class Neq<TEntity, TValue> extends Filter<TEntity> {
 
 /// Greater than filter
 class Gt<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final TValue value;
 
   /// Creates a filter that matches when [field] is greater than [value].
@@ -114,7 +114,7 @@ class Gt<TEntity, TValue> extends Filter<TEntity> {
 
 /// Greater than or equal filter
 class Gte<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final TValue value;
 
   /// Creates a filter that matches when [field] is at least [value].
@@ -136,7 +136,7 @@ class Gte<TEntity, TValue> extends Filter<TEntity> {
 
 /// Less than filter
 class Lt<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final TValue value;
 
   /// Creates a filter that matches when [field] is less than [value].
@@ -158,7 +158,7 @@ class Lt<TEntity, TValue> extends Filter<TEntity> {
 
 /// Less than or equal filter
 class Lte<TEntity, TValue> extends Filter<TEntity> {
-  final Field<TEntity, TValue> field;
+  final ZorphyDescriptorField<TEntity, TValue> field;
   final TValue value;
 
   /// Creates a filter that matches when [field] is at most [value].

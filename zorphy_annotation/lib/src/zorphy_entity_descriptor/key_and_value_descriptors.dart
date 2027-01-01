@@ -31,7 +31,7 @@ abstract interface class ZorphySingleKeyDescriptor<
     implements ZorphyEntityDescriptor<T> {
   /// The field the entity's identity is read from — the `principalKey` the
   /// `@ZorphyEntity` annotation named (e.g. `#id`).
-  Field<T, Object?> get principalKeyField;
+  ZorphyDescriptorField<T, Object?> get principalKeyField;
 
   /// The principal-key value of [entity], read through [principalKeyField].
   Object principalKeyOf(T entity);

@@ -29,21 +29,25 @@ final class Item {
   });
 }
 
-// The v2 `Field` descriptors the legacy leaf filters read through
+// The v2 `ZorphyDescriptorField` descriptors the legacy leaf filters read through
 // `getValue` (the same shape `query/field.dart` defines and the generated
 // descriptors mirror).
-final Field<Item, String> name = Field<Item, String>('name', (i) => i.name);
-final Field<Item, int?> qty = Field<Item, int?>('qty', (i) => i.qty);
-final Field<Item, int> count = Field<Item, int>('count', (i) => i.count);
-final Field<Item, double> ratio = Field<Item, double>('ratio', (i) => i.ratio);
-final Field<Item, List<String>> tags = Field<Item, List<String>>(
-  'tags',
-  (i) => i.tags,
+final ZorphyDescriptorField<Item, String> name =
+    ZorphyDescriptorField<Item, String>('name', (i) => i.name);
+final ZorphyDescriptorField<Item, int?> qty = ZorphyDescriptorField<Item, int?>(
+  'qty',
+  (i) => i.qty,
 );
-final Field<Item, String?> nickname = Field<Item, String?>(
-  'nickname',
-  (i) => i.nickname,
+final ZorphyDescriptorField<Item, int> count = ZorphyDescriptorField<Item, int>(
+  'count',
+  (i) => i.count,
 );
+final ZorphyDescriptorField<Item, double> ratio =
+    ZorphyDescriptorField<Item, double>('ratio', (i) => i.ratio);
+final ZorphyDescriptorField<Item, List<String>> tags =
+    ZorphyDescriptorField<Item, List<String>>('tags', (i) => i.tags);
+final ZorphyDescriptorField<Item, String?> nickname =
+    ZorphyDescriptorField<Item, String?>('nickname', (i) => i.nickname);
 
 void main() {
   group('leaf filter edge values', () {

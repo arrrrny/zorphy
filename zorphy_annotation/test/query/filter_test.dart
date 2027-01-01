@@ -27,33 +27,27 @@ final class Item {
   });
 }
 
-final Field<Item, String> name = Field<Item, String>(
-  'name',
-  (item) => item.name,
+final ZorphyDescriptorField<Item, String> name =
+    ZorphyDescriptorField<Item, String>('name', (item) => item.name);
+final ZorphyDescriptorField<Item, int> qty = ZorphyDescriptorField<Item, int>(
+  'qty',
+  (item) => item.qty,
 );
-final Field<Item, int> qty = Field<Item, int>('qty', (item) => item.qty);
-final Field<Item, List<String>> tags = Field<Item, List<String>>(
-  'tags',
-  (item) => item.tags,
-);
-final Field<Item, Map<String, List<int>>> attrs =
-    Field<Item, Map<String, List<int>>>('attrs', (item) => item.attrs);
-final Field<Item, Set<int>> ids = Field<Item, Set<int>>(
-  'ids',
-  (item) => item.ids,
-);
-final Field<Item, Map<String, int?>> meta = Field<Item, Map<String, int?>>(
-  'meta',
-  (item) => item.meta,
-);
-final Field<Item, DateTime?> at = Field<Item, DateTime?>(
-  'at',
-  (item) => item.at,
-);
-final Field<Item, Object?> payload = Field<Item, Object?>(
-  'payload',
-  (item) => item.payload,
-);
+final ZorphyDescriptorField<Item, List<String>> tags =
+    ZorphyDescriptorField<Item, List<String>>('tags', (item) => item.tags);
+final ZorphyDescriptorField<Item, Map<String, List<int>>> attrs =
+    ZorphyDescriptorField<Item, Map<String, List<int>>>(
+      'attrs',
+      (item) => item.attrs,
+    );
+final ZorphyDescriptorField<Item, Set<int>> ids =
+    ZorphyDescriptorField<Item, Set<int>>('ids', (item) => item.ids);
+final ZorphyDescriptorField<Item, Map<String, int?>> meta =
+    ZorphyDescriptorField<Item, Map<String, int?>>('meta', (item) => item.meta);
+final ZorphyDescriptorField<Item, DateTime?> at =
+    ZorphyDescriptorField<Item, DateTime?>('at', (item) => item.at);
+final ZorphyDescriptorField<Item, Object?> payload =
+    ZorphyDescriptorField<Item, Object?>('payload', (item) => item.payload);
 
 /// A fixture with nested collection fields — lists of lists and lists of sets —
 /// so `Has` can be shown to match elements structurally rather than by identity.
@@ -64,21 +58,18 @@ final class Grid {
   const Grid(this.cells, this.sets);
 }
 
-final Field<Grid, List<List<String>>> cells = Field<Grid, List<List<String>>>(
-  'cells',
-  (g) => g.cells,
-);
-final Field<Grid, List<Set<String>>> setList = Field<Grid, List<Set<String>>>(
-  'sets',
-  (g) => g.sets,
-);
+final ZorphyDescriptorField<Grid, List<List<String>>> cells =
+    ZorphyDescriptorField<Grid, List<List<String>>>('cells', (g) => g.cells);
+final ZorphyDescriptorField<Grid, List<Set<String>>> setList =
+    ZorphyDescriptorField<Grid, List<Set<String>>>('sets', (g) => g.sets);
 
 /// A descriptor-only field: no getter, so it cannot be evaluated in memory.
-final Field<Item, String> missing = Field<Item, String>('missing');
-final Field<Item, int> missingInt = Field<Item, int>('missingInt');
-final Field<Item, List<String>> missingList = Field<Item, List<String>>(
-  'missingList',
-);
+final ZorphyDescriptorField<Item, String> missing =
+    ZorphyDescriptorField<Item, String>('missing');
+final ZorphyDescriptorField<Item, int> missingInt =
+    ZorphyDescriptorField<Item, int>('missingInt');
+final ZorphyDescriptorField<Item, List<String>> missingList =
+    ZorphyDescriptorField<Item, List<String>>('missingList');
 
 /// A Comparable base and a subclass that inherits its `compareTo`.
 class Rank implements Comparable<Rank> {
@@ -105,7 +96,7 @@ Matcher _stateErrorNaming(String fieldName) => throwsA(
 void main() {
   group('a getter-less field is a descriptive StateError', () {
     test('Eq, Neq, Gt, Gte, Lt, Lte, Contains and InList name the field', () {
-      final cases = <(Filter<Item>, Field<dynamic, dynamic>)>[
+      final cases = <(Filter<Item>, ZorphyDescriptorField<dynamic, dynamic>)>[
         (Eq<Item, String>(missing, 'x'), missing),
         (Neq<Item, String>(missing, 'x'), missing),
         (Gt<Item, int>(missingInt, 1), missingInt),
@@ -125,7 +116,10 @@ void main() {
     });
 
     test('Nested and Has name the field', () {
-      final identity = Field<dynamic, dynamic>('itself', (value) => value);
+      final identity = ZorphyDescriptorField<dynamic, dynamic>(
+        'itself',
+        (value) => value,
+      );
       expect(
         () => Nested<Item, String>(
           missing,
@@ -435,7 +429,10 @@ void main() {
 
   group('toJson speaks Map<String, Object?>', () {
     test('every filter and override returns Map<String, Object?>', () {
-      final identity = Field<dynamic, dynamic>('itself', (value) => value);
+      final identity = ZorphyDescriptorField<dynamic, dynamic>(
+        'itself',
+        (value) => value,
+      );
       final filters = <Filter<Item>>[
         Filter.always<Item>(),
         Eq<Item, String>(name, 'alpha'),

@@ -12,7 +12,8 @@
 /// a pointer back to its field (the generated `all` list provides one via
 /// [byPointer]).
 ///
-/// These live BESIDE the v2-era `Field` / `Filter` / `Sort` in
+/// These live BESIDE the v2-era `ZorphyDescriptorField` (formerly `Field`) /
+/// `Filter` / `Sort` in
 /// `src/query/` — the v2 types are EXPORTED legacy surface (kept for the
 /// migrator and the legacy query AST, not unexported as an older comment
 /// claimed), and the descriptor layer bound them until the v4 migration to

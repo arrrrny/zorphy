@@ -169,10 +169,8 @@ final class LegacyEntity
 /// the full single-key surface, none of the new members.
 final class LegacyDescriptor
     implements ZorphySingleKeyDescriptor<LegacyEntity> {
-  static final Field<LegacyEntity, Object?> _id = Field<LegacyEntity, Object?>(
-    'id',
-    (entity) => entity.id,
-  );
+  static final ZorphyDescriptorField<LegacyEntity, Object?> _id =
+      ZorphyDescriptorField<LegacyEntity, Object?>('id', (entity) => entity.id);
 
   @override
   String get typeName => 'LegacyEntity';
@@ -188,13 +186,15 @@ final class LegacyDescriptor
   List<ZorphyIndex<LegacyEntity>> get indexes => const [];
 
   @override
-  List<Field<LegacyEntity, Object?>> get principalKeyFields => [_id];
+  List<ZorphyDescriptorField<LegacyEntity, Object?>> get principalKeyFields => [
+    _id,
+  ];
 
   @override
-  List<Field<LegacyEntity, Object?>> get fields => [_id];
+  List<ZorphyDescriptorField<LegacyEntity, Object?>> get fields => [_id];
 
   @override
-  Field<LegacyEntity, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<LegacyEntity, Object?> get principalKeyField => _id;
 
   @override
   Object principalKeyOf(LegacyEntity entity) => entity.id;
@@ -251,8 +251,9 @@ final class LegacyDescriptor
         );
 
   @override
-  Field<LegacyEntity, Object?>? fieldByPath(String jsonPointer) =>
-      jsonPointer.substring(jsonPointer.startsWith('/') ? 1 : 0) == 'id'
+  ZorphyDescriptorField<LegacyEntity, Object?>? fieldByPath(
+    String jsonPointer,
+  ) => jsonPointer.substring(jsonPointer.startsWith('/') ? 1 : 0) == 'id'
       ? _id
       : null;
 

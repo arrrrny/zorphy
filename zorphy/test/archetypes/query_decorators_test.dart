@@ -306,7 +306,7 @@ void main() {
 
   group('legacy Filter / Sort layer', () {
     test('always, Eq and Sort ordering with nulls', () {
-      final field = Field<_Product, int>(
+      final field = ZorphyDescriptorField<_Product, int>(
         'price',
         (p) => p.price,
         (p, v) => p.copyWith(price: v as int),
@@ -315,7 +315,7 @@ void main() {
       expect(Eq<_Product, int>(field, 10).matches(_cheap), isTrue);
       expect(Eq<_Product, int>(field, 11).matches(_cheap), isFalse);
 
-      final nullable = Field<_Product, Object?>(
+      final nullable = ZorphyDescriptorField<_Product, Object?>(
         'note',
         (p) => p.note?.length,
         (p, v) => p,

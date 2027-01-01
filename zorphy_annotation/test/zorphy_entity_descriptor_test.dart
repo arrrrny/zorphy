@@ -15,14 +15,19 @@ final class _Entity
   };
 }
 
-Field<_Entity, Object?> _field(String name, Object? Function(_Entity) read) =>
-    Field<_Entity, Object?>(name, read);
+ZorphyDescriptorField<_Entity, Object?> _field(
+  String name,
+  Object? Function(_Entity) read,
+) => ZorphyDescriptorField<_Entity, Object?>(name, read);
 
 base class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
   @override
   List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
 
-  final Field<_Entity, Object?> _id = _field('id', (entity) => entity.id);
+  final ZorphyDescriptorField<_Entity, Object?> _id = _field(
+    'id',
+    (entity) => entity.id,
+  );
 
   @override
   String get typeName => '_Entity';
@@ -35,16 +40,16 @@ base class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
   get migrateWire => null;
 
   @override
-  List<Field<_Entity, Object?>> get principalKeyFields => [_id];
+  List<ZorphyDescriptorField<_Entity, Object?>> get principalKeyFields => [_id];
 
   @override
-  List<Field<_Entity, Object?>> get fields => [
+  List<ZorphyDescriptorField<_Entity, Object?>> get fields => [
     _id,
     _field('sku', (entity) => entity.sku),
   ];
 
   @override
-  Field<_Entity, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<_Entity, Object?> get principalKeyField => _id;
 
   @override
   Object principalKeyOf(_Entity entity) => entity.id;
@@ -92,7 +97,8 @@ base class _SingleDescriptor implements ZorphySingleKeyDescriptor<_Entity> {
   }) => throw UnimplementedError();
 
   @override
-  Field<_Entity, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<_Entity, Object?>? fieldByPath(String jsonPointer) =>
+      null;
 
   @override
   Set<String> conflictingPaths(
@@ -111,8 +117,14 @@ base class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
   @override
   List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
 
-  final Field<_Entity, Object?> _id = _field('id', (entity) => entity.id);
-  final Field<_Entity, Object?> _sku = _field('sku', (entity) => entity.sku);
+  final ZorphyDescriptorField<_Entity, Object?> _id = _field(
+    'id',
+    (entity) => entity.id,
+  );
+  final ZorphyDescriptorField<_Entity, Object?> _sku = _field(
+    'sku',
+    (entity) => entity.sku,
+  );
 
   @override
   String get typeName => '_Entity';
@@ -125,10 +137,13 @@ base class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
   get migrateWire => null;
 
   @override
-  List<Field<_Entity, Object?>> get principalKeyFields => [_id, _sku];
+  List<ZorphyDescriptorField<_Entity, Object?>> get principalKeyFields => [
+    _id,
+    _sku,
+  ];
 
   @override
-  List<Field<_Entity, Object?>> get fields => [_id, _sku];
+  List<ZorphyDescriptorField<_Entity, Object?>> get fields => [_id, _sku];
 
   @override
   Map<String, Object?> encodeKey(_Entity entity) => {
@@ -172,7 +187,8 @@ base class _CompositeDescriptor implements ZorphyEntityDescriptor<_Entity> {
   }) => throw UnimplementedError();
 
   @override
-  Field<_Entity, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<_Entity, Object?>? fieldByPath(String jsonPointer) =>
+      null;
 
   @override
   Set<String> conflictingPaths(
@@ -349,8 +365,8 @@ final class _ValueDescriptor implements ZorphyValueDescriptor<_Value> {
   String get typeName => '_Value';
 
   @override
-  List<Field<_Value, Object?>> get fields => [
-    Field<_Value, Object?>('label', (value) => value.label),
+  List<ZorphyDescriptorField<_Value, Object?>> get fields => [
+    ZorphyDescriptorField<_Value, Object?>('label', (value) => value.label),
   ];
 
   @override
@@ -370,7 +386,7 @@ final class _ValueDescriptor implements ZorphyValueDescriptor<_Value> {
         );
 
   @override
-  Field<_Value, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<_Value, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.startsWith('/')
         ? jsonPointer.substring(1)
         : jsonPointer;

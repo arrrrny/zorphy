@@ -5,8 +5,14 @@ void main() {
   test('entity descriptor preserves its generic runtime contract', () {
     const previous = _Entity(id: 'a', value: 1);
     const next = _Entity(id: 'a', value: 2);
-    final id = Field<_Entity, Object?>('id', (entity) => entity.id);
-    final value = Field<_Entity, Object?>('value', (entity) => entity.value);
+    final id = ZorphyDescriptorField<_Entity, Object?>(
+      'id',
+      (entity) => entity.id,
+    );
+    final value = ZorphyDescriptorField<_Entity, Object?>(
+      'value',
+      (entity) => entity.value,
+    );
     final ZorphyEntityDescriptor<_Entity> descriptor = _Descriptor(id, value);
 
     final patch = descriptor.diff(previous, next);
@@ -91,8 +97,8 @@ final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
   @override
   List<ZorphyIndex<_Entity>> get indexes => const <ZorphyIndex<_Entity>>[];
 
-  final Field<_Entity, Object?> _id;
-  final Field<_Entity, Object?> _value;
+  final ZorphyDescriptorField<_Entity, Object?> _id;
+  final ZorphyDescriptorField<_Entity, Object?> _value;
 
   _Descriptor(this._id, this._value);
 
@@ -146,10 +152,10 @@ final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
   }
 
   @override
-  Field<_Entity, Object?> get principalKeyField => _id;
+  ZorphyDescriptorField<_Entity, Object?> get principalKeyField => _id;
 
   @override
-  List<Field<_Entity, Object?>> get principalKeyFields => [_id];
+  List<ZorphyDescriptorField<_Entity, Object?>> get principalKeyFields => [_id];
 
   @override
   Map<String, Object?> encodeKey(_Entity entity) => {'id': entity.id};
@@ -170,7 +176,7 @@ final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
       field == 'id' ? entity.id : null;
 
   @override
-  List<Field<_Entity, Object?>> get fields => [_id, _value];
+  List<ZorphyDescriptorField<_Entity, Object?>> get fields => [_id, _value];
 
   @override
   ZorphyPatch<_Entity> diff(_Entity previous, _Entity next) => _Patch(next);
@@ -189,7 +195,7 @@ final class _Descriptor implements ZorphySingleKeyDescriptor<_Entity> {
   Object principalKeyOf(_Entity entity) => entity.id;
 
   @override
-  Field<_Entity, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<_Entity, Object?>? fieldByPath(String jsonPointer) {
     final name = jsonPointer.startsWith('/')
         ? jsonPointer.substring(1)
         : jsonPointer;
