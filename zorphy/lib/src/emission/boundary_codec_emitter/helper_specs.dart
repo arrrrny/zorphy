@@ -376,33 +376,44 @@ Method _boundaryEnumFromWireHelper() => Method((m) {
     ..body = Block.of([
       _if(
         refer('raw').isA(referType('String')),
-        Block.of([
-          // The try/catch is literal source: `fromWire` may throw on an unknown
-          // member and the codec must not propagate it. The catch returns the
-          // name-based resolution (never empty — no `empty_catches` lint), and
-          // a `null` result from a non-throwing `fromWire` also falls through
-          // to the final return below.
-          Code(
-            'try {'
-            ' final parsed = parse(raw);'
-            ' if (parsed != null) return parsed;'
-            ' } on Object {'
-            ' return ZorphyPatchWire.enumByName<T>('
-            'values, raw, path, violations, '
-            'unknownValue: unknownValue, mode: mode);'
-            ' }',
-          ),
-        ]),
+        // The try/catch guards `fromWire`: it may throw on an unknown member
+        // and the codec must not propagate it. The catch returns the name-based
+        // resolution (never empty — no `empty_catches` lint), and a `null`
+        // result from a non-throwing `fromWire` also falls through to the final
+        // return below.
+        Try(
+          (t) => t
+            ..body = Block.of([
+              declareFinal('parsed')
+                  .assign(refer('parse').call([refer('raw')]))
+                  .statement,
+              _if(
+                refer('parsed').notEqualTo(literalNull),
+                refer('parsed').returned.statement,
+              ),
+            ])
+            ..catches.add(
+              Catch(
+                (c) => c
+                  ..on = refer('Object')
+                  ..body = _enumByNameCall.returned.statement,
+              ),
+            ),
+        ),
       ),
-      refer('ZorphyPatchWire.enumByName<T>')
-          .call(
-            [refer('values'), refer('raw'), refer('path'), refer('violations')],
-            {'unknownValue': refer('unknownValue'), 'mode': refer('mode')},
-          )
-          .returned
-          .statement,
+      _enumByNameCall.returned.statement,
     ]);
 });
+
+/// The typed `ZorphyPatchWire.enumByName` invocation with explicit type
+/// argument `T` and the `unknownValue` / `mode` named arguments.
+Expression get _enumByNameCall => refer('ZorphyPatchWire')
+    .property('enumByName')
+    .call(
+      [refer('values'), refer('raw'), refer('path'), refer('violations')],
+      {'unknownValue': refer('unknownValue'), 'mode': refer('mode')},
+      [refer('T')],
+    );
 
 Parameter _param(String name, String type) => Parameter((p) {
   p

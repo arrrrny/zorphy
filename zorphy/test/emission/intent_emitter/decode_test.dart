@@ -33,15 +33,33 @@ const _annotationImport =
 /// generic leaf that carries a descriptor, so the root's dispatch body routes
 /// it through `descriptorFor` — the branch that used to declare an unreferenced
 /// `boundT`. `keyed` is a non-string-key map, which is what pulls in the
-/// entries helper.
+/// entries helper, and `lang` is a wire-codec enum (`fromWire` + `toWire`),
+/// which is what pulls in `_boundaryEnumFromWire` (#1719).
 const _richHierarchy =
     '''
 $_annotationImport
 part 'intents.zorphy.dart';
 
+enum WireKw {
+  as\$('as'),
+  ok('ok');
+
+  const WireKw(this.wire);
+  final String wire;
+
+  static WireKw fromWire(String wire) => switch (wire) {
+        'as' => WireKw.as\$,
+        'ok' => WireKw.ok,
+        _ => throw ArgumentError.value(wire, 'wire', 'unknown WireKw wire'),
+      };
+
+  String toWire() => wire;
+}
+
 @ZorphyIntent(replaySafe: false)
 abstract class \$RootIntent {
   String get productId;
+  WireKw get lang;
   double get ratio;
   DateTime? get when;
   Uri? get link;
