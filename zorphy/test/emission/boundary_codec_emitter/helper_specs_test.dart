@@ -70,5 +70,34 @@ void main() {
         expect(has(src, 'DateTime (ISO-8601 String)'), isTrue);
       },
     );
+
+    test('the enum-from-wire helper parses via fromWire and falls back to '
+        'enumByName (#1719)', () {
+      final src = _emitHelpers();
+      // The wire-custom enum helper (a static `fromWire(String)` + instance
+      // `toWire()`) decodes through the `parse` callback inside a
+      // try/on Object guard, and falls back to `ZorphyPatchWire.enumByName<T>`
+      // on any non-String input, a null parse or a throw.
+      expect(has(src, 'T? _boundaryEnumFromWire<T extends Enum>('), isTrue);
+      expect(has(src, 'T? Function(String) parse'), isTrue);
+      expect(
+        has(
+          src,
+          'if (raw is String) { try { final parsed = parse(raw); '
+          'if (parsed != null) { return parsed; } } on Object { '
+          'return ZorphyPatchWire.enumByName<T>( values, raw, path, '
+          'violations, unknownValue: unknownValue, mode: mode, ); } }',
+        ),
+        isTrue,
+      );
+      expect(
+        has(
+          src,
+          'return ZorphyPatchWire.enumByName<T>( values, raw, path, '
+          'violations, unknownValue: unknownValue, mode: mode, );',
+        ),
+        isTrue,
+      );
+    });
   });
 }

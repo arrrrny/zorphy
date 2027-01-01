@@ -16,6 +16,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
+import 'package:zorphy/src/plugin/zorphy_plugin.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 import 'package:zorphy/src/shared_part_builder.dart';
@@ -599,6 +600,108 @@ abstract class $ProbeDoc {
         RegExp(r'ZfaMoneyMockData\.single\(').allMatches(out).length,
         2,
         reason: 'one seed in the value mock, one in the intent mock',
+      );
+    });
+  });
+
+  group('arrrrny/zorphy#1691 — mutation-scope registration guards', () {
+    test('compose with only providedImportUris set (registry null) early-returns like the plain call', () {
+      // archetype_composer.dart:341 returns the partial `composed` when EITHER
+      // pluginRegistry or providedImportUris is null (the || form). An && mutant
+      // would fall through to the registry/import block with a null registry and
+      // differ (or throw), so the one-null case must equal the plain call.
+      final plain = const ArchetypeComposer().compose(_handBuiltIr());
+      final withUrisOnly = const ArchetypeComposer().compose(
+        _handBuiltIr(),
+        providedImportUris: {'example.com/uri'},
+      );
+      expect(
+        withUrisOnly,
+        plain,
+        reason:
+            'one-null must early-return, not fall through with a null registry',
+      );
+    });
+
+    test('compose with a registry and null providedImportUris does not run import diagnostics (guard)', () {
+      // archetype_composer.dart:341 returns early when EITHER registry or
+      // providedImportUris is null (the || form); 344+ is _withImportDiagnostics.
+      // A registry-set + uris-null call must early-return and not fall through
+      // into _withImportDiagnostics with a null import set (the && mutant does).
+      const registry = PluginRegistry();
+      expect(
+        () =>
+            const ArchetypeComposer(registry: registry).compose(_handBuiltIr()),
+        returnsNormally,
+        reason: 'registry-set + uris-null must early-return, not fall through with a null import set',
+      );
+      // with uris present it proceeds past the guard and still returns normally
+      expect(
+        () => const ArchetypeComposer(registry: registry)
+            .compose(_handBuiltIr(), providedImportUris: {'example.com/uri'}),
+        returnsNormally,
+      );
+    });
+
+    test('a rich composition emits the codec helper classes and wire codec table', () async {
+      // The list.clear mutant empties `codecNodes` (dropping every spread) and
+      // a removeVoidCall2 mutant drops the `_addCodecHelperFragments` call;
+      // both wipe the top-level helper fragment — the `<Name>Lenses` and
+      // `<Name>Fields` classes that ONLY that fragment emits. The class-level
+      // `fromWire`/`toWire` ride the class emitters and cannot observe an
+      // empty `codecNodes`, so the assertions must name the helper classes.
+      // A second removeVoidCall2 mutant drops
+      // `_addWireCodecTableFragments`, which only that call emits: the
+      // `<Root>WireCodecs` table.
+      final out = await _compose(
+        '$_annotationImport'
+        r'''
+part 'rich.zorphy.dart';
+
+@ZorphyUnion()
+abstract class $Shape {
+  factory $Shape.circle(double r) = $ShapeCircle;
+  factory $Shape.square(int s) = $ShapeSquare;
+}
+
+class $ShapeCircle implements $Shape {
+  final double r;
+  const $ShapeCircle(this.r);
+}
+
+class $ShapeSquare implements $Shape {
+  final int s;
+  const $ShapeSquare(this.s);
+}
+
+@ZorphyEntity(principalKey: #id)
+class $Thing {
+  String get id;
+  $Shape get shape;
+}
+''',
+      );
+      expect(
+        out,
+        contains('fromWire'),
+        reason: 'codec helpers present (codecNodes non-empty)',
+      );
+      expect(out, contains('toWire'), reason: 'codec encode helpers present');
+      expect(
+        out,
+        contains('final class ThingLenses'),
+        reason: '_addCodecHelperFragments emitted the <Name>Lenses class',
+      );
+      expect(
+        out,
+        contains('abstract final class ThingFields'),
+        reason: '_addCodecHelperFragments emitted the <Name>Fields class',
+      );
+      expect(
+        out,
+        contains('final class ShapeWireCodecs'),
+        reason:
+            '_addWireCodecTableFragments emitted the <Root>WireCodecs table',
       );
     });
   });

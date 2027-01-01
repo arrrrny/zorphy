@@ -155,3 +155,7 @@ zorphy/lib/src/emission/entity_fields_generator.dart
 zorphy/lib/src/emission/polymorphic_class_emitter.dart
 zorphy/lib/src/emission/polymorphic_matcher_emitter.dart
 zorphy/lib/src/emission/polymorphic_morphing_emitter.dart
+
+# #1691 (2027-01-01): archetype_composer promoted from exclusion with a green
+# probe — 12 mutants, 0 undetected; killed by the cheap paired rung.
+zorphy/lib/src/emission/archetype_composer.dart

@@ -15,7 +15,6 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
-import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
 import 'package:zorphy/src/emission/emitter.dart';
@@ -34,15 +33,33 @@ const _annotationImport =
 /// generic leaf that carries a descriptor, so the root's dispatch body routes
 /// it through `descriptorFor` — the branch that used to declare an unreferenced
 /// `boundT`. `keyed` is a non-string-key map, which is what pulls in the
-/// entries helper.
+/// entries helper, and `lang` is a wire-codec enum (`fromWire` + `toWire`),
+/// which is what pulls in `_boundaryEnumFromWire` (#1719).
 const _richHierarchy =
     '''
 $_annotationImport
 part 'intents.zorphy.dart';
 
+enum WireKw {
+  as\$('as'),
+  ok('ok');
+
+  const WireKw(this.wire);
+  final String wire;
+
+  static WireKw fromWire(String wire) => switch (wire) {
+        'as' => WireKw.as\$,
+        'ok' => WireKw.ok,
+        _ => throw ArgumentError.value(wire, 'wire', 'unknown WireKw wire'),
+      };
+
+  String toWire() => wire;
+}
+
 @ZorphyIntent(replaySafe: false)
 abstract class \$RootIntent {
   String get productId;
+  WireKw get lang;
   double get ratio;
   DateTime? get when;
   Uri? get link;
@@ -99,76 +116,29 @@ Future<PolymorphicIr> _resolve(String source) async {
   return ir;
 }
 
-// Mirrors the composer's `nodeMapKey`/`_payloads` so the test can feed
-// `BoundaryCodecEmitter.usedHelperSpecs` the same inputs the generator uses,
-// making `_compose` emit the USED helper set (the real composition, per the
-// comment above) instead of the full set — the full set leaks unused helpers
-// (e.g. `_boundaryEnumFromWire` on a non-enum hierarchy), which is the #1400
-// `unused_element` red.
-String _nodeMapKey(ZorphyNodeIr node) =>
-    node.qualifiedName.isEmpty ? node.className : node.qualifiedName;
-
-Map<String, List<BoundaryField>> _payloadsFor(PolymorphicIr ir) {
-  final result = <String, List<BoundaryField>>{};
-  for (final node in ir.nodes.values) {
-    final nodeParameters = PolymorphicClassEmitter.bareParameterNames(node.typeParameters);
-    final seen = <String>{};
-    final payload = <BoundaryField>[];
-    for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
-      final ownerParameters = PolymorphicClassEmitter.bareParameterNames(owner.typeParameters);
-      for (final field in owner.fields) {
-        if (node.isComputedMember(field.name)) continue;
-        if (seen.add(field.name)) {
-          payload.add(BoundaryField(
-            name: field.name,
-            type: PolymorphicClassEmitter.substituteTypeParameters(
-              field.emitsQuestionMark ? '${field.type}?' : field.type,
-              ownerParameters,
-              nodeParameters,
-            ),
-            isEnum: field.isEnum,
-            enumElementTypes: field.enumElementTypes,
-            enumWireTypes: field.enumWireTypes,
-            wireElementTypes: field.wireElementTypes,
-            wireInterfaceCodecs: field.wireInterfaceCodecs,
-            wireName: field.wireName,
-            ignore: field.isIgnored,
-            includeIfNull: field.includeIfNull,
-            unknownEnumValue: field.unknownEnumValue,
-            defaultValue: PolymorphicClassEmitter.portableConstructorDefault(
-              field.constructorDefault,
-              selfLowered: node.cleanName,
-              staticMemberNames: field.staticMemberNames,
-            ),
-          ));
-        }
-      }
-    }
-    result[_nodeMapKey(node)] = payload;
-  }
-  return result;
-}
-
-List<Method> _usedBoundaryHelpers(PolymorphicIr ir) {
-  final nodes = ir.nodes.values.toList();
-  return BoundaryCodecEmitter.usedHelperSpecs(
-    nodes,
-    _payloadsFor(ir),
-    additionalNodes: {for (final n in nodes) _nodeMapKey(n)},
-    noWidenClassNames: {
-      for (final n in nodes)
-        if (n.archetype == ArchetypeKind.intent) n.className,
-    },
-  );
-}
-
 /// The emitted surface composed the way the generator composes a library: the
 /// intent part plus the boundary-codec helpers and the sentinel pair the
 /// decode bodies reference.
-String _compose(PolymorphicIr ir) =>
-    '${IntentEmitter().emitIntents(ir)}\n\n'
-    '${ZorphyEmitter().emitSpecs(_usedBoundaryHelpers(ir))}\n\n'
-    '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
+///
+/// The helpers are the GENERATED subset, not `helperSpecs()`'s full set: the
+/// full set still carries the conditional `_boundaryEnumFromWire` (issue #1719,
+/// emitted only when a field declares a wire codec), and a fixture that composes
+/// it unconditionally ships that helper unreferenced — an `unused_element`
+/// under `--fatal-infos` (#1400). This mirrors `usedHelperSpecs`' `hasWireEnum`
+/// condition so the fixture matches the real composition.
+String _compose(PolymorphicIr ir) {
+  final hasWireEnum = ir.nodes.values.any(
+    (node) =>
+        node.isConcreteLeaf &&
+        node.fields.any((field) => field.enumWireTypes.isNotEmpty),
+  );
+  final helpers = BoundaryCodecEmitter.helperSpecs()
+      .where((method) => method.name != '_boundaryEnumFromWire' || hasWireEnum)
+      .toList();
+  return '${IntentEmitter().emitIntents(ir)}\n\n'
+      '${ZorphyEmitter().emitSpecs(helpers)}\n\n'
+      '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
+}
 
 /// Writes [source]'s surface into a fresh fixture dir that analyzes it WITH the
 /// `*.zorphy.dart` exclusion removed (the PR #1391 merge-result state), and
