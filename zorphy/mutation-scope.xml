@@ -286,6 +286,10 @@
     <file>lib/src/emission/polymorphic_morphing_emitter.dart</file>
   </files>
   <commands>
+    <!-- #1736 shard: the paired tests for builder_core_graph.dart / builder_core_build.dart / builder_core_support.dart were not named by any ladder rung (the #1373/#1375 gap), so their mutants were graded only by unrelated suites. Declared here so every scoped mutant in the three builder_core files is detected or killed by a declared command (AGENTS.md rule 13). -->
+    <command group="test" expected-return="0" working-directory="." timeout="600">dart test -j 2 test/shared_part_builder/builder_core_build_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="600">dart test -j 2 test/shared_part_builder/builder_core_graph_test.dart</command>
+    <command group="test" expected-return="0" working-directory="." timeout="600">dart test -j 2 test/shared_part_builder/builder_core_support_test.dart</command>
     <!-- #1691: the fast paired archetype-composer rung, first, so the file's
          mutants are killed by its paired test before the full ladder runs. -->
     <command group="test" expected-return="0" working-directory="." timeout="600">dart test -j 2 test/emission/archetype_composer_test.dart</command>
