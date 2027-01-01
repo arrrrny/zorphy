@@ -81,17 +81,21 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
       return 'entity.copyWith($field: $valueExpr)';
     }
     final allLeaves = _concreteLeavesBelow(node);
-    final leaves = (localQualNames == null)
+    final localLeaves = (localQualNames == null)
         ? allLeaves
         : allLeaves
               .where((l) => localQualNames.contains(l.qualifiedName))
               .toList();
-    if (leaves.isEmpty) return 'entity';
-    final arms = [
-      for (final leaf in leaves)
-        '${leaf.cleanName} _node => '
-            '_node.copyWith($field: $valueExpr),',
+    // A leaf that COMPUTES the member as a getter has no `copyWith` parameter
+    // for it (issue #972), so its arm would not compile: exclude it from the
+    // arms and let the no-op fallback cover it (review finding #1391 — a
+    // computed getter is not a foreign leaf).
+    final leaves = [
+      for (final leaf in localLeaves)
+        if (!leaf.isComputedMember(field)) leaf,
     ];
+    final uncovered = allLeaves.where((l) => !leaves.contains(l)).toList();
+    final lq = localQualNames;
     // A non-generic root also admits generic (type-parameterized) leaves that
     // [_concreteLeavesBelow] omits, so the switch is not exhaustive without a
     // fallback; add the no-op arm ONLY when such a subtree was skipped, else it
@@ -101,14 +105,31 @@ extension _EntityDescriptorDiff on EntityDescriptorGenerator {
     // A visible field is carried by every descendant, so a foreign leaf this
     // part cannot name must not silently fall back to the unchanged entity —
     // that drops the write. Refuse loudly instead. Open-parent/generic-only
-    // gaps (no foreign leaf) keep the no-op fallback.
+    // gaps (no foreign leaf) keep the no-op fallback; a COMPUTED member on a
+    // local leaf is a legitimate no-op (the getter computes it, copyWith has
+    // no parameter), not a foreign leaf.
     final foreignGap =
-        localQualNames != null &&
-        allLeaves.any((l) => !localQualNames.contains(l.qualifiedName));
+        lq != null && uncovered.any((l) => !lq.contains(l.qualifiedName));
+    final computedGap = uncovered.any(
+      (l) => lq == null || lq.contains(l.qualifiedName),
+    );
     final otherGap = !_emitsSealed(node) || _omitsGenericLeaf(node);
+    if (leaves.isEmpty) {
+      // No local arms to write through: refuse when a foreign leaf is
+      // uncovered (the silent 'entity' would drop the write); otherwise the
+      // no-op below is correct (#972 computed members / open parent).
+      return foreignGap
+          ? 'switch (entity) { _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged") }'
+          : 'entity';
+    }
+    final arms = [
+      for (final leaf in leaves)
+        '${leaf.cleanName} _node => '
+            '_node.copyWith($field: $valueExpr),',
+    ];
     final fallback = foreignGap
         ? ' _ => throw StateError("cannot rebuild a receiver this part cannot name for a visible field; refusing to return it unchanged")'
-        : (otherGap ? ' _ => entity' : '');
+        : (otherGap || computedGap ? ' _ => entity' : '');
     return 'switch (entity) { ${arms.join(' ')}$fallback }';
   }
 

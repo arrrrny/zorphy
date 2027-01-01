@@ -26,12 +26,23 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
       case _Shape.scalar:
         return '_boundaryAs<$base>($rawVar, $path, violations)';
       case _Shape.enumValue:
-        // Decode by NAME (mirrors the patch wire path), recording a
+        // An enum with its own wire codec (`fromWire(String)` + `toWire()`,
+        // issue #1719) decodes through it; a keyword-escaped member such as
+        // `as$('as')` resolves its wire `"as"` where a name lookup would fail.
+        // Otherwise decode by NAME (mirrors the patch wire path), recording a
         // `FieldViolation` at the field pointer when no constant matches —
         // unless `@ZorphyField(unknownEnumValue: …)` supplied a fallback, which
         // resolves unrecognized names in tolerant mode without failing the
         // whole object (issue #1275).
-        final fallback = _fallbackForEnumType(field.unknownEnumValue, base);
+        final fallback = enumFallbackFor(field.unknownEnumValue, _strip(base));
+        if (field.enumWireTypes.contains(_stripNullable(base))) {
+          final parse = '(v) => $base.fromWire(v)';
+          return fallback == null
+              ? '_boundaryEnumFromWire<$base>($base.values, $rawVar, $parse, $path, '
+                    'violations, mode: mode)'
+              : '_boundaryEnumFromWire<$base>($base.values, $rawVar, $parse, $path, '
+                    'violations, unknownValue: $fallback, mode: mode)';
+        }
         return fallback == null
             ? 'ZorphyPatchWire.enumByName<$base>('
                   '$base.values, $rawVar, $path, violations)'
@@ -188,6 +199,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         assign: 'decoded_$suffix.add(element_$suffix);',
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
+        enumWireTypes: field.enumWireTypes,
         wireCodecs: field.wireInterfaceCodecs,
         unknownEnumValue: field.unknownEnumValue,
         known: known,
@@ -237,6 +249,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
             'path_$suffix, violations, mode == ZorphyWireMode.strict);',
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
+        enumWireTypes: field.enumWireTypes,
         wireCodecs: field.wireInterfaceCodecs,
         unknownEnumValue: field.unknownEnumValue,
         known: known,
@@ -267,25 +280,37 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         ? keyType.substring(0, keyType.length - 1).trim()
         : keyType;
     final enumKey = field.enumElementTypes.contains(bareKey);
-    final keyFallback = _fallbackForEnumType(field.unknownEnumValue, bareKey);
+    final enumKeyWire =
+        enumKey && field.enumWireTypes.contains(_stripNullable(bareKey));
+    final keyFallback = enumFallbackFor(
+      field.unknownEnumValue,
+      _strip(bareKey),
+    );
     // A non-String key type comes back from a JSON transport as a String
     // (`{1: 'a'}` encodes as `{'1': 'a'}`), so the key is decoded back through
     // `ZorphyPatchWire.mapKey` instead of being trusted as a String. An enum
-    // key resolves by NAME against its values list, the only way to rebuild a
-    // constant that a generic parser cannot name.
+    // key resolves by NAME against its values list — or through its own wire
+    // codec when it declares one (issue #1719), which is what a keyword-escaped
+    // member (`as$('as')`) needs to rebuild as a key.
     final nonStringKey = keyType != 'String';
     final keyVar = 'key_$suffix';
+    // The enum key read: through the enum's own wire codec when it declares one
+    // (issue #1719), else by name; the nullable arm null-short-circuits first.
+    String enumKeyRead() {
+      final read = enumKeyWire
+          ? '_boundaryEnumFromWire<$bareKey>($bareKey.values, '
+                'entry.key, (v) => $bareKey.fromWire(v), path_$suffix, '
+                'violations, unknownValue: ${keyFallback ?? 'null'}, '
+                'mode: mode)'
+          : 'ZorphyPatchWire.enumByName<$bareKey>('
+                '$bareKey.values, entry.key, path_$suffix, violations, '
+                'unknownValue: ${keyFallback ?? 'null'}, '
+                'mode: mode)';
+      return keyNullable ? 'entry.key == null ? null : $read' : read;
+    }
+
     final keyRead = enumKey
-        ? keyNullable
-              ? 'entry.key == null ? null : '
-                    'ZorphyPatchWire.enumByName<$bareKey>('
-                    '$bareKey.values, entry.key, path_$suffix, violations, '
-                    'unknownValue: ${keyFallback ?? 'null'}, '
-                    'mode: mode)'
-              : 'ZorphyPatchWire.enumByName<$bareKey>('
-                    '$bareKey.values, entry.key, path_$suffix, violations, '
-                    'unknownValue: ${keyFallback ?? 'null'}, '
-                    'mode: mode)'
+        ? enumKeyRead()
         : 'ZorphyPatchWire.mapKey<$keyType>('
               'entry.key, path_$suffix, violations)';
     final body = <Code>[
@@ -320,6 +345,7 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
             : 'decoded_$suffix[entry.key] = element_$suffix;',
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
+        enumWireTypes: field.enumWireTypes,
         wireCodecs: field.wireInterfaceCodecs,
         unknownEnumValue: field.unknownEnumValue,
         known: known,

@@ -42,7 +42,7 @@ void main() {
         // raises it (and this record) in the release commit, before the
         // pre-publish gate, so the published artifact never carries a floor
         // older than the annotation APIs its generated code uses (#1226).
-        'zorphy_annotation': '^3.11.8',
+        'zorphy_annotation': '^4.0.0',
         'analyzer': '^14.0.0',
         'build': '>=4.0.4 <6.0.0',
         'source_gen': '^4.3.1',
@@ -137,7 +137,7 @@ void main() {
       // `test/api_summary_golden_test.dart`. It is dev-only, like `test`.
       final expectedAnnotationDevDeps = <String, String>{
         // #1349: the shared CI engine pin (scripts/zci_engine.sh) — dev-only.
-        'zuraffa_ci': '^1.5.13',
+        'zuraffa_ci': '1.5.8',
         'api_summary': '^1.3.1',
         // issue #1199: the A+ analysis baseline (dev-only).
         'lints': '^6.1.0',

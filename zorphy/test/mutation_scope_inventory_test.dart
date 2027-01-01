@@ -91,7 +91,20 @@ const int mutationBacklogBudget = 0;
 /// ledger withdrew the old row — 253 scoped, 125 graded, 128 pending (the two
 /// parts measured 43 + 45 mutants by the census). The ratchet lowers it again
 /// once they are swept.
-const int mutationUngradedBudget = 128;
+///
+/// This batch — `build_commands.dart` + `entity_commands.dart` graded clean by
+/// the mutation ratchet (0 survivors each) — lowers it 128 -> 126 in the same
+/// commit. `mutating_commands.dart` was swept in the same batch with 5 survivors
+/// and is deliberately neither promoted nor added to the backlog (AGENTS.md
+/// rule 8: a survivor is an assertion/source-shape finding, not a backlog row).
+// 132 on the merged tree: the #1581 split relocates graded monolith content
+// into four NEW part files (entity_generation, mapping_factories,
+// validator_principal_key, json_pointer_resolution) that no sweep has graded
+// yet, on top of the 127 the union ledger carried. The monoliths themselves
+// shrank by the same content, so total mutants are unchanged; the ratchet
+// grades the four parts and walks 132 back down. Raised from 127 with this
+// written reason per AGENTS.md rule 7 (PR #1647).
+const int mutationUngradedBudget = 132;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
@@ -339,6 +352,7 @@ void main() {
       },
     );
 
+    // WORKAROUND(pr-1641-mutation-coverage-misfire): https://github.com/arrrrny/zorphy/issues/1683 — .workarounds/pr-1641-mutation-coverage-misfire/workaround.md
     test('the ungraded queue only shrinks', () {
       // A scope promotion changes the manifest, not a source: a push run
       // cancelled by the next merge leaves a file the manifest claims is
@@ -544,6 +558,25 @@ void main() {
             '`dart run zuraffa_mutation_gate:zmutation_gate exclusions --probe '
             '<path>`, then lower the budget:'
             '\n${unmeasured.join('\n')}',
+      );
+
+      // AC4 of #1441: a `no-report` probe verdict is INCONCLUSIVE, not a settled
+      // measurement — it means the sweep produced no report, so an exclusion
+      // resting on one is unproven and must not be accepted. Re-probe it to a
+      // real verdict (promotable/excluded with counts) or remove it from the
+      // registry:
+      // `dart run zuraffa_mutation_gate:zmutation_gate exclusions --probe <path>`.
+      final noReportSettle = excludes
+          .where((String path) => rows[path]?.verdict == 'no-report')
+          .toList(growable: false);
+      expect(
+        noReportSettle,
+        isEmpty,
+        reason:
+            'A declared exclusion resting on an inconclusive `no-report` probe '
+            'is not a measurement. Re-probe it to a real verdict or remove it '
+            'from $exclusionRegistryPath:\n'
+            '${noReportSettle.join('\n')}',
       );
     });
 

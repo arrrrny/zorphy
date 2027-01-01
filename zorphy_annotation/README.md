@@ -16,10 +16,10 @@ version-locked and shipped together. Docs:
 
 ```yaml
 dependencies:
-  zorphy_annotation: ^3.11.8
+  zorphy_annotation: ^4.0.0
 
 dev_dependencies:
-  zorphy: ^3.11.8
+  zorphy: ^4.0.0
   build_runner: ^2.17.2
 ```
 

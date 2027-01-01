@@ -16,6 +16,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/parser/declared_type_text.dart';
@@ -159,6 +160,155 @@ void main() {
           'void Function(p.CommandData cb)',
         );
       },
+    );
+  });
+
+  test(
+    'parseString runs at most once per fragment across N recovery fields',
+    () async {
+      await _withLibrary(
+        {
+          'contract.dart': 'class CommandData {}\n',
+          'types.dart':
+              "import 'contract.dart' as p;\n"
+              'class Holder {\n'
+              '  p.CommandData? a;\n'
+              '  p.CommandData? b;\n'
+              '  p.CommandData? c;\n'
+              '  p.CommandData? d;\n'
+              '  p.CommandData? e;\n'
+              '}\n',
+        },
+        (library) async {
+          final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+          var parses = 0;
+          countingParse(String content, String path) {
+            parses++;
+            return parseString(
+              content: content,
+              path: path,
+              throwIfDiagnostics: false,
+            ).unit;
+          }
+
+          // Every field needs recovery (imported only under `p`, so the display
+          // string is not unprefixed-visible) — all five share one fragment.
+          for (final f in holder.fields) {
+            expect(
+              declaredTypeText(f.type, f.firstFragment, parse: countingParse),
+              'p.CommandData?',
+            );
+          }
+          expect(
+            parses,
+            1,
+            reason:
+                'parseString should run once per fragment, not once per field '
+                '(issue #1593)',
+          );
+        },
+      );
+    },
+  );
+
+  test('parseString runs once per library fragment (no cross-library cache '
+      'hit)', () async {
+    int aParses = 0;
+    await _withLibrary(
+      {
+        'contract.dart': 'class CommandData {}\n',
+        'types.dart':
+            "import 'contract.dart' as p;\n"
+            'class Holder {\n'
+            '  p.CommandData? a;\n'
+            '  p.CommandData? b;\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        countingParse(String content, String path) {
+          aParses++;
+          return parseString(
+            content: content,
+            path: path,
+            throwIfDiagnostics: false,
+          ).unit;
+        }
+
+        for (final f in holder.fields) {
+          expect(
+            declaredTypeText(f.type, f.firstFragment, parse: countingParse),
+            'p.CommandData?',
+          );
+        }
+        expect(aParses, 1, reason: 'one parse per library fragment (A)');
+      },
+    );
+    int bParses = 0;
+    await _withLibrary(
+      {
+        'other.dart': 'class Other {}\n',
+        'types.dart':
+            "import 'other.dart' as o;\n"
+            'class Holder {\n'
+            '  o.Other? a;\n'
+            '  o.Other? b;\n'
+            '}\n',
+      },
+      (library) async {
+        final holder = library.classes.singleWhere((c) => c.name == 'Holder');
+        countingParse(String content, String path) {
+          bParses++;
+          return parseString(
+            content: content,
+            path: path,
+            throwIfDiagnostics: false,
+          ).unit;
+        }
+
+        for (final f in holder.fields) {
+          expect(
+            declaredTypeText(f.type, f.firstFragment, parse: countingParse),
+            'o.Other?',
+          );
+        }
+        expect(bParses, 1, reason: 'one parse per library fragment (B)');
+      },
+    );
+  });
+
+  test('the parser source carries no experimental_member_use suppression', () {
+    // Issue #1583 criterion 2: the analyzer APIs this parser uses are stable in
+    // the locked analyzer (14.8.0), so the file-level
+    // `// ignore_for_file: experimental_member_use` header is dead. The A+
+    // lint baseline keeps `experimental_member_use` enabled, so re-adding the
+    // suppression would hide a real diagnostic. The pattern matches the
+    // directive anywhere on a line — a trailing `// ignore:` on a code line
+    // is a suppression too (review #1721).
+    final source = File('lib/src/parser/declared_type_text.dart')
+        .readAsStringSync();
+    final guard = RegExp(
+      r'//\s*ignore(_for_file)?:.*experimental_member_use',
+      multiLine: true,
+    );
+    expect(
+      guard.hasMatch(source),
+      isFalse,
+      reason:
+          'declared_type_text.dart must not suppress '
+          'experimental_member_use (issue #1583)',
+    );
+    // A suppression trailing a code line is the form the line-start anchor
+    // misses: it must be caught too (review of PR #1721).
+    expect(
+      guard.hasMatch(
+        'final display = type.getDisplayString(); '
+        '// ignore: experimental_member_use\n',
+      ),
+      isTrue,
+      reason:
+          'the guard must catch a trailing experimental_member_use '
+          'suppression (review #1721)',
     );
   });
 }

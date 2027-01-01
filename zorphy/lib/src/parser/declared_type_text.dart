@@ -1,11 +1,17 @@
-// ignore_for_file: experimental_member_use
-
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
-String declaredTypeText(DartType type, Fragment fragment) {
+/// Caches the parsed [CompilationUnit] per [LibraryFragment] so repeated
+/// [declaredTypeText] calls on one library re-parse it once (issue #1593).
+final _unitCache = Expando<CompilationUnit>();
+
+String declaredTypeText(
+  DartType type,
+  Fragment fragment, {
+  CompilationUnit Function(String content, String path)? parse,
+}) {
   final display = type.getDisplayString();
   final library = fragment.libraryFragment;
   // Source recovery covers an `InvalidType` ANYWHERE in the type, not only at
@@ -24,13 +30,19 @@ String declaredTypeText(DartType type, Fragment fragment) {
   }
   if (library == null) return display;
   final source = library.source;
-  final parsed = parseString(
-    content: source.contents.data,
-    path: source.uri.toString(),
-    throwIfDiagnostics: false,
+  final parsed = _unitCache[library] ??= (parse ?? _parseUnit)(
+    source.contents.data,
+    source.uri.toString(),
   );
-  return _typeAt(parsed.unit, fragment.offset) ?? display;
+  return _typeAt(parsed, fragment.offset) ?? display;
 }
+
+/// Parses library source into its [CompilationUnit] via the analyzer's
+/// `parseString`. The default behind the optional `parse` seam, so the #1593
+/// acceptance test can count real parseString invocations without stubbing
+/// recovery.
+CompilationUnit _parseUnit(String content, String path) =>
+    parseString(content: content, path: path, throwIfDiagnostics: false).unit;
 
 /// Whether every type in [type]'s tree is nameable from [library]'s scope
 /// without an import prefix (the spelling [DartType.getDisplayString] uses).

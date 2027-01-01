@@ -18,16 +18,19 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
   /// `diff`. Both are excluded; a generic container is parameterised by the
   /// root type it stores anyway. Intents carry no patch.
   ///
-  /// Value: there is no patch to constrain it, so every node of a plain value
-  /// hierarchy qualifies. A `@ZorphyUnion` lowers to the value archetype but
-  /// implements `ZorphyUnionBase`, and the value descriptor is bound to
-  /// `ZorphyValueBase`. A generic node (or one below a generic ancestor) is
-  /// skipped: its static `fromWire` re-declares the type parameters, and the
-  /// descriptor's zero-argument `fromWire` cannot supply the decoders. A node
-  /// ABOVE a generic descendant is skipped too: the rebuild switch omits that
-  /// descendant (its type parameters are not nameable in the descriptor), so a
-  /// field write on one would silently return the unchanged entity instead of
-  /// applying the value or failing (review finding on arrrrny/zorphy#1168).
+  /// Value: there is no patch to constrain it, so every non-generic node of a
+  /// value OR union hierarchy qualifies — a `@ZorphyUnion` lowers to the value
+  /// archetype and is identity-free like any other value, and its variants are
+  /// members of the same hierarchy, so each carries the same static
+  /// `ZorphyValueDescriptor` (arrrrny/zorphy#1700). A generic node (or one
+  /// below a generic ancestor) is skipped: its static `fromWire` re-declares
+  /// the type parameters, and the descriptor's zero-argument `fromWire` cannot
+  /// supply the decoders; a static member cannot reference the class's own type
+  /// parameters. A node ABOVE a generic descendant is skipped too: the rebuild
+  /// switch omits that descendant (its type parameters are not nameable in the
+  /// descriptor), so a field write on one would silently return the unchanged
+  /// entity instead of applying the value or failing (review finding on
+  /// arrrrny/zorphy#1168).
   bool _emittable(ZorphyNodeIr node) {
     if (node.typeParameters.isNotEmpty) return false;
     if (node.archetype == ArchetypeKind.entity) {
@@ -36,8 +39,7 @@ extension _EntityDescriptorTypes on EntityDescriptorGenerator {
           _hasLocalPatch(node);
     }
     if (node.archetype == ArchetypeKind.value) {
-      return !node.isUnion &&
-          node.superTypes.every(
+      return node.superTypes.every(
             (ancestor) => ancestor.typeParameters.isEmpty,
           ) &&
           !_omitsGenericLeaf(node);

@@ -89,8 +89,10 @@
     <file>lib/src/parser/hierarchy_resolver/resolve_finalize.dart</file>
     <file>lib/src/ast/type_ref.dart</file>
     <file>lib/src/common/name_type.dart</file>
+    <file>lib/src/emission/construct_mode.dart</file>
     <file>lib/src/emission/emitter.dart</file>
     <file>lib/src/emission/emission_name_helpers.dart</file>
+    <file>lib/src/emission/wire_emission_helpers.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/member_stage.dart</file>
     <file>lib/src/emission/polymorphic_patch_emitter/wire_stage.dart</file>
@@ -174,10 +176,12 @@
     <file>lib/src/cli/services/version_checker_internal.dart</file>
     <file>lib/src/cli/services/version_checker_hooks.dart</file>
     <file>lib/validator.dart</file>
+    <file>lib/src/validator_principal_key.dart</file>
     <file>lib/src/lints/no_bool_flags_lint.dart</file>
     <file>lib/src/cli/entity_creator/creation_helpers.dart</file>
     <file>lib/src/cli/entity_creator/enum_helpers.dart</file>
     <file>lib/src/cli/entity_creator/field_helpers.dart</file>
+    <file>lib/src/cli/entity_creator/entity_generation.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/ast_helpers.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/boundary_rows.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/descriptor_rows.dart</file>
@@ -268,6 +272,13 @@
     <file>lib/src/emission/entity_descriptor_generator.dart</file>
     <file>lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart</file>
     <file>lib/src/emission/json_pointer_emitter_internal.dart</file>
+    <file>lib/src/emission/json_pointer_resolution.dart</file>
+    <file>lib/src/emission/json_pointer_emitter.dart</file>
+    <file>lib/src/emission/boundary_codec_emitter.dart</file>
+    <file>lib/src/emission/entity_fields_generator.dart</file>
+    <file>lib/src/emission/polymorphic_class_emitter.dart</file>
+    <file>lib/src/emission/polymorphic_matcher_emitter.dart</file>
+    <file>lib/src/emission/polymorphic_morphing_emitter.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>

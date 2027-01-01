@@ -383,8 +383,7 @@ void main() {
       // change inside an excluded proof-layer file, which owes no evidence.
       final base = _run(root, ['git', 'rev-parse', 'HEAD']);
       final head = commit({
-        'zorphy/lib/src/emission/entity_fields_generator.dart':
-            '// proof layer only\n',
+        'zorphy/lib/src/emission/lens_emitter.dart': '// proof layer only\n',
       }, 'feat: proof-layer lib change only');
 
       final result = runGate(base, head);

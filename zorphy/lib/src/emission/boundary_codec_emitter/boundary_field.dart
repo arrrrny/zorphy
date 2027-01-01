@@ -24,6 +24,11 @@ final class BoundaryField {
   /// consults this set when classifying collection elements.
   final Set<String> enumElementTypes;
 
+  /// The enum type names in this field's type tree that declare a complete wire
+  /// codec (`fromWire` + `toWire`); the boundary codec uses those instead of
+  /// the name path (issue #1719). Clean names, looked up with `_stripNullable`.
+  final Set<String> enumWireTypes;
+
   /// The declared constructor default for this field, already lowered into
   /// generated-library scope, or `null` when the spec declares none (or the
   /// generated class cannot resolve it).
@@ -70,6 +75,7 @@ final class BoundaryField {
     required this.type,
     this.isEnum = false,
     this.enumElementTypes = const {},
+    this.enumWireTypes = const {},
     this.wireElementTypes = const {},
     this.wireInterfaceCodecs = const {},
     this.defaultValue,

@@ -109,6 +109,7 @@ List<ZorphyFieldIr> _declaredFields(
       written: written,
     );
     final enumValues = _enumValues(type);
+    final enumWireTypes = _enumWireCodecTypes(type, written: written);
     final encodability = _intentEncodability(
       type,
       currentLibrary: element.library,
@@ -176,6 +177,7 @@ List<ZorphyFieldIr> _declaredFields(
         staticMemberNames: staticMemberNames,
         isEnum: enumValues.isNotEmpty,
         enumValues: enumValues,
+        enumWireTypes: enumWireTypes,
         enumElementTypes: _enumElementTypes(type, written: written),
         wireElementTypes: Set.unmodifiable({
           ..._wireElementTypes(type, written: written),

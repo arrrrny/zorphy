@@ -152,6 +152,32 @@ void main() {
       expect(diagnostics, isEmpty);
     });
 
+    test('a part directive with a leading ./ prefix is accepted (#1568)', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(part: "part './nodes.zorphy.dart';"),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('a Windows filePath resolves its basename (#1568)', () {
+      final diagnostics = validator.validateSource(
+        _archetypeSource(part: "part 'nodes.zorphy.dart';"),
+        filePath: r'C:\proj\lib\nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
+    test('a part URI with a Windows separator is accepted (#1568)', () {
+      // The source carries an escaped backslash so the parsed URI value holds
+      // one; the validator must unify separators before comparing.
+      final diagnostics = validator.validateSource(
+        _archetypeSource(part: r"part '.\\nodes.zorphy.dart';"),
+        filePath: 'lib/nodes.dart',
+      );
+      expect(diagnostics, isEmpty);
+    });
+
     test('a filePath without extension keeps the whole basename', () {
       final diagnostics = validator.validateSource(
         _archetypeSource(part: "part 'nodes.zorphy.dart';"),
