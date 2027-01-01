@@ -108,6 +108,7 @@ drifted to 273:
 
 - **RED evidence** — `dart test test/emission/raw_code_ratchet_test.dart` with
   the three conversions stashed (pre-fix tree):
+  → pre-fix the suite was red: Some tests failed (raw Code( ratchet expected ≤ 270, actual 273).
   ```
   00:00 +1 -1: raw Code( ratchet (#1580) emission tree raw Code( count is ratcheted (<= baseline) [E]
     Expected: a value less than or equal to <270>
