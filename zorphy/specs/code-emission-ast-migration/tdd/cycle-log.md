@@ -88,9 +88,9 @@ sections conversion, GREEN 276 ≤ 276 after).
   ```
   Test B red (273 > baseline 270); Test A green.
 - GREEN (da52fdc): the three bodies converted to typed code_builder nodes —
-  `member_stage_envelope.dart` empty-field invert (`return this;`) and toWire
-  (`return target;`), `member_stage_apply.dart` empty-field apply
-  (`return target;`), and `intent_emitter.dart` `_zorphyIntentIdentical`
+  `member_stage_envelope.dart` empty-field invert (`return this;`),
+  `member_stage_apply.dart` empty-field apply (`return target;`), and
+  `intent_emitter.dart` `_zorphyIntentIdentical`
   (`return identical(a, b);` → `Block.of([refer('identical').call([
   refer('a'), refer('b')]).returned.statement]`) — mirroring the 5f0b3a8b
   precedent (`refer(...).returned.statement` in a `Block`). Command:
