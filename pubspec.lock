@@ -73,6 +73,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
+  cli_util:
+    dependency: transitive
+    description:
+      name: cli_util
+      sha256: d074d976edc0137e8730a064b22c8e5ea25c7ef7dde32bd94ab736934fb815f5
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.2"
   collection:
     dependency: transitive
     description:
@@ -517,17 +525,17 @@ packages:
     dependency: "direct dev"
     description:
       name: zuraffa_ci
-      sha256: cffd12dd597ab5930b1a341d8de30023766fde66361fc8c927bf62120742c9b9
+      sha256: f2b81cc9b00a919606465306627fe45da5b1b9f6358d88fb0214157724d14b04
       url: "https://pub.dev"
     source: hosted
-    version: "1.5.8"
+    version: "1.5.15"
   zuraffa_mutation_test:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_test
-      sha256: "0a98d01c147e9f4f0c1a430568c63e49d19c092179c3fef75c6d455c7a615bc7"
+      sha256: e5771c6c97d19984c83b7c7cd7b6db61f5c89116e361434a4c6a44ef16e24cfe
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.11"
+    version: "2.0.13"
 sdks:
   dart: ">=3.14.0 <4.0.0"
