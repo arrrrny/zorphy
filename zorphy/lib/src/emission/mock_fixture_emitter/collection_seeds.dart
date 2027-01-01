@@ -124,7 +124,7 @@ extension _MockCollectionSeeds on MockFixtureEmitter {
           ),
         );
       }
-      statements.add(const Code('return patch;'));
+      statements.add(refer('patch').returned.statement);
       m.body = Block.of(statements);
     });
   }
