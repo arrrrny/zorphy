@@ -449,7 +449,15 @@ final raw = user.toJson();
 
   // ── REQ-14: zorphy_cli.dart Programmatic Entity/Enum Creator API ───────────
   test('REQ-14: programmatic EntityCreator models & packageVersion', () async {
-    expect(cli.packageVersion, equals('5.0.0'));
+    // The CLI must report the zorphy package version, not a stale literal.
+    final packageVersion = File(p.join(zorphyRoot, 'pubspec.yaml'))
+        .readAsStringSync()
+        .split('\n')
+        .firstWhere((line) => line.startsWith('version:'))
+        .split(':')
+        .last
+        .trim();
+    expect(cli.packageVersion, equals(packageVersion));
     final tempDir = Directory.systemTemp.createTempSync('zorphy_ex_creator_');
     try {
       final entitiesDir = p.join(tempDir.path, 'lib', 'entities');
@@ -585,13 +593,19 @@ abstract class $Item {
         expect(docResult.health, equals(cli.DoctorHealth.healthy));
         expect(docResult.deletedCount, equals(1));
 
-        // VersionChecker with offline fake fetch & process runner.
+        // VersionChecker with offline fake fetch & process runner. The fake
+        // latest is one patch above the current version so the "update
+        // available" path stays valid across version bumps.
+        final currentCore =
+            cli.packageVersion.split(RegExp(r'[-+]')).first.split('.');
+        final latestVersion =
+            '${currentCore[0]}.${currentCore[1]}.${int.parse(currentCore[2]) + 1}';
         final cli.FetchJsonFunction fakeFetch = (url, {timeout}) async =>
             jsonEncode({
-              'latest': {'version': '5.0.1'},
+              'latest': {'version': latestVersion},
             });
         final cli.RunProcessFunction fakeProc = (exe, args) async =>
-            ProcessResult(2, 0, 'Activated zorphy 5.0.1', '');
+            ProcessResult(2, 0, 'Activated zorphy $latestVersion', '');
         final checker = cli.VersionChecker(
           currentVersion: cli.packageVersion,
           fetchJson: fakeFetch,
@@ -599,14 +613,14 @@ abstract class $Item {
         );
         final cli.UpdateCheckResult check = await checker.checkForUpdate();
         expect(check.updateAvailable, isTrue);
-        expect(check.latestVersion, equals('5.0.1'));
+        expect(check.latestVersion, equals(latestVersion));
         final cli.UpdateResult upd = await checker.performUpdate();
         expect(upd.success, isTrue);
 
         // Prerelease check probe: 3.11.6-dev.1 is NOT newer than 3.11.6.
         // Use a separate checker pinned to 3.11.6 so the synthetic same-base
-        // prerelease boundary is not coupled to cli.packageVersion (5.0.0),
-        // which would compare 5.0.0 vs 3.11.6-dev.1 instead.
+        // prerelease boundary is not coupled to cli.packageVersion, which
+        // would compare the running version against 3.11.6-dev.1 instead.
         final preChecker = cli.VersionChecker(
           currentVersion: '3.11.6',
           fetchJson: fakeFetch,
