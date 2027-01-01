@@ -27,6 +27,11 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     required String suffix,
     required String pathVar,
     required String assign,
+
+    /// The typed form of [assign], used by the enum-element branch below (built
+    /// as typed AST so it stays ratchet-clean); the fold shapes still splice the
+    /// raw [assign] string.
+    Expression? assignExpr,
     required Set<String> typeParams,
     Set<String> enumTypes = const {},
     Set<String> enumWireTypes = const {},
@@ -212,7 +217,20 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // is not a valid `T extends Enum` type argument nor a `.values`
         // receiver, so `List<T?>` / `Map<K, T?>` must not emit `T?`. For a
         // non-nullable enum the two are identical, so behavior is unchanged.
+        final fallback = enumFallbackFor(
+          unknownEnumValue,
+          _strip(staticElementType),
+        );
+        final named = <String, Expression>{
+          if (fallback != null) 'unknownValue': refer(fallback),
+          'mode': refer('mode'),
+        };
         if (enumWireTypes.contains(_stripNullable(staticElementType))) {
+          // The wire-codec path passes an inline `(v) => T.fromWire(v)` parser;
+          // code_builder 4.13 has no expression-closure builder, so this one
+          // template stays a literal Code( (the same irreducible gap the
+          // `_boundaryEnumFromWire` helper carries). The non-wire path below is
+          // fully typed, so the enum ratchet keeps only that one lambda.
           body = [
             Code(
               '    final $variable = '
@@ -227,14 +245,17 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           ];
         } else {
           body = [
-            Code(
-              '    final $variable = '
-              'ZorphyPatchWire.enumByName<$staticElementType>('
-              '$staticElementType.values, $element, $pathVar, violations, '
-              '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
-              'mode: mode);',
-            ),
-            Code('    if ($variable != null) { $assign }'),
+            declareFinal(variable)
+                .assign(
+                  refer('ZorphyPatchWire.enumByName<$staticElementType>').call([
+                    refer('$staticElementType.values'),
+                    refer(element),
+                    refer(pathVar),
+                    refer('violations'),
+                  ], named),
+                )
+                .statement,
+            _if(refer(variable).notEqualTo(literalNull), assignExpr!.statement),
           ];
         }
     }

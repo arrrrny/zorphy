@@ -127,3 +127,36 @@ expressions, and are carried as named residuals rather than hidden.
 `test/emission/raw_code_ratchet_test.dart` Test B ceiling lowered 293 → 276 in
 the same change that reduced the count (never to silence a failure without the
 migration). Any PR adding a raw `Code(` above the ceiling fails CI.
+## RED → GREEN 4: mock_fixture_emitter + polymorphic_patch_emitter single-returns (this fix)
+
+Converted three cleanly-convertible single-return bodies to typed
+`refer(...).returned.statement`, following the #1580 idiom (precedent
+5f0b3a8b), to bring the tree back to the ratcheted ceiling after it had
+drifted to 273:
+
+- `mock_fixture_emitter/collection_seeds.dart` — `return patch;` →
+  `refer('patch').returned.statement`
+- `mock_fixture_emitter/fixture_helpers.dart` — `return maps;` →
+  `refer('maps').returned.statement`
+- `polymorphic_patch_emitter/member_stage_apply.dart` — `return target;` →
+  `refer('target').returned.statement`
+
+- **RED evidence** — `dart test test/emission/raw_code_ratchet_test.dart` with
+  the three conversions stashed (pre-fix tree):
+  → pre-fix the suite was red: Some tests failed (raw Code( ratchet expected ≤ 270, actual 273).
+  ```
+  00:00 +1 -1: raw Code( ratchet (#1580) emission tree raw Code( count is ratcheted (<= baseline) [E]
+    Expected: a value less than or equal to <270>
+      Actual: <273>
+  → 00:00 +1 -1: Some tests failed.
+  ```
+  (Same failure as CI run 53052174872, `test` job.)
+- **GREEN** — with the conversions applied, same command →
+  `00:00 +2: All tests passed!` (count 273 → 270; ceiling unchanged at 270).
+- Zero-drift by construction: each replacement is the #1580 idiom
+  `Expression.statement` (`ToCodeExpression(this, true)`, code_builder 4.13),
+  which emits byte-identical `return <expr>;` to the replaced
+  `const Code('return <expr>;')`. Per the surgical fix brief, verification was
+  scoped to the failing test file (the ratchet, RED→GREEN above); the golden
+  suites were not re-run per that scope. The three edits are single-line,
+  output-identical one-liners on the already-verified #1580 idiom.

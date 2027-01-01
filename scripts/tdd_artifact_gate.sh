@@ -7,14 +7,17 @@
 # `zorphy_annotation/specs/*/tdd/cycle-log.md` — with a RED record (a
 # `**RED evidence**` marker plus the failing command/output) for each behavior
 # it adds or changes. A RED record is one of four shapes: (1) a test failure,
-# (2) a behaviour-preserving mutation sweep under the unchanged-test lock that
-# removes previously-surviving mutants (head `0 (0.00%)`), (3) an analyze-based
-# red (`dart analyze` reporting a non-zero issue count before the fix — the
-# generated code did not compile; no unchanged-test lock), or (4) a
-# detection-neutral pure move — a behaviour-preserving partition/rename/move
-# whose honest head survivor count EQUALS the base count (never a head `0`),
-# under the explicit `(detection-neutral)` marker or, for pre-shape records like
-# PR #1723, the `(behaviour-preserving)` marker with equal counts.
+# (2) a behaviour-preserving mutation sweep under the unchanged-test lock,
+# (3) an analyze-based red (`dart analyze` reporting a non-zero issue count
+# before the fix — the generated code did not compile; no unchanged-test lock), or
+# (4) a detection-neutral pure move — accepted under the unchanged-test lock
+# in two disjoint evidence levels: the strict #1727 form (a
+# `(detection-neutral pure move)` marker with a byte-exact reassembly,
+# paired-test green and a base==HEAD undetected count) or the #1725 loose form
+# (a `(detection-neutral)` / `(behaviour-preserving)` marker with equal
+# non-zero base/head counts and no head `0`). Shapes 1-3 cannot honestly
+# accept a neutral move (no failing test, no survivor drop, no analyze red),
+# so shape 4 exists for exactly that case.
 # zorphy was ~85% TDD because the discipline was opt-in and unaudited; this gate
 # makes it mechanical — CI, not memory, enforces it.
 #
@@ -274,6 +277,76 @@ pair_path() {
     printf '%s/test/runtime/%s_test.dart\n' "$pkg" "${stem%.dart}"
 }
 
+# Shape 4's neutrality check (#1727): the record must carry the
+# undetected-mutation count on BOTH sides (base and HEAD) and they must be
+# EQUAL — detection neutrality means the move changed what the suite catches by
+# nothing, so the count cannot move. Each count binds to its own side:
+# "Undetected Mutations: N (..) on the base" and "... on HEAD". Both sides must
+# be present and every base value equal every HEAD value — a record with two
+# base measurements and no HEAD measurement must NOT pass (the counts are bound
+# to distinct base AND HEAD sides, #coderabbit 5114583155); a base-only count,
+# a moved count, or a single mention all fail. Two measurements on one line
+# (separated by ';') are still valid. A loose "survivor" keyword or a single
+# number is never enough (the same two-sided discipline as shape 2, whose
+# evidence is base>0 -> 0 rather than base==HEAD).
+# grep -o (not -c) so two counts on ONE line still count as two occurrences,
+# and here-strings (not `printf | grep -q`) so an early-exiting grep can never
+# SIGPIPE the writer under pipefail (#1267).
+_neutral_counts_equal() {
+    local added="$1" base_vals head_vals
+    # Per-side counts: the side keyword follows each count on the same line.
+    # grep -o takes each measurement; the second grep narrows it to
+    # "Undetected Mutations: N" so the "(x%)" percentage digits are not read as
+    # counts, and the third extracts N.
+    base_vals="$(printf '%s\n' "$added" \
+        | grep -oE 'Undetected Mutations: [0-9]+[^;]*on the base' \
+        | grep -oE 'Undetected Mutations: [0-9]+' \
+        | grep -oE '[0-9]+' | sort -u)"
+    head_vals="$(printf '%s\n' "$added" \
+        | grep -oE 'Undetected Mutations: [0-9]+[^;]*on HEAD' \
+        | grep -oE 'Undetected Mutations: [0-9]+' \
+        | grep -oE '[0-9]+' | sort -u)"
+    [ -n "$base_vals" ] || return 1
+    [ -n "$head_vals" ] || return 1
+    [ "$base_vals" = "$head_vals" ]
+}
+
+# One shape-4 record block is fully valid (finding 3 affirmative reassembly +
+# finding 4 in-record evidence): the reassembly must say YES (byte-identical /
+# byte-exact reassembly), not the "NOT byte-exact … differs" failure phrasing,
+# and the paired-test green + equal base/HEAD counts must be INSIDE this block.
+shape4_block_ok() {
+    local block="$1"
+    printf '%s\n' "$block" | grep -q 'detection-neutral pure move' || return 1
+    printf '%s\n' "$block" | grep -qiE 'byte-identical|byte-exact reassembly' || return 1
+    ! printf '%s\n' "$block" | grep -qiE 'NOT byte-exact|behaviour changed|differs' || return 1
+    printf '%s\n' "$block" | grep -Eq 'dart test|flutter test' || return 1
+    printf '%s\n' "$block" | grep -q 'All tests passed' || return 1
+    _neutral_counts_equal "$block"
+}
+
+# Evaluate the shape-4 evidence within each shape-4 record block only — never
+# consume the green or the counts from another cycle (#coderabbit 5114583164).
+# Splits $1 at each '**RED evidence' marker and accepts when ANY shape-4 block
+# is fully valid.
+shape4_evidence_ok() {
+    local added="$1" block="" line
+    while IFS= read -r line; do
+        if [ "$line" = "@@@SHAPE4BLOCK@@@" ]; then
+            shape4_block_ok "$block" && return 0
+            block=""
+        else
+            block="${block}${line}"$'\n'
+        fi
+    done < <(printf '%s\n' "$added" | awk '
+        /^\*\*RED evidence/ { if (buf != "") { print buf; print "@@@SHAPE4BLOCK@@@" } buf = $0; next }
+        { buf = buf "\n" $0 }
+        END { if (buf != "") print buf }
+    ')
+    [ -n "$block" ] && shape4_block_ok "$block" && return 0
+    return 1
+}
+
 # The pairs this PR's own lib changes owe: the ONLY test files its author is
 # required to touch in the same change.
 REQUIRED_PAIRS=""
@@ -283,14 +356,17 @@ while IFS= read -r changed_lib; do
 done <<< "$CHANGED_LIB"
 
 # The unchanged-test lock: a behaviour-preserving simplification is only a valid
-# RED when no EXISTING test file is Modified in this PR (added tests are fine).
+# RED when no EXISTING test file is Modified, Deleted, or Renamed in this PR
+# (added tests are fine — a new test cannot weaken an existing one); deleting or
+# renaming a non-pair test is the same bypass as modifying it, so all three
+# statuses are scanned.
 # The changed sources' OWN mirrored pairs are carved out — rule 9 requires that
 # pair to move with the source, so refusing it would make the two rules
 # unsatisfiable together (the equivalent-mutant flow could never satisfy both).
 # The carve-out cannot smuggle a behaviour change in: a weakened pair cannot
 # report the HEAD `0 (0.00%)` survivors the record must carry.
 MODIFIED_TESTS="$(
-    git -C "$ROOT_DIR" diff --name-only --diff-filter=M "$BASE..$HEAD" \
+    git -C "$ROOT_DIR" diff --name-only --diff-filter=MDR "$BASE..$HEAD" \
         -- "${TEST_PATHS[@]}" 2>/dev/null || true
 )"
 TESTS_LOCKED=1
@@ -393,48 +469,49 @@ while IFS= read -r log; do
         break
     fi
 
-    # Shape 4 — detection-neutral RED (#1725): a behaviour-preserving PURE MOVE
-    # (a partition/facade split, a rename, a file move) leaves mutation detection
-    # unchanged, so its honest head survivor count EQUALS the base count — never
-    # the head `0 (0.00%)` shape 2 demands. Shape 2's premise (a simplification
-    # that removes previously-surviving mutants) does not hold for a move that
-    # leaves the survivor count identical. A detection-neutral record therefore
-    # attests the SAME non-zero count on both sides — base `Undetected Mutations:
-    # <N>` and head `Undetected Mutations: <N>`, N > 0 and equal — accepted under
-    # the explicit `(detection-neutral)` marker and, for records written before
-    # this shape (PR #1723), under the `(behaviour-preserving)` marker whose
-    # counts are equal. A single count (base-only), two base-side counts with no
-    # head side, a decrease to a different N (neither neutral nor a shape-2
-    # simplification), and a zero claim (N=0) are all rejected. Allowed ONLY
-    # under the unchanged-test lock, for the same reason shape 2 is: the
-    # executable falsification is the mutation sweep itself, and an unchanged
-    # suite cannot certify a behaviour change.
-    if [ "$TESTS_LOCKED" -eq 1 ] \
-        && { grep -q -- '\*\*RED evidence (detection-neutral)' <<< "$ADDED" \
-             || grep -q -- '\*\*RED evidence (behaviour-preserving)' <<< "$ADDED"; } \
-        && grep -Eq -- 'dart run (zuraffa_)?mutation_test' <<< "$ADDED" \
-        && grep -Eq -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED"; then
-        # Require the equal N on a BASE side AND a HEAD side, not merely a value
-        # appearing twice anywhere: two base-side counts with no head line (a
-        # base-focused 43 + base-broad 43 log) would duplicate N with no head
-        # attestation, and a single count carries no head side. Compare the
-        # non-zero counts on the base lines against the head lines — both sides
-        # must be present and carry the same set of counts. A decrease to a
-        # different N is neither neutral (equal) nor a shape-2 simplification
-        # (head 0); a zero claim is not N > 0.
-        NEUTRAL_BASE="$(
-            grep -E -- '→ base[^:]*:' <<< "$ADDED" \
-                | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
-                | grep -oE -- '[1-9][0-9]*' | sort -u
-        )"
-        NEUTRAL_HEAD="$(
-            grep -E -- '→ head[^:]*:' <<< "$ADDED" \
-                | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
-                | grep -oE -- '[1-9][0-9]*' | sort -u
-        )"
-        if [ -n "$NEUTRAL_BASE" ] && [ "$NEUTRAL_BASE" = "$NEUTRAL_HEAD" ]; then
+    # Shape 4 — detection-neutral pure move (#1727). A byte-exact reassembly
+    # that changes no behaviour honestly produces no RED in shapes 1-3: there
+    # is no failing test (the move is green), no survivor drop (detection
+    # neutral: the base and HEAD undetected counts are EQUAL, not base>0 -> 0)
+    # and no analyze red (clean). Accept an explicit record that proves the
+    # neutrality: a byte-exact reassembly vs pristine, a mutation-detection
+    # neutrality whose base and HEAD undetected counts are EQUAL, paired-test
+    # green, AND the unchanged-test lock intact. Scoped to neutral, lock-intact,
+    # byte-exact reassemblies only — a behaviour change still owes shapes 1-3.
+    # The record is evidence, as in shapes 1-3; the lock (no existing test
+    # weakened, the changed source's own pair carved out per AGENTS.md rule 9)
+    # is what stops a behaviour change smuggling itself in behind it.
+    # Shape 4 — evaluated inside the selected record with an affirmative
+    # reassembly; never consumes evidence from another cycle (#coderabbit
+    # 5114583162/64).
+    if [ "$TESTS_LOCKED" -eq 1 ]; then
+        if shape4_evidence_ok "$ADDED"; then
             RED_FOUND=1
             break
+        fi
+        # loose #1725 path — the marker is DISJOINT from #1727's strict block
+        # above, so a strict-marker record missing byte-exact/paired-test is NOT
+        # rescued here; the `(detection-neutral)` / `(behaviour-preserving)`
+        # markers only match the loose form and require equal non-zero base/head
+        # counts (no head `0`). Issue #1725.
+        if { grep -q -- '\*\*RED evidence (detection-neutral)' <<< "$ADDED" \
+              || grep -q -- '\*\*RED evidence (behaviour-preserving)' <<< "$ADDED"; } \
+            && grep -Eq -- 'dart run (zuraffa_)?mutation_test' <<< "$ADDED" \
+            && grep -Eq -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED"; then
+            NB="$(
+                grep -E -- '→ base[^:]*:' <<< "$ADDED" \
+                    | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
+                    | grep -oE -- '[1-9][0-9]*' | sort -u
+            )"
+            NH="$(
+                grep -E -- '→ head[^:]*:' <<< "$ADDED" \
+                    | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
+                    | grep -oE -- '[1-9][0-9]*' | sort -u
+            )"
+            if [ -n "$NB" ] && [ "$NB" = "$NH" ]; then
+                RED_FOUND=1
+                break
+            fi
         fi
     fi
 done <<< "$CHANGED_LOGS"
@@ -446,9 +523,9 @@ if [ "$RED_FOUND" -ne 1 ]; then
     # that as "no RED record was added" — a reader who had just written one read
     # the verdict as a bug in the gate rather than a one-word fix (#993).
     if [ "$TESTS_LOCKED" -eq 1 ]; then
-        LOCK_STATE="holds (no existing test was modified)"
+        LOCK_STATE="holds (no existing test was modified, deleted, or renamed)"
     else
-        LOCK_STATE="is BROKEN (an existing test was modified), so shape 2 is unavailable"
+        LOCK_STATE="is BROKEN (an existing test was modified, deleted, or renamed), so shapes 2 and 4 are unavailable"
     fi
     echo "tdd_artifact_gate: FAIL — lib/ changed and a cycle-log was touched, but no" >&2
     echo "  acceptable RED record was added to it. A record is one of four shapes:" >&2
@@ -466,18 +543,24 @@ if [ "$RED_FOUND" -ne 1 ]; then
     echo "       analyze ('No issues found', '0 issues') is not a red. No" >&2
     echo "       unchanged-test lock: the analyze red is about generated code" >&2
     echo "       compiling, not a weakened test." >&2
-    echo "    4. a detection-neutral RED — the **RED evidence (detection-neutral)**" >&2
-    echo "       marker (or the **(behaviour-preserving)** marker with equal counts," >&2
-    echo "       as PR #1723 recorded), a 'dart run zuraffa_mutation_test'" >&2
-    echo "       command, and a base 'Undetected Mutations: <N>' AND a head" >&2
-    echo "       'Undetected Mutations: <N>' with the SAME N > 0 — a behaviour-" >&2
-    echo "       preserving pure move leaves the survivor count unchanged, so it" >&2
-    echo "       carries no head '0 (0.00%)' and is not forced into one. The" >&2
-    echo "       unchanged-test lock $LOCK_STATE. A single count, a decrease to a" >&2
-    echo "       different N, and a zero claim are NOT accepted here." >&2
+    echo "    4. a detection-neutral pure move — under the unchanged-test lock in" >&2
+    echo "       two disjoint evidence levels: the strict #1727 form (the" >&2
+    echo "       **RED evidence (detection-neutral pure move)** marker, a byte-exact" >&2
+    echo "       reassembly vs pristine, a base==HEAD undetected count (equal, not" >&2
+    echo "       a drop), a paired-test green ('All tests passed'), AND the" >&2
+    echo "       unchanged-test lock intact; or the #1725 loose form (the" >&2
+    echo "       **RED evidence (detection-neutral)** or **(behaviour-preserving)**" >&2
+    echo "       marker with equal non-zero base/head counts and no head `0`," >&2
+    echo "       without the byte-exact/paired-test requirements). The loose" >&2
+    echo "       marker is disjoint from the strict one, so a strict-marker record" >&2
+    echo "       missing evidence is not rescued by the loose path. A behaviour" >&2
+    echo "       change still owes shapes 1-3." >&2
     echo "  The marker's parenthetical SELECTS the shape: mutation-sweep" >&2
     echo "  evidence under the plain marker matches neither shape and reads here" >&2
-    echo "  as absent; a zero analyze count is likewise not a red." >&2
+    echo "  as absent; a zero analyze count is likewise not a red; and a plain" >&2
+    echo "  marker (no parenthetical) matches no shape — the parenthetical" >&2
+    echo "  selects the shape: '(detection-neutral pure move)' → strict #1727," >&2
+    echo "  '(detection-neutral)'/'(behaviour-preserving)' → loose #1725." >&2
     echo "  Touched logs:" >&2
     printf '%s\n' "$CHANGED_LOGS" | sed 's/^/    /' >&2
     exit 1

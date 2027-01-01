@@ -29,6 +29,9 @@
   <files>
     <file>../zorphy_annotation/lib/src/boundary.dart</file>
     <file>../zorphy_annotation/lib/src/equality.dart</file>
+    <file>../zorphy_annotation/lib/src/equality/collections.dart</file>
+    <file>../zorphy_annotation/lib/src/equality/core.dart</file>
+    <file>../zorphy_annotation/lib/src/equality/hash.dart</file>
     <file>../zorphy_annotation/lib/src/query/compare.dart</file>
     <file>../zorphy_annotation/lib/src/intent.dart</file>
     <file>../zorphy_annotation/lib/src/lens.dart</file>
@@ -188,6 +191,7 @@
     <file>lib/src/contract_test/contract_test_ast_emitter/library_builder.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/union_group.dart</file>
     <file>lib/src/contract_test/contract_test_ast_emitter/variant_group.dart</file>
+    <file>lib/src/emission/archetype_composer.dart</file>
     <file>lib/src/emission/archetype_composer/class_fragments.dart</file>
     <file>lib/src/emission/archetype_composer/compose_stages.dart</file>
     <file>lib/src/emission/archetype_composer/compose_tail.dart</file>
@@ -281,6 +285,9 @@
     <file>lib/src/emission/polymorphic_morphing_emitter.dart</file>
   </files>
   <commands>
+    <!-- #1691: the fast paired archetype-composer rung, first, so the file's
+         mutants are killed by its paired test before the full ladder runs. -->
+    <command group="test" expected-return="0" working-directory="." timeout="600">dart test -j 2 test/emission/archetype_composer_test.dart</command>
     <command group="test" expected-return="0" working-directory="." timeout="900">bash ../scripts/mutation_test_command.sh</command>
     <!-- The CLI command modules and field splitter, second: cheapest after the
          runtime rung, and the only rung that runs their paired tests under

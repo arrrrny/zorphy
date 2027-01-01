@@ -126,7 +126,7 @@ Code _corruptMapsBody(MockFixtureEmitter emitter, ZorphyNodeIr node) {
     statements.addAll(entry.value);
   }
 
-  statements.add(const Code('return maps;'));
+  statements.add(refer('maps').returned.statement);
   return Block.of(statements);
 }
 
