@@ -115,7 +115,17 @@ const int mutationBacklogBudget = 0;
 // Set to the measured value per AGENTS.md rule 7. The equality-partition
 // bookkeeping that had accumulated on the #1712 branch was dropped in favour
 // of the reviewed standalone partition #1723, so it contributes no rows here.
-const int mutationUngradedBudget = 128;
+//
+// 128 -> 131 on the #1723 equality partition merge (2027-01-01): the facade
+// plus three new parts (`equality/{collections,core,hash}.dart`) are
+// registered in both manifests but are deliberately NOT in
+// `mutation-swept.txt` — each still carries surviving mutants (18/20/5
+// focused, 6/20/5 broad per the #1718 cycle-log), and a swept row claims zero
+// survivors. A forced-zero census on the merged tree measured 131 ungraded
+// (128 + the three new parts). Raised with this written reason per AGENTS.md
+// rule 7 and the #1581/#1647 split precedent; the ratchet walks it back down
+// as the three parts are swept clean.
+const int mutationUngradedBudget = 131;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
