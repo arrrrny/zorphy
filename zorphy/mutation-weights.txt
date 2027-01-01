@@ -99,6 +99,7 @@ lib/src/contract_test/zorphy_contract_extractor/variant_extraction.dart 15
 lib/src/contract_test/zorphy_contract_extractor_helpers.dart 40
 lib/src/contract_test/zorphy_contract_spec.dart 1
 lib/src/contract_test/zorphy_contract_test_builder.dart 25
+lib/src/emission/archetype_composer.dart 12
 lib/src/emission/archetype_composer/class_fragments.dart 22
 lib/src/emission/archetype_composer/compose_stages.dart 30
 lib/src/emission/archetype_composer/compose_tail.dart 10
@@ -8534,3 +8535,17 @@ lib/src/validator_principal_key.dart 35
 # mutant-span lib/src/validator_principal_key.dart 164 166
 # mutant-span lib/src/validator_principal_key.dart 165 166
 # mutant-span lib/src/validator_principal_key.dart 166 166
+
+# #1691 (2027-01-01): archetype_composer.dart census — 12 mutants, 0 undetected
+# mutant-line lib/src/emission/archetype_composer.dart 181 1
+# mutant-line lib/src/emission/archetype_composer.dart 285 1
+# mutant-line lib/src/emission/archetype_composer.dart 288 1
+# mutant-line lib/src/emission/archetype_composer.dart 302 1
+# mutant-line lib/src/emission/archetype_composer.dart 324 1
+# mutant-line lib/src/emission/archetype_composer.dart 341 7
+# mutant-span lib/src/emission/archetype_composer.dart 181 181
+# mutant-span lib/src/emission/archetype_composer.dart 285 288
+# mutant-span lib/src/emission/archetype_composer.dart 288 297
+# mutant-span lib/src/emission/archetype_composer.dart 302 316
+# mutant-span lib/src/emission/archetype_composer.dart 324 330
+# mutant-span lib/src/emission/archetype_composer.dart 341 341

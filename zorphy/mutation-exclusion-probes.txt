@@ -1,6 +1,6 @@
 # mutation-exclusion-probes.txt — one row per probe:
 # <path><TAB><verdict><TAB><mutants><TAB><survivors><TAB><seconds>
-lib/src/emission/archetype_composer.dart	excluded	4	1	578
+lib/src/emission/archetype_composer.dart	promotable	12	0	1403
 lib/src/emission/boundary_codec_emitter.dart	promotable	1	0	300
 lib/src/emission/construct_mode.dart	promotable	8	0	300
 lib/src/emission/entity_descriptor_generator.dart	promotable	4	0	540
