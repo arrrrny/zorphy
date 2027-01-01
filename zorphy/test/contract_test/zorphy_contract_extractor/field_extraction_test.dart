@@ -316,6 +316,35 @@ abstract class \$ZfaPointed {
     );
   });
 
+  test('field: a nullable nested field stays a leaf — no nested pointers',
+      () async {
+    final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$ZfaLeaf {
+  String get leafId;
+}
+
+@ZorphyValue()
+abstract class \$ZfaPointed {
+  String get id;
+  \$ZfaLeaf? child;
+}
+''');
+    final pointers = specs
+        .singleWhere((s) => s.archetypeName == 'ZfaPointed')
+        .variants
+        .single
+        .pointerPaths;
+    expect(pointers, contains('/id'));
+    expect(pointers, contains('/child'));
+    // A nullable nested field is a leaf, not a descent head: the resolvePath
+    // emitter excludes nullable nested fields from descent, so the contract
+    // test must not assert nested pointers the resolver answers null to.
+    expect(pointers, isNot(contains('/child/leafId')));
+  });
+
   test('field: an unresolvable foreign type degrades to object and stays compilable', () async {
     final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
