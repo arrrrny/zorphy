@@ -317,10 +317,8 @@ abstract class \$ZfaPointed {
     );
   });
 
-  test(
-    'field: a nullable nested field is a descent head — nested pointers present (#1755)',
-    () async {
-      final specs = await extract('''
+  test('field: a nullable nested field is a descent head — nested pointers present (#1755)', () async {
+    final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue()
@@ -334,30 +332,27 @@ abstract class \$ZfaPointed {
   \$ZfaLeaf? child;
 }
 ''');
-      final pointers = specs
-          .singleWhere((s) => s.archetypeName == 'ZfaPointed')
-          .variants
-          .single
-          .pointerPaths;
-      expect(pointers, contains('/id'));
-      expect(pointers, contains('/child'));
-      // The nullable nested object is a descent head: the resolvePath emitter
-      // emits /child/leafId arms (the #1755 fix) and the generated contract
-      // test asserts them instead of dropping them (5.0.0 used to mask the bug
-      // by dropping the nested assertions).
-      expect(pointers, contains('/child/leafId'));
-      expect(
-        pointers.toSet().length,
-        pointers.length,
-        reason: 'no duplicate pointers',
-      );
-    },
-  );
+    final pointers = specs
+        .singleWhere((s) => s.archetypeName == 'ZfaPointed')
+        .variants
+        .single
+        .pointerPaths;
+    expect(pointers, contains('/id'));
+    expect(pointers, contains('/child'));
+    // The nullable nested object is a descent head: the resolvePath emitter
+    // emits /child/leafId arms (the #1755 fix) and the generated contract
+    // test asserts them instead of dropping them (5.0.0 used to mask the bug
+    // by dropping the nested assertions).
+    expect(pointers, contains('/child/leafId'));
+    expect(
+      pointers.toSet().length,
+      pointers.length,
+      reason: 'no duplicate pointers',
+    );
+  });
 
-  test(
-    'field: the generated contract test asserts the nullable nested pointer (#1755)',
-    () async {
-      final specs = await extract('''
+  test('field: the generated contract test asserts the nullable nested pointer (#1755)', () async {
+    final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue()
@@ -371,14 +366,13 @@ abstract class \$ZfaPointed {
   \$ZfaLeaf? child;
 }
 ''');
-      final spec = specs.singleWhere((s) => s.archetypeName == 'ZfaPointed');
-      final emitted = ContractTestAstEmitter().emit(spec);
-      // The generated contract test carries the nested pointer row — the #1755
-      // bug silently dropped these assertions (5.0.0 masked the bug by going
-      // green on an incorrect part).
-      expect(emitted, contains("resolvePath('/child/leafId')"));
-    },
-  );
+    final spec = specs.singleWhere((s) => s.archetypeName == 'ZfaPointed');
+    final emitted = ContractTestAstEmitter().emit(spec);
+    // The generated contract test carries the nested pointer row — the #1755
+    // bug silently dropped these assertions (5.0.0 masked the bug by going
+    // green on an incorrect part).
+    expect(emitted, contains("resolvePath('/child/leafId')"));
+  });
 
   test('field: an unresolvable foreign type degrades to object and stays compilable', () async {
     final specs = await extract('''

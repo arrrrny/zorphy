@@ -138,7 +138,7 @@ String _executableSource(
                 Parameter((p) {
                   p
                     ..name = f.$1
-                    ..type = refer('${f.$2}?')
+                    ..type = refer(f.$2.endsWith('?') ? f.$2 : '${f.$2}?')
                     ..named = true;
                 }),
             ])
@@ -252,7 +252,7 @@ String _nullableNestedExecutableSource(
                 Parameter((p) {
                   p
                     ..name = f.$1
-                    ..type = refer('${f.$2}?')
+                    ..type = refer(f.$2.endsWith('?') ? f.$2 : '${f.$2}?')
                     ..named = true;
                 }),
             ])
@@ -282,11 +282,20 @@ String _nullableNestedExecutableSource(
               print('RESULT_NULL');
             } else if (lens.path != '$childPointer' ||
                 lens.get(root) != 'h' ||
-                lens.set(root, $childClean('h2', 's2')).$rootFieldName!.head != 'h2' ||
-                lens.set(root, $childClean('h2', 's2')).id != 'x') {
+                lens.set(root, 'h2').$rootFieldName!.head != 'h2' ||
+                lens.set(root, 'h2').id != 'x') {
               print('BEHAVIOR_FAIL');
             } else {
               print('BEHAVIOR_OK');
+              // A null leaf write through a non-null parent is a no-op (the flat
+              // /evidence pointer is how a nullable field is cleared) — kills a
+              // survivor that drops the null-value guard and throws in the child.
+              final nullValue = lens.set(root, null);
+              print(
+                identical(root, nullValue)
+                    ? 'NULLVALUE_OK'
+                    : 'NULLVALUE_SET_CHANGED',
+              );
             }
             final nullParent = $rootClean('x', null);
             final nullLens = $rootClean.resolvePath('$childPointer');
@@ -295,7 +304,7 @@ String _nullableNestedExecutableSource(
             } else if (nullLens.get(nullParent) != null) {
               print('NULLPARENT_GET_NOT_NULL');
             } else if (!identical(
-              nullLens.set(nullParent, $childClean('a', 'b')),
+              nullLens.set(nullParent, 'a'),
               nullParent,
             )) {
               print('NULLPARENT_SET_CHANGED');
@@ -643,6 +652,8 @@ void main() {
         expect(result.stdout, isNot(contains('NULLPARENT_SET_CHANGED')));
         expect(result.stdout, contains('UNKNOWN_NULL_OK'));
         expect(result.stdout, isNot(contains('UNKNOWN_NOT_NULL')));
+        expect(result.stdout, contains('NULLVALUE_OK'));
+        expect(result.stdout, isNot(contains('NULLVALUE_SET_CHANGED')));
       } finally {
         src.deleteSync();
       }

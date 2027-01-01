@@ -182,20 +182,27 @@ final class JsonPointerEmitter {
   /// carried solely by a strict subtype is not a legal nested head here, so a
   /// pointer descending through one answers `null` — consistent with the
   /// safe-null contract and the issue's scope, but explicit for future callers.
+  ///
+  /// A nullable nested value (`Address?`) IS a descent head (#1755): the arm
+  /// emits a null-safe inline lens (a null parent answers `null` and a write
+  /// through it, or a null leaf write, is a no-op) instead of `ZorphyLens.then`,
+  /// which requires the outer value type to equal the child's source type
+  /// exactly and so cannot compose a nullable intermediate.
   Method _buildResolvePath(ZorphyNodeIr node) {
     final className = node.cleanName;
     final visible = _fields._visibleFields(node);
     final subtypeOnly = _fields._subtypeOnlyFields(node);
-    // A nullable nested value (`Address?`) is NOT a descent head: the composed
-    // lens would have to be `ZorphyLens<Node, Address?>` while the child
-    // resolver is `ZorphyLens<Address, …>`, and `then` requires the outer
-    // value type to equal the child's source type. It stays an addressable
-    // leaf (`/shippingAddress`) instead — the descent into
-    // `/shippingAddress/street` answers `null` through the final arm.
     final nested = visible.entries
         .where(
           (entry) =>
               !entry.value.type.endsWith('?') &&
+              _fields._nestedTarget(entry.value.type) != null,
+        )
+        .toList();
+    final nullableNested = visible.entries
+        .where(
+          (entry) =>
+              entry.value.type.endsWith('?') &&
               _fields._nestedTarget(entry.value.type) != null,
         )
         .toList();
@@ -226,7 +233,16 @@ final class JsonPointerEmitter {
       m.docs.add('/// — no regex, no mirrors, no reflective lookup.');
       m.docs.add('///');
       m.docs.add('/// A pointer this node does not carry answers `null`.');
-      m.body = Code(_body(className, visible, subtypeOnly, nested, constNames));
+      m.body = Code(
+        _body(
+          className,
+          visible,
+          subtypeOnly,
+          nested,
+          nullableNested,
+          constNames,
+        ),
+      );
     });
   }
 
@@ -248,16 +264,21 @@ final class JsonPointerEmitter {
   /// The method body: nested delegation first (a nested pointer carries a second
   /// `/`, so it can never equal a single-segment arm), then one `switch`
   /// expression over the exact pointer.
+  ///
+  /// Non-nullable nested fields delegate through `ZorphyLens.then`; nullable
+  /// nested fields (#1755) emit a null-safe inline lens because `then` cannot
+  /// compose a nullable intermediate.
   String _body(
     String className,
     Map<String, _Field> visible,
     Map<String, _Field> subtypeOnly,
     List<MapEntry<String, _Field>> nested,
+    List<MapEntry<String, _Field>> nullableNested,
     Map<String, String> constNames,
   ) {
     final lines = <String>[];
 
-    if (nested.isNotEmpty) {
+    if (nested.isNotEmpty || nullableNested.isNotEmpty) {
       lines.add("final separator = pointer.indexOf('/', 1);");
       lines.add('if (separator > 0) {');
       lines.add('final remainder = pointer.substring(separator);');
@@ -279,6 +300,39 @@ final class JsonPointerEmitter {
           'set: (root, value) => '
           '${_rebuild(className, field.name, target, 'value', target)}, '
           ').then(nested);',
+        );
+        lines.add('}');
+      }
+      for (final entry in nullableNested) {
+        final field = entry.value;
+        final target = _fields._nestedTarget(field.type)!;
+        lines.add(
+          "if (pointer.startsWith("
+          "${dartStringLiteral('/${_escapePointerToken(field.wireName)}/')})) {",
+        );
+        lines.add('final nested = $target.resolvePath(remainder);');
+        lines.add('if (nested == null) return null;');
+        // Nullable intermediate (#1755): `ZorphyLens.then` requires the outer
+        // value type to equal the child's source type exactly, so the arm is a
+        // null-safe inline lens — a null parent answers null and a write
+        // through it (or a null leaf write) is a no-op. The path is the head
+        // pointer constant joined with the child lens's remainder path; both
+        // are well-formed pointers (the head has no trailing slash, the child
+        // path is a non-empty remainder), so concatenation is the segment join.
+        lines.add(
+          'return ZorphyLens<$className, Object?>('
+          'path: ${constNames[field.name]} + nested.path, '
+          'get: (root) { '
+          'final ${field.name} = root.${field.name}; '
+          'return ${field.name} == null ? null : nested.get(${field.name}); '
+          '}, '
+          'set: (root, value) { '
+          'final ${field.name} = root.${field.name}; '
+          'if (${field.name} == null) return root; '
+          'if (value == null) return root; '
+          'return root.copyWith(${field.name}: nested.set(${field.name}, value)); '
+          '}, '
+          ');',
         );
         lines.add('}');
       }
