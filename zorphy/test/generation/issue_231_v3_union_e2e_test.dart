@@ -86,6 +86,32 @@ void main() {
       );
     });
 
+    test('#1700: the AsyncStatus union root and variant carry a static value descriptor', () {
+      // arrrrny/zorphy#1700: a @ZorphyUnion member is an identity-free wire
+      // type, so the regenerated part emits a static ZorphyValueDescriptor with
+      // a typeName on the root and every variant. example/test/
+      // v3_union_runtime_test compiles this whole part, so the widened
+      // ZorphyValueDescriptor bound (accepting a union root) is proven to
+      // compile here. dart format wraps the implements clause, so compare on a
+      // whitespace-collapsed view (the file's existing pattern).
+      final flat = v3.replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        flat,
+        contains('static const ZorphyValueDescriptor<AsyncStatus> descriptor'),
+      );
+      expect(
+        flat,
+        contains(
+          '_AsyncStatusDescriptor implements ZorphyValueDescriptor<AsyncStatus>',
+        ),
+      );
+      expect(
+        flat,
+        contains('static const ZorphyValueDescriptor<Ready> descriptor'),
+      );
+      expect(flat, contains('String get typeName'));
+    });
+
     test('entity sibling pair: changeTo copies shared fields verbatim', () {
       expect(v3, contains('extension OpenTaskMorphing on OpenTask'));
       expect(v3, contains('DoneTask changeToDoneTask({'));

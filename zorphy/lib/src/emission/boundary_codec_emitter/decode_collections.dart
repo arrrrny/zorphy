@@ -27,8 +27,14 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     required String suffix,
     required String pathVar,
     required String assign,
+
+    /// The typed form of [assign], used by the enum-element branch below (built
+    /// as typed AST so it stays ratchet-clean); the fold shapes still splice the
+    /// raw [assign] string.
+    Expression? assignExpr,
     required Set<String> typeParams,
     Set<String> enumTypes = const {},
+    Set<String> enumWireTypes = const {},
     Map<String, String> wireCodecs = const {},
     String? unknownEnumValue,
     Set<String> known = const {},
@@ -181,6 +187,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           variable: variable,
           typeParams: typeParams,
           enumTypes: enumTypes,
+          enumWireTypes: enumWireTypes,
           unknownEnumValue: unknownEnumValue,
           wireCodecs: wireCodecs,
           known: known,
@@ -200,7 +207,9 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         ];
       case _Shape.enumValue:
         // A collection element that is an enum decodes by name, mirroring the
-        // scalar enum field (issue #313). #1451: honor the field's
+        // scalar enum field (issue #313) — or through its own wire codec when
+        // it declares one (issue #1719), which is what a keyword-escaped member
+        // (`as$('as')`) needs. #1451: honor the field's
         // @ZorphyField(unknownEnumValue: …) fallback and the decode mode, so an
         // unrecognized member falls back instead of failing the whole collection.
         // #1555: the generic argument and `.values` receiver use the BARE static
@@ -208,16 +217,47 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // is not a valid `T extends Enum` type argument nor a `.values`
         // receiver, so `List<T?>` / `Map<K, T?>` must not emit `T?`. For a
         // non-nullable enum the two are identical, so behavior is unchanged.
-        body = [
-          Code(
-            '    final $variable = '
-            'ZorphyPatchWire.enumByName<$staticElementType>('
-            '$staticElementType.values, $element, $pathVar, violations, '
-            '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
-            'mode: mode);',
-          ),
-          Code('    if ($variable != null) { $assign }'),
-        ];
+        final fallback = enumFallbackFor(
+          unknownEnumValue,
+          _strip(staticElementType),
+        );
+        final named = <String, Expression>{
+          if (fallback != null) 'unknownValue': refer(fallback),
+          'mode': refer('mode'),
+        };
+        if (enumWireTypes.contains(_stripNullable(staticElementType))) {
+          // The wire-codec path passes an inline `(v) => T.fromWire(v)` parser;
+          // code_builder 4.13 has no expression-closure builder, so this one
+          // template stays a literal Code( (the same irreducible gap the
+          // `_boundaryEnumFromWire` helper carries). The non-wire path below is
+          // fully typed, so the enum ratchet keeps only that one lambda.
+          body = [
+            Code(
+              '    final $variable = '
+              '_boundaryEnumFromWire<$staticElementType>('
+              '$staticElementType.values, $element, '
+              '(v) => $staticElementType.fromWire(v), $pathVar, '
+              'violations, '
+              '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
+              'mode: mode);',
+            ),
+            Code('    if ($variable != null) { $assign }'),
+          ];
+        } else {
+          body = [
+            declareFinal(variable)
+                .assign(
+                  refer('ZorphyPatchWire.enumByName<$staticElementType>').call([
+                    refer('$staticElementType.values'),
+                    refer(element),
+                    refer(pathVar),
+                    refer('violations'),
+                  ], named),
+                )
+                .statement,
+            _if(refer(variable).notEqualTo(literalNull), assignExpr!.statement),
+          ];
+        }
     }
 
     // A nullable element/value type accepts a wire `null` as a genuine
@@ -260,6 +300,7 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
     required String variable,
     required Set<String> typeParams,
     required Set<String> enumTypes,
+    Set<String> enumWireTypes = const {},
     Map<String, String> wireCodecs = const {},
     Set<String> known = const {},
     Set<String> wireTypes = const {},
@@ -356,19 +397,24 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
           'violations.addAll(_boundaryPrefix(nErr.violations, $pathVarI)); '
           'return null; }); })()';
     }
+    // A nested enum element resolves through its own wire codec when it
+    // declares one (issue #1719), else by name (issue #313).
+    final nestedEnumWire = enumWireTypes.contains(_stripNullable(enumBare));
+    final nestedEnumParse = '(v) => $enumBare.fromWire(v)';
+    final nestedEnumArgs =
+        '${_enumByNameArgs(unknownEnumValue, enumBare)}mode: mode';
+    final nestedEnumRead = nestedEnumWire
+        ? '_boundaryEnumFromWire<$enumBare>($enumBare.values, '
+              '$raw, $nestedEnumParse, $pathVarI, violations, $nestedEnumArgs)'
+        : 'ZorphyPatchWire.enumByName<$enumBare>('
+              '$enumBare.values, $raw, $pathVarI, violations, $nestedEnumArgs)';
+
     final decode = switch (shape) {
       // #1451: a NULLABLE enum element decodes by NAME too (not only when
       // non-nullable) — a JSON string must resolve, and a genuine null stays
       // null instead of falling through to a reified `as` that fails.
-      _Shape.enumValue when nullable =>
-        '$raw == null ? null : '
-            'ZorphyPatchWire.enumByName<$enumBare>('
-            '$enumBare.values, $raw, $pathVarI, violations, '
-            '${_enumByNameArgs(unknownEnumValue, enumBare)}mode: mode)',
-      _Shape.enumValue =>
-        'ZorphyPatchWire.enumByName<$enumBare>('
-            '$enumBare.values, $raw, $pathVarI, violations, '
-            '${_enumByNameArgs(unknownEnumValue, enumBare)}mode: mode)',
+      _Shape.enumValue when nullable => '$raw == null ? null : $nestedEnumRead',
+      _Shape.enumValue => nestedEnumRead,
       _Shape.dateTime => '_boundaryDateTime($raw, $pathVarI, violations)',
       _Shape.duration =>
         'ZorphyPatchWire.asDuration($raw, $pathVarI, violations)',

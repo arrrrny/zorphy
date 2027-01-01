@@ -27,21 +27,37 @@ ZorphyUserMemberIr _getter(String name) => ZorphyUserMemberIr(
   bodyIsLambda: true,
 );
 
+/// A forwarded user member (a static method / body constructor) — the same IR
+/// shape as a computed getter but declared by the user, not computed.
+ZorphyUserMemberIr _userMember(String name) => ZorphyUserMemberIr(
+  name: name,
+  isFactory: false,
+  returnType: 'int?',
+  typeParameters: const [],
+  parameters: const [],
+  bodySource: '0',
+  bodyIsLambda: false,
+);
+
 ZorphyNodeIr _node(
   String className, {
   ArchetypeKind archetype = ArchetypeKind.entity,
   List<ZorphyNodeIr> superTypes = const [],
   List<ZorphyFieldIr> fields = const [],
   List<ZorphyUserMemberIr> computedGetters = const [],
+  List<ZorphyUserMemberIr> userMembers = const [],
+  List<ZorphyVariantFactoryIr> variantFactories = const [],
+  bool isUnion = false,
+  bool concreteLeaf = true,
   List<String> principalKeyFields = const [],
 }) => ZorphyNodeIr(
   className: className,
   qualifiedName: 'test.dart#$className',
   cleanName: concreteTypeName(className),
   archetype: archetype,
-  isSealedRoot: false,
-  isAbstractIntermediate: false,
-  isConcreteLeaf: true,
+  isSealedRoot: !concreteLeaf,
+  isAbstractIntermediate: !concreteLeaf,
+  isConcreteLeaf: concreteLeaf,
   superTypes: superTypes,
   directSubTypes: const [],
   allConcreteLeaves: const [],
@@ -50,6 +66,9 @@ ZorphyNodeIr _node(
   principalKeyFields: principalKeyFields,
   fields: fields,
   computedGetters: computedGetters,
+  userMembers: userMembers,
+  variantFactories: variantFactories,
+  isUnion: isUnion,
 );
 
 PolymorphicIr _ir(List<ZorphyNodeIr> nodes) => PolymorphicIr(
@@ -211,6 +230,52 @@ void main() {
       );
       expect(_fields(_ir([node])), isEmpty);
       expect(_render(_ir([node])), isNot(contains('_ProductDescriptor')));
+    });
+
+    test(
+      'a forwarded user member named descriptor counts as taken (#1702)',
+      () {
+        final node = _node(
+          r'$Doc',
+          fields: [_fld('id', 'String')],
+          principalKeyFields: const ['id'],
+          userMembers: [_userMember('descriptor')],
+        );
+        expect(
+          _renderRegistryField(_fields(_ir([node]))[r'$Doc']!),
+          contains('entityDescriptor ='),
+          reason:
+              'a forwarded member named descriptor must occupy the name, '
+              'so the static descriptor field moves to entityDescriptor',
+        );
+      },
+    );
+
+    test('a variant factory named valueDescriptor counts as taken (#1702)', () {
+      // A union root (`value` archetype) carries a variant factory named after
+      // its descriptor field; the factory must occupy that name so the static
+      // descriptor field is renamed away from it.
+      final node = _node(
+        r'$Doc',
+        archetype: ArchetypeKind.value,
+        isUnion: true,
+        concreteLeaf: false,
+        fields: [_fld('id', 'String')],
+        principalKeyFields: const ['id'],
+        variantFactories: [
+          ZorphyVariantFactoryIr(
+            name: 'valueDescriptor',
+            variantClassName: r'$DocThing',
+          ),
+        ],
+      );
+      expect(
+        _fields(_ir([node]))[r'$Doc']!.name,
+        isNot('valueDescriptor'),
+        reason:
+            'a variant factory named valueDescriptor must occupy the '
+            'descriptor field name, so the static field is renamed',
+      );
     });
   });
 }

@@ -233,24 +233,28 @@ void main() {
       expect(models.single.spanEnd, greaterThan(models.single.spanStart));
     });
 
-    test('a v3 generative class merges its body fields into the data fields',
-        () async {
-      final model = await detectOne('generative_body');
-      // The body `final` fields are collected and merged (the
-      // `fields.isEmpty && bodyFields.isNotEmpty` branch), not dropped.
-      expect(model.isMigratable, isTrue);
-      expect(model.fields.map((f) => f.name), containsAll(['name', 'age']));
-    });
+    test(
+      'a v3 generative class merges its body fields into the data fields',
+      () async {
+        final model = await detectOne('generative_body');
+        // The body `final` fields are collected and merged (the
+        // `fields.isEmpty && bodyFields.isNotEmpty` branch), not dropped.
+        expect(model.isMigratable, isTrue);
+        expect(model.fields.map((f) => f.name), containsAll(['name', 'age']));
+      },
+    );
 
-    test('a class-level @JsonConverter becomes a manual item (never dropped)',
-        () async {
-      final model = await detectOne('class_jsonconverter');
-      expect(model.isMigratable, isFalse);
-      expect(
-        model.manualItems.any((m) => m.construct == 'Money'),
-        isTrue,
-        reason: 'the class-level @JsonConverter must be a manual item',
-      );
-    });
+    test(
+      'a class-level @JsonConverter becomes a manual item (never dropped)',
+      () async {
+        final model = await detectOne('class_jsonconverter');
+        expect(model.isMigratable, isFalse);
+        expect(
+          model.manualItems.any((m) => m.construct == 'Money'),
+          isTrue,
+          reason: 'the class-level @JsonConverter must be a manual item',
+        );
+      },
+    );
   });
 }

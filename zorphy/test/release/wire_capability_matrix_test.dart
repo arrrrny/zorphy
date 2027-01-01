@@ -325,6 +325,13 @@ const _matrix = <WireRow>[
     // #313 Gap 1: the boundary codec emits the raw instance (breaks
     // jsonEncode) and decodes by `is`-test, no name resolution. The patch path
     // (#215) already does `.name` + `enumByName`.
+    // #1719: a wire-custom enum (static `fromWire(String)` + instance `toWire()`,
+    // e.g. a keyword-escaped member `as$('as')`) is encoded/decoded through its
+    // OWN codec instead of the name path — enforced by
+    // test/generation/keyword_enum_wire_codec_test.dart. This row pins the PLAIN
+    // name-wire contract, which must stay byte-identical (AC2); the matrix can't
+    // express a sub-variant of a kind, so the wire-custom behavior has its own
+    // named regression test rather than an `Omitted`/new kind.
     boundary: Enforced(
       encode: 'name',
       jsonSurvives: true,

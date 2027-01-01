@@ -92,15 +92,30 @@ const int mutationBacklogBudget = 0;
 /// parts measured 43 + 45 mutants by the census). The ratchet lowers it again
 /// once they are swept.
 ///
-/// This batch re-sorted the #1441 block into ledger order and graded three
-/// new files (`entity_fields_generator_internal.dart`,
-/// `intent_emitter/decode.dart`, `tools.dart`), net +3 ledger rows. The #1712
-/// equality partition then added three scoped-but-ungraded part files
-/// (`equality/collections.dart`, `core.dart`, `hash.dart`, 180 mutants) to the
-/// manifest without grading them, so the queue is 131, not 128; the ceiling
-/// follows the measurement to 131 with this written reason per AGENTS.md rule 7
-/// (PR #1712), and the ratchet walks it down when that batch is swept.
-const int mutationUngradedBudget = 131;
+/// This batch — `build_commands.dart` + `entity_commands.dart` graded clean by
+/// the mutation ratchet (0 survivors each) — lowers it 128 -> 126 in the same
+/// commit. `mutating_commands.dart` was swept in the same batch with 5 survivors
+/// and is deliberately neither promoted nor added to the backlog (AGENTS.md
+/// rule 8: a survivor is an assertion/source-shape finding, not a backlog row).
+// 132 on the merged tree: the #1581 split relocates graded monolith content
+// into four NEW part files (entity_generation, mapping_factories,
+// validator_principal_key, json_pointer_resolution) that no sweep has graded
+// yet, on top of the 127 the union ledger carried. The monoliths themselves
+// shrank by the same content, so total mutants are unchanged; the ratchet
+// grades the four parts and walks 132 back down. Raised from 127 with this
+// written reason per AGENTS.md rule 7 (PR #1647).
+//
+// 132 -> 128 on the #1712 merge resolution (2027-01-01): the ledger gains the
+// three original ratchet rows the push twin never recorded
+// (`entity_fields_generator_internal.dart`, `intent_emitter/decode.dart`,
+// `mcp/zorphy_mcp_server/tools.dart`); all three sources are byte-identical to
+// their clean-sweep commit d0f05219. A forced-zero census on the merged tree
+// measured 128 ungraded with those rows (131 without them — the 132 ceiling
+// carried one unit of slack after #1731 promoted `archetype_composer.dart`).
+// Set to the measured value per AGENTS.md rule 7. The equality-partition
+// bookkeeping that had accumulated on the #1712 branch was dropped in favour
+// of the reviewed standalone partition #1723, so it contributes no rows here.
+const int mutationUngradedBudget = 128;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

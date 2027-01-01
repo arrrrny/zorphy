@@ -17,6 +17,5 @@
 # shrinks — an entry added without evidence is a CI failure, not an exemption.
 #
 # <path><TAB><reason>
-lib/src/emission/archetype_composer.dart	composes the archetype and spawns a compiler while emitting: the sweep never returns (measured at 578s, 1 of 4 mutants survived)
 lib/src/emission/lens_emitter.dart	emits lens code and spawns a compiler: the sweep never returns (measured at 829s, 16 of 16 mutants survived)
 lib/src/emission/mock_fixture_emitter.dart	runs build_runner per mutant: the sweep never returns (measured, no report at 1800s)

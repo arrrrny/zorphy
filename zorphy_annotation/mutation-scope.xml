@@ -27,9 +27,6 @@
     <file>lib/src/archetypes.dart</file>
     <file>lib/src/boundary.dart</file>
     <file>lib/src/equality.dart</file>
-    <file>lib/src/equality/collections.dart</file>
-    <file>lib/src/equality/core.dart</file>
-    <file>lib/src/equality/hash.dart</file>
     <file>lib/src/intent.dart</file>
     <file>lib/src/lens.dart</file>
     <file>lib/src/list_patch_delta.dart</file>
