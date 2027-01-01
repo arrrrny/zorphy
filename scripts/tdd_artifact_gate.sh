@@ -497,16 +497,23 @@ while IFS= read -r log; do
         if { grep -q -- '\*\*RED evidence (detection-neutral)' <<< "$ADDED" \
               || grep -q -- '\*\*RED evidence (behaviour-preserving)' <<< "$ADDED"; } \
             && grep -Eq -- 'dart run (zuraffa_)?mutation_test' <<< "$ADDED" \
-            && grep -Eq -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED"; then
+            && grep -Eq -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED" \
+            && ! grep -Eq -- '→ base.*→ head|→ head.*→ base' <<< "$ADDED"; then
+            # A line carrying BOTH side labels is ambiguous evidence: each
+            # side pipeline would select it and extract BOTH counts, making
+            # unequal base/head counts compare equal. Reject such a record
+            # fail-closed instead (#1726 review). A no-match on either side
+            # yields EMPTY evidence (`|| true`), never a `set -e` abort: the
+            # gate must keep checking later logs and print its verdict.
             NB="$(
                 grep -E -- '→ base[^:]*:' <<< "$ADDED" \
                     | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
-                    | grep -oE -- '[1-9][0-9]*' | sort -u
+                    | grep -oE -- '[1-9][0-9]*' | sort -u || true
             )"
             NH="$(
                 grep -E -- '→ head[^:]*:' <<< "$ADDED" \
                     | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
-                    | grep -oE -- '[1-9][0-9]*' | sort -u
+                    | grep -oE -- '[1-9][0-9]*' | sort -u || true
             )"
             if [ -n "$NB" ] && [ "$NB" = "$NH" ]; then
                 RED_FOUND=1

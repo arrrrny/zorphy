@@ -193,6 +193,22 @@ const _detectionNeutralZeroRed = '''
   → head:  `Undetected Mutations: 0 (0.00%)`
 ''';
 
+/// A detection-neutral record whose base and head counts sit on ONE line
+/// (base 43, head 17 — unequal). Both side-scoped pipelines select that line
+/// and extract BOTH counts into both sets, so the sets compare equal and the
+/// gate accepted unequal evidence. A line carrying both side labels is
+/// ambiguous: the record must be rejected fail-closed.
+const _detectionNeutralMixedLineRed = '''
+# Cycle Log — synthetic
+
+## Cycle 1 — detection-neutral partition, mixed-line evidence
+
+**RED evidence (detection-neutral):**
+
+- `dart run zuraffa_mutation_test -f all -o .dart_tool/out .dart_tool/scope.xml`
+  → base: `Undetected Mutations: 43 (23.89%)`; → head: `Undetected Mutations: 17 (11.11%)`
+''';
+
 /// The pre-rename spelling, as a historical cycle-log recorded it. The gate
 /// must keep accepting it: the log is evidence of the command that ran then,
 /// and rewriting history to the new name would be a lie about what was run.
@@ -1336,6 +1352,60 @@ exec "$realGrep" "\$@"
             'a detection-neutral record with two base counts and no head side '
             'must fail the gate — a neutral attestation needs a base AND a head '
             'side:\n$out',
+      );
+    });
+
+    test('a detection-neutral record with a mixed base+head line and UNEQUAL '
+        'counts FAILS', () {
+      // One line carrying BOTH side labels (base 43, head 17): each side
+      // pipeline selects the line and extracts both counts, so the sets
+      // compare equal and the gate would accept unequal evidence. A mixed
+      // line is ambiguous — the record must be rejected fail-closed.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _detectionNeutralMixedLineRed,
+      }, 'refactor: partition, neutral record with a mixed base+head line');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason:
+            'a detection-neutral record with a mixed base+head line and UNEQUAL '
+            'counts must fail the gate:\n$out',
+      );
+    });
+
+    test('a base-only neutral record in an earlier log does not abort the '
+        'gate before a later valid RED log', () {
+      // The first changed log carries base-only detection-neutral evidence
+      // (no head side): the head count pipeline finds no match and, under
+      // set -euo pipefail, the assignment aborts the gate with no verdict —
+      // the later log's valid shape-1 RED is never checked. A no-match must
+      // yield empty evidence, and the gate must keep checking later logs.
+      final base = _run(root, ['git', 'rev-parse', 'HEAD']);
+      final head = commit({
+        'zorphy/lib/src/placeholder.dart':
+            '// partitioned into parts, pure move\n',
+        'specs/142-v3-0-0-refactor/tdd/cycle-log.md':
+            _detectionNeutralBaseOnlyRed,
+        'zorphy/specs/1399-x/tdd/cycle-log.md': _shape1RedZorphySpecsCycleLog,
+      }, 'refactor: partition, base-only neutral log plus a valid RED log');
+
+      final result = runGate(base, head);
+      final out = '${result.stdout}\n${result.stderr}';
+
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            'a base-only neutral record in an earlier log must not abort the '
+            'gate — the later log carries a valid shape-1 RED and must pass:\n$out',
       );
     });
 
