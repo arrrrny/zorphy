@@ -46,15 +46,12 @@ void main() {
       // expected; the #1019 guarantee is that NOTHING else is claimed —
       // above all no `.g.dart`, which belongs to source_gen's combining
       // builder (zuraffa#2433).
-      expect(
-        zorphyBuilder(BuilderOptions.empty).buildExtensions,
-        {
-          '.dart': [
-            '.zorphy.dart',
-            for (var i = 1; i <= kMaxGroupedParts; i++) '.zorphy.part$i.dart',
-          ],
-        },
-      );
+      expect(zorphyBuilder(BuilderOptions.empty).buildExtensions, {
+        '.dart': [
+          '.zorphy.dart',
+          for (var i = 1; i <= kMaxGroupedParts; i++) '.zorphy.part$i.dart',
+        ],
+      });
     });
 
     test(

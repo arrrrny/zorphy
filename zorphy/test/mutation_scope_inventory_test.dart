@@ -125,7 +125,24 @@ const int mutationBacklogBudget = 0;
 // (128 + the three new parts). Raised with this written reason per AGENTS.md
 // rule 7 and the #1581/#1647 split precedent; the ratchet walks it back down
 // as the three parts are swept clean.
-const int mutationUngradedBudget = 124;
+//
+// 131 -> 132 on the #1730 grouped-parts merge (2027-01-01): the split out of
+// `shared_part_builder/builder_core_build.dart` adds one new scoped source
+// (`shared_part_builder/grouped_parts.dart`, 35 measured mutants recorded in
+// mutation-weights.txt) that no sweep has graded yet. A census on the merged
+// tree measured 132 ungraded (131 + the new part). Raised with this written
+// reason per AGENTS.md rule 7 and the #1581/#1647 split precedent, by the
+// base-green repair for the #1730 merge; the ratchet walks it back down once
+// the part is swept.
+//
+// 132 -> 129 on the #1743 ratchet merge resolution (2027-01-01): the ratchet
+// batch appended three swept rows the master ledger did not carry
+// (`contract_test_ast_emitter/union_group.dart`,
+// `emission/polymorphic_patch_emitter/member_stage_apply.dart`,
+// `migration/v3_codemod/codemod_ast.dart`). A census on the merged tree
+// measured 129 ungraded (132 - 3). Lowered with this written reason per
+// AGENTS.md rule 7; the ratchet walks it back down as it grades more.
+const int mutationUngradedBudget = 129;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

@@ -26,6 +26,8 @@ import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 import '../../support/flat_source.dart';
 
+import 'package:zorphy/src/emission/emission_name_helpers.dart';
+
 const _annotationImport =
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n";
 
@@ -194,16 +196,93 @@ String _compose(PolymorphicIr ir) =>
     '${ZorphyEmitter().emitSpecs(_usedBoundaryHelpers(ir))}\n\n'
     '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
 
+/// The full per-node field payload (own + inherited, type parameters rebound
+/// into the receiving scope) keyed by [nodeMapKey] — the same map the real
+/// composer builds (`ArchetypeComposer._payloads`), so the helper selection
+/// sees the true shapes.
+Map<String, List<BoundaryField>> _payloads(PolymorphicIr ir) {
+  final result = <String, List<BoundaryField>>{};
+  for (final node in ir.nodes.values) {
+    final nodeParameters = PolymorphicClassEmitter.bareParameterNames(
+      node.typeParameters,
+    );
+    final seen = <String>{};
+    final payload = <BoundaryField>[];
+    for (final owner in <ZorphyNodeIr>[node, ...node.superTypes]) {
+      final ownerParameters = PolymorphicClassEmitter.bareParameterNames(
+        owner.typeParameters,
+      );
+      for (final field in owner.fields) {
+        if (node.isComputedMember(field.name)) continue;
+        if (seen.add(field.name)) {
+          payload.add(
+            BoundaryField(
+              name: field.name,
+              type: PolymorphicClassEmitter.substituteTypeParameters(
+                field.emitsQuestionMark ? '${field.type}?' : field.type,
+                ownerParameters,
+                nodeParameters,
+              ),
+              isEnum: field.isEnum,
+              enumElementTypes: field.enumElementTypes,
+              enumWireTypes: field.enumWireTypes,
+              wireElementTypes: field.wireElementTypes,
+              wireInterfaceCodecs: field.wireInterfaceCodecs,
+              wireName: field.wireName,
+              ignore: field.isIgnored,
+              includeIfNull: field.includeIfNull,
+              unknownEnumValue: field.unknownEnumValue,
+              defaultValue: PolymorphicClassEmitter.portableConstructorDefault(
+                field.constructorDefault,
+                selfLowered: node.cleanName,
+                staticMemberNames: field.staticMemberNames,
+              ),
+            ),
+          );
+        }
+      }
+    }
+    result[nodeMapKey(node)] = payload;
+  }
+  return result;
+}
+
+/// The composed surface using the IR-AWARE helper set the real generator emits
+/// (#223 `usedHelperSpecs`), instead of the full `helperSpecs` that also emits
+/// helpers the fixture does not reference — an unused helper is an
+/// `unused_element` under `dart analyze --fatal-infos` and fails the analyze
+/// clean check (the #1400 regression the full set used to trip on).
+String _composeUsed(PolymorphicIr ir) {
+  final used = BoundaryCodecEmitter.usedHelperSpecs(
+    ir.nodes.values.toList(),
+    _payloads(ir),
+    additionalNodes: ir.nodes.values.map((n) => n.qualifiedName).toSet(),
+    noWidenClassNames: {
+      for (final node in ir.nodes.values)
+        if (node.archetype == ArchetypeKind.intent) node.className,
+    },
+  );
+  return '${IntentEmitter().emitIntents(ir)}\n\n'
+      '${ZorphyEmitter().emitSpecs(used)}\n\n'
+      '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
+}
+
 /// Writes [source]'s surface into a fresh fixture dir that analyzes it WITH the
 /// `*.zorphy.dart` exclusion removed (the PR #1391 merge-result state), and
-/// returns that dir.
-Directory _writeAnalyzeFixture(String source, PolymorphicIr ir) {
+/// returns that dir. [compose] selects the emitted surface; the analyze test
+/// passes [_composeUsed] so the fixture mirrors the real generator's helper
+/// selection (#223) rather than the full hand-composed set.
+Directory _writeAnalyzeFixture(
+  String source,
+  PolymorphicIr ir, {
+  String Function(PolymorphicIr) compose = _compose,
+}) {
   final root = _tmpRoot.absolute;
   root.createSync(recursive: true);
   final fixture = root.createTempSync('analyze_');
   File('${fixture.path}/intents.dart').writeAsStringSync(source);
   File('${fixture.path}/intents.zorphy.dart')
-      .writeAsStringSync("part of 'intents.dart';\n\n${_compose(ir)}");
+      .writeAsStringSync("part of 'intents.dart';\n\n${compose(ir)}");
   // No `exclude: lib/**/*.zorphy.dart` — the generated part is analyzed, as
   // the example is once PR #1391 drops its exclusion.
   File('${fixture.path}/analysis_options.yaml')
@@ -261,7 +340,11 @@ void main() {
       // part is clean. This is the merge-result state (PR #1391 drops the
       // example's `.zorphy.dart` exclusion).
       final ir = await _resolve(_richHierarchy);
-      final fixture = _writeAnalyzeFixture(_richHierarchy, ir);
+      final fixture = _writeAnalyzeFixture(
+        _richHierarchy,
+        ir,
+        compose: _composeUsed,
+      );
       final result = await Process.run(Platform.resolvedExecutable, [
         'analyze',
         '--fatal-infos',

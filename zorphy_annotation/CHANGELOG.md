@@ -16,6 +16,10 @@
   and their `// ignore: avoid_dynamic_calls` suppressions. Dispatch is now a
   static capability check; `avoid_dynamic_calls` stays enabled for the package.
 
+### Changed
+
+- **Equality facade partition (#1723)**: `lib/src/equality.dart` partitioned into a facade plus parts under the 160-line slice — a behavior-preserving refactor with no public API change.
+
 ## [3.11.8] - 2026-12-29
 
 ### Change

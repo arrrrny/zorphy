@@ -834,6 +834,64 @@ void main() {
       expect(_normalize(oneSpace), isNot(_normalize(twoSpaces)));
     });
   });
+
+  group('ISSUE-1734 fieldless subtype empty-apply fixture', () {
+    /// The `fieldless_patch.dart` region between [start] and [end] markers.
+    String fieldlessRegion(String start, String end) {
+      final source = File('test/runtime/fixtures/fieldless_patch.dart')
+          .readAsStringSync();
+      final from = source.indexOf(start);
+      final to = source.indexOf(end);
+      expect(from, isNot(-1), reason: 'fixture must carry $start');
+      expect(to, isNot(-1), reason: 'fixture must carry $end');
+      return source.substring(from + start.length, to).trim();
+    }
+
+    test('the fieldless fixture root patch is the exact emission', () {
+      expect(
+        _normalize(
+          fieldlessRegion(
+            '// GOLDEN-FIELDLESS-ROOT-START',
+            '// GOLDEN-FIELDLESS-ROOT-END',
+          ),
+        ),
+        _normalize(
+          const PolymorphicPatchEmitter().emitRoot(
+            rootName: 'FieldlessRoot',
+            fields: const [],
+            subtypeNames: const ['FieldlessLeaf'],
+          ),
+        ),
+        reason:
+            'the runtime suite must exercise the real emitted root patch '
+            '— regenerate test/runtime/fixtures/fieldless_patch.dart if the '
+            'emission changed on purpose',
+      );
+    });
+
+    test('the fieldless fixture leaf patch is the exact emission', () {
+      expect(
+        _normalize(
+          fieldlessRegion(
+            '// GOLDEN-FIELDLESS-LEAF-START',
+            '// GOLDEN-FIELDLESS-LEAF-END',
+          ),
+        ),
+        _normalize(
+          const PolymorphicPatchEmitter().emitSubtypePatch(
+            subtypeName: 'FieldlessLeaf',
+            rootName: 'FieldlessRoot',
+            fields: const [],
+            sharedFields: const [],
+          ),
+        ),
+        reason:
+            'the empty-fields leaf patch must be the exact emission — '
+            'regenerate test/runtime/fixtures/fieldless_patch.dart if the '
+            'emission changed on purpose',
+      );
+    });
+  });
 }
 
 /// Standalone entity carrying a field literally named `target` — the name
