@@ -394,11 +394,13 @@ Method _boundaryEnumFromWireHelper() => Method((m) {
           ),
         ]),
       ),
-      Code(
-        'return ZorphyPatchWire.enumByName<T>('
-        'values, raw, path, violations, '
-        'unknownValue: unknownValue, mode: mode);',
-      ),
+      refer('ZorphyPatchWire.enumByName<T>')
+          .call(
+            [refer('values'), refer('raw'), refer('path'), refer('violations')],
+            {'unknownValue': refer('unknownValue'), 'mode': refer('mode')},
+          )
+          .returned
+          .statement,
     ]);
 });
 

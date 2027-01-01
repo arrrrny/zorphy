@@ -101,10 +101,26 @@ Future<PolymorphicIr> _resolve(String source) async {
 /// The emitted surface composed the way the generator composes a library: the
 /// intent part plus the boundary-codec helpers and the sentinel pair the
 /// decode bodies reference.
-String _compose(PolymorphicIr ir) =>
-    '${IntentEmitter().emitIntents(ir)}\n\n'
-    '${ZorphyEmitter().emitSpecs(BoundaryCodecEmitter.helperSpecs())}\n\n'
-    '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
+///
+/// The helpers are the GENERATED subset, not `helperSpecs()`'s full set: the
+/// full set still carries the conditional `_boundaryEnumFromWire` (issue #1719,
+/// emitted only when a field declares a wire codec), and a fixture that composes
+/// it unconditionally ships that helper unreferenced — an `unused_element`
+/// under `--fatal-infos` (#1400). This mirrors `usedHelperSpecs`' `hasWireEnum`
+/// condition so the fixture matches the real composition.
+String _compose(PolymorphicIr ir) {
+  final hasWireEnum = ir.nodes.values.any(
+    (node) =>
+        node.isConcreteLeaf &&
+        node.fields.any((field) => field.enumWireTypes.isNotEmpty),
+  );
+  final helpers = BoundaryCodecEmitter.helperSpecs()
+      .where((method) => method.name != '_boundaryEnumFromWire' || hasWireEnum)
+      .toList();
+  return '${IntentEmitter().emitIntents(ir)}\n\n'
+      '${ZorphyEmitter().emitSpecs(helpers)}\n\n'
+      '${ZorphyEmitter().emitSpecs(const PolymorphicClassEmitter().sentinelDeclarations())}';
+}
 
 /// Writes [source]'s surface into a fresh fixture dir that analyzes it WITH the
 /// `*.zorphy.dart` exclusion removed (the PR #1391 merge-result state), and

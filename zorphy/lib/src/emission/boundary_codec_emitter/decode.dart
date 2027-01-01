@@ -197,6 +197,9 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         suffix: suffix,
         pathVar: 'path_$suffix',
         assign: 'decoded_$suffix.add(element_$suffix);',
+        assignExpr: refer('decoded_$suffix')
+            .property('add')
+            .call([refer('element_$suffix')]),
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
         enumWireTypes: field.enumWireTypes,
@@ -247,6 +250,13 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         assign:
             '_boundarySetAdd(decoded_$suffix, element_$suffix, '
             'path_$suffix, violations, mode == ZorphyWireMode.strict);',
+        assignExpr: refer('_boundarySetAdd').call([
+          refer('decoded_$suffix'),
+          refer('element_$suffix'),
+          refer('path_$suffix'),
+          refer('violations'),
+          refer('mode').equalTo(refer('ZorphyWireMode.strict')),
+        ]),
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
         enumWireTypes: field.enumWireTypes,
@@ -343,6 +353,13 @@ extension _BoundaryDecode on BoundaryCodecEmitter {
         assign: nonStringKey
             ? 'decoded_$suffix[$keyVar] = element_$suffix;'
             : 'decoded_$suffix[entry.key] = element_$suffix;',
+        assignExpr: nonStringKey
+            ? refer('decoded_$suffix')
+                  .index(refer(keyVar))
+                  .assign(refer('element_$suffix'))
+            : refer('decoded_$suffix')
+                  .index(refer('entry').property('key'))
+                  .assign(refer('element_$suffix')),
         typeParams: typeParams,
         enumTypes: field.enumElementTypes,
         enumWireTypes: field.enumWireTypes,
