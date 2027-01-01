@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 # Bootstrap the nested packages so the root analyze resolves them — this matches
 # a bootstrapped dev workspace and the issue's reproduction (91 issues, all in
 # scripts/emitter_smoke, on a populated workspace).
-for d in zorphy zorphy_annotation zorphy_migrator \
+for d in . zorphy zorphy_annotation zorphy_migrator \
          zorphy/example zorphy_annotation/example zorphy_migrator/example; do
   ( cd "$d" && dart pub get >/dev/null )
 done
