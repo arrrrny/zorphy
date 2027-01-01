@@ -4,6 +4,9 @@
 ../zorphy_annotation/lib/src/archetypes.dart 2
 ../zorphy_annotation/lib/src/boundary.dart 38
 ../zorphy_annotation/lib/src/equality.dart 90
+../zorphy_annotation/lib/src/equality/collections.dart 52
+../zorphy_annotation/lib/src/equality/core.dart 86
+../zorphy_annotation/lib/src/equality/hash.dart 42
 ../zorphy_annotation/lib/src/intent.dart 26
 ../zorphy_annotation/lib/src/lens.dart 0
 ../zorphy_annotation/lib/src/list_patch_delta.dart 44
@@ -50,6 +53,7 @@ lib/src/cli/commands/inspect_commands.dart 56
 lib/src/cli/commands/update_commands.dart 35
 lib/src/cli/entity_creator.dart 85
 lib/src/cli/entity_creator/creation_helpers.dart 152
+lib/src/cli/entity_creator/entity_generation.dart 18
 lib/src/cli/entity_creator/enum_helpers.dart 8
 lib/src/cli/entity_creator/field_helpers.dart 152
 lib/src/cli/generators/entity_template_generator.dart 25
@@ -99,6 +103,7 @@ lib/src/contract_test/zorphy_contract_extractor/variant_extraction.dart 15
 lib/src/contract_test/zorphy_contract_extractor_helpers.dart 40
 lib/src/contract_test/zorphy_contract_spec.dart 1
 lib/src/contract_test/zorphy_contract_test_builder.dart 25
+lib/src/emission/archetype_composer.dart 12
 lib/src/emission/archetype_composer/class_fragments.dart 22
 lib/src/emission/archetype_composer/compose_stages.dart 30
 lib/src/emission/archetype_composer/compose_tail.dart 10
@@ -106,6 +111,7 @@ lib/src/emission/archetype_composer/node_helpers.dart 48
 lib/src/emission/archetype_composer/patch_surface.dart 10
 lib/src/emission/archetype_composer/payload_helpers.dart 4
 lib/src/emission/archetype_composer/walk_helpers.dart 20
+lib/src/emission/boundary_codec_emitter.dart 65
 lib/src/emission/boundary_codec_emitter/boundary_field.dart 2
 lib/src/emission/boundary_codec_emitter/classify.dart 44
 lib/src/emission/boundary_codec_emitter/decode.dart 26
@@ -118,6 +124,7 @@ lib/src/emission/boundary_codec_emitter/helper_specs.dart 16
 lib/src/emission/boundary_codec_emitter/private_helpers.dart 17
 lib/src/emission/boundary_codec_emitter/read_field.dart 42
 lib/src/emission/boundary_codec_emitter/towire_body.dart 26
+lib/src/emission/construct_mode.dart 8
 lib/src/emission/emission_name_helpers.dart 0
 lib/src/emission/emitter.dart 12
 lib/src/emission/entity_descriptor_generator.dart 6
@@ -130,6 +137,7 @@ lib/src/emission/entity_descriptor_generator/sections_a.dart 17
 lib/src/emission/entity_descriptor_generator/sections_b.dart 18
 lib/src/emission/entity_descriptor_generator/statics.dart 5
 lib/src/emission/entity_descriptor_generator/type_helpers.dart 16
+lib/src/emission/entity_fields_generator.dart 32
 lib/src/emission/entity_fields_generator/entity_fields_generator_internal.dart 6
 lib/src/emission/intent_emitter.dart 20
 lib/src/emission/intent_emitter/class_members.dart 11
@@ -139,13 +147,16 @@ lib/src/emission/intent_emitter/decode.dart 19
 lib/src/emission/intent_emitter/descriptor.dart 12
 lib/src/emission/intent_emitter/payload_helpers.dart 14
 lib/src/emission/intent_emitter/type_helpers.dart 7
+lib/src/emission/json_pointer_emitter.dart 18
 lib/src/emission/json_pointer_emitter_internal.dart 17
+lib/src/emission/json_pointer_resolution.dart 39
 lib/src/emission/mock_fixture_emitter/class_spec.dart 31
 lib/src/emission/mock_fixture_emitter/collection_seeds.dart 27
 lib/src/emission/mock_fixture_emitter/default_seeds.dart 77
 lib/src/emission/mock_fixture_emitter/fixture_helpers.dart 88
 lib/src/emission/mock_fixture_emitter/seed_helpers.dart 24
 lib/src/emission/mock_fixture_emitter/type_fit.dart 35
+lib/src/emission/polymorphic_class_emitter.dart 52
 lib/src/emission/polymorphic_class_emitter/class_constants.dart 0
 lib/src/emission/polymorphic_class_emitter/class_constructors.dart 70
 lib/src/emission/polymorphic_class_emitter/class_emit_stage.dart 27
@@ -163,6 +174,8 @@ lib/src/emission/polymorphic_class_emitter/variant_fields.dart 21
 lib/src/emission/polymorphic_class_emitter/variant_rewriter.dart 61
 lib/src/emission/polymorphic_class_emitter/variant_scanner.dart 49
 lib/src/emission/polymorphic_class_emitter/variant_source_scan.dart 120
+lib/src/emission/polymorphic_matcher_emitter.dart 26
+lib/src/emission/polymorphic_morphing_emitter.dart 43
 lib/src/emission/polymorphic_patch_emitter.dart 0
 lib/src/emission/polymorphic_patch_emitter/class_builders.dart 15
 lib/src/emission/polymorphic_patch_emitter/emit_stage.dart 14
@@ -174,6 +187,7 @@ lib/src/emission/polymorphic_patch_emitter/subtype_stage.dart 10
 lib/src/emission/polymorphic_patch_emitter/wire_stage.dart 43
 lib/src/emission/polymorphic_patch_emitter/wire_stage_encode.dart 113
 lib/src/emission/wire_codec_table_emitter.dart 3
+lib/src/emission/wire_emission_helpers.dart 6
 lib/src/emission/wire_kind.dart 5
 lib/src/helpers.dart 14
 lib/src/helpers/enum_names.dart 3
@@ -238,22 +252,11 @@ lib/src/shared_part_builder/grouped_parts.dart 35
 lib/src/shared_part_builder_emission.dart 11
 lib/src/utils/naming_utils.dart 25
 lib/src/utils/string_utils.dart 29
+lib/src/validator_principal_key.dart 35
 lib/src/version.dart 0
 lib/validator.dart 71
 lib/zorphy.dart 0
 lib/zorphy_cli.dart 0
-lib/src/cli/entity_creator/entity_generation.dart 18
-lib/src/emission/boundary_codec_emitter.dart 65
-lib/src/emission/construct_mode.dart 8
-lib/src/emission/entity_fields_generator.dart 32
-lib/src/emission/json_pointer_emitter.dart 18
-lib/src/emission/json_pointer_resolution.dart 39
-lib/src/emission/polymorphic_class_emitter.dart 52
-lib/src/emission/polymorphic_matcher_emitter.dart 26
-lib/src/emission/polymorphic_morphing_emitter.dart 43
-lib/src/emission/wire_emission_helpers.dart 6
-lib/src/validator_principal_key.dart 35
-
 # mutant-line ../zorphy_annotation/lib/src/archetype_bases.dart 65 1
 # mutant-line ../zorphy_annotation/lib/src/archetype_bases.dart 91 6
 # mutant-line ../zorphy_annotation/lib/src/archetype_bases.dart 93 1
@@ -8204,7 +8207,6 @@ lib/src/validator_principal_key.dart 35
 # mutant-span lib/src/shared_part_builder/builder_core_graph.dart 366 366
 # mutant-span lib/src/shared_part_builder/builder_core_graph.dart 368 370
 # mutant-span lib/src/shared_part_builder/builder_core_graph.dart 370 370
-
 # mutant-line lib/src/cli/entity_creator/entity_generation.dart 30 1
 # mutant-line lib/src/cli/entity_creator/entity_generation.dart 32 7
 # mutant-line lib/src/cli/entity_creator/entity_generation.dart 35 1
@@ -8535,8 +8537,6 @@ lib/src/validator_principal_key.dart 35
 # mutant-span lib/src/validator_principal_key.dart 164 166
 # mutant-span lib/src/validator_principal_key.dart 165 166
 # mutant-span lib/src/validator_principal_key.dart 166 166
-# Mutant-mass weights for zmutation_gate
-# <repo-relative path> <mutant count>
 # mutant-line lib/src/shared_part_builder/grouped_parts.dart 13 1
 # mutant-line lib/src/shared_part_builder/grouped_parts.dart 18 1
 # mutant-line lib/src/shared_part_builder/grouped_parts.dart 25 1
