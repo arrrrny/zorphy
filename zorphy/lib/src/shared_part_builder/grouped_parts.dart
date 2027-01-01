@@ -126,6 +126,18 @@ GroupedPartsPlan planGroupedParts({
     for (final key in families.keys.toList()..sort()) families[key]!,
   ];
 
+  // F1: the split trigger is a sealed FAMILY over the cap, not the total.
+  // When no bucket exceeds it the plan holds ONE part (the whole output) and
+  // the caller writes the single colocated part unchanged — never a grouped
+  // split of a total that no single family crosses, which would fail closed on
+  // an un-migrated library that previously emitted one part.
+  final anyBucketOverCap = buckets.any(
+    (bucket) => _lines(bucket.join('\n\n')) > threshold,
+  );
+  if (!anyBucketOverCap) {
+    return GroupedPartsPlan([GroupedPart(1, buckets.join('\n\n'))]);
+  }
+
   final parts = <String>[];
   var current = <String>[];
   void flushCurrent() {
@@ -166,8 +178,8 @@ GroupedPartsPlan planGroupedParts({
 }
 
 /// The per-node helper name suffixes the emitter adds (`<Name>MockData`,
-/// `<Name>Lenses`, `<Name>Patch`, `_<Name>Descriptor`), aliased back to [cleanName]
-/// so a family's helpers travel with it.
+/// `<Name>Lenses`, `<Name>Patch`, `<Name>Descriptor`, `_<Name>Descriptor`),
+/// aliased back to [cleanName] so a family's helpers travel with it.
 List<String> _helperAliases(String cleanName) => [
   '${cleanName}MockData',
   '${cleanName}Lenses',

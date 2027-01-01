@@ -29,8 +29,9 @@ Builder zorphyBuilder(BuilderOptions options) {
 /// Every emitted class is routed through the registry's typed hooks and the
 /// registry's required imports are validated against the owning library; an
 /// empty registry produces byte-identical output to [zorphyBuilder].
-/// Non-empty [BuilderOptions.config] is still rejected — plugins are supplied
-/// as the registry argument, not build options.
+/// Unknown option keys are rejected; the supported `grouped_part_threshold`
+/// option is accepted — plugins are supplied as the registry argument, not
+/// build options.
 Builder zorphyBuilderWithPlugins(
   PluginRegistry registry,
   BuilderOptions options,

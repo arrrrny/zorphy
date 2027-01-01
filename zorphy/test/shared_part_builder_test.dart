@@ -24,6 +24,34 @@ import 'package:zorphy/src/shared_part_builder.dart';
 
 import 'support/shared_part_builder_harness.dart';
 
+/// One large sealed family (14 leaves) declaring grouped parts — the
+/// entrypoint forwarding test builds this at a low threshold.
+String _groupedLargeSource() {
+  final b = StringBuffer()
+    ..write("import 'package:zorphy_annotation/zorphy_annotation.dart';\n");
+  for (var i = 1; i <= 60; i++) {
+    b.writeln("part 'nodes.zorphy.part$i.dart';");
+  }
+  b.write(r'''
+@ZorphyValue()
+sealed class $BigNode {
+  String get id;
+}
+''');
+  for (var i = 0; i < 14; i++) {
+    final leaf = '\$BigLeaf${i.toString().padLeft(3, '0')}';
+    b.writeln(
+      '@ZorphyValue()\n'
+      'final class $leaf implements \$BigNode {\n'
+      '  $leaf({required this.id});\n'
+      '  @override\n'
+      '  final String id;\n'
+      '}\n',
+    );
+  }
+  return b.toString();
+}
+
 void main() {
   late Directory tempDir;
 
@@ -892,5 +920,85 @@ void main() {
         isNull,
       );
     });
+  });
+
+  group('groupedPartThresholdFromOptions (#1730)', () {
+    test('absent falls back to the default threshold', () {
+      expect(
+        groupedPartThresholdFromOptions(BuilderOptions.empty),
+        kDefaultGroupedPartThreshold,
+      );
+    });
+    test('parses an integer string and trims whitespace', () {
+      expect(
+        groupedPartThresholdFromOptions(
+          BuilderOptions({'grouped_part_threshold': ' 42 '}),
+        ),
+        42,
+      );
+    });
+    test('a non-integer string throws (fail closed, naming the key)', () {
+      expect(
+        () => groupedPartThresholdFromOptions(
+          BuilderOptions({'grouped_part_threshold': 'abc'}),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+    test('0 and negatives disable grouping', () {
+      expect(
+        groupedPartThresholdFromOptions(
+          BuilderOptions({'grouped_part_threshold': 0}),
+        ),
+        0,
+      );
+      expect(
+        groupedPartThresholdFromOptions(
+          BuilderOptions({'grouped_part_threshold': -5}),
+        ),
+        -5,
+      );
+    });
+  });
+
+  group('zorphySharedPartBuilder forwards the threshold (#1730)', () {
+    test(
+      'a low threshold emits grouped parts through the entrypoint',
+      () async {
+        Directory('${tempDir.path}/lib').createSync(recursive: true);
+        write('lib/nodes.dart', _groupedLargeSource());
+        for (var i = 1; i <= 60; i++) {
+          File('${tempDir.path}/lib/nodes.zorphy.part$i.dart')
+              .writeAsStringSync('');
+        }
+        final root = await resolveSharedPartRootResolver(
+          tempDir.path,
+          'lib/nodes.dart',
+        );
+        final buildStep = CapturingBuildStep(
+          root,
+          {'lib/nodes.dart': 'd1'},
+          inputId: AssetId('test_pkg', 'lib/nodes.dart'),
+          packageConfig: PackageConfig([
+            Package('test_pkg', Uri.directory(tempDir.path)),
+          ]),
+        );
+        await zorphySharedPartBuilder(
+          BuilderOptions({'grouped_part_threshold': 400}),
+        ).build(buildStep);
+        expect(
+          buildStep.written.keys.where((k) => k.contains('.part')),
+          isNotEmpty,
+          reason:
+              'the entrypoint did not forward the threshold to grouped output',
+        );
+        expect(
+          buildStep.written.containsKey('lib/nodes.zorphy.dart'),
+          isFalse,
+          reason:
+              'a grouped build must not also write the single colocated part',
+        );
+      },
+    );
   });
 }

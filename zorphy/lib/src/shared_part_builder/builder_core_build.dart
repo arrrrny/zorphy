@@ -1,5 +1,14 @@
 part of '../shared_part_builder.dart';
 
+/// Upper bound on grouped parts one build emits, and the number of
+/// `.zorphy.partN.dart` outputs declared in `build.yaml` `build_extensions`.
+/// build_runner's `build_extensions` is static while the part count is
+/// input-dependent, so the grouped writes are declared up to this bound and a
+/// larger plan fails closed before writing (build_runner would otherwise throw
+/// UnexpectedOutputException on an undeclared output). 64 parts x ~4000 lines
+/// is far beyond any zorphy library's generated output at any sane threshold.
+const int kMaxGroupedParts = 64;
+
 final class _CachedIr {
   const _CachedIr(this.ir, this.libraries);
 
@@ -22,9 +31,18 @@ class _ZorphySharedPartBuilder extends Builder {
     this.groupedPartThreshold = kDefaultGroupedPartThreshold,
   });
 
+  /// The build_runner outputs this builder can write: the single colocated
+  /// `.zorphy.dart` plus the grouped `.zorphy.partN.dart` up to
+  /// [kMaxGroupedParts]. Every grouped write must be a declared output —
+  /// build_runner throws `UnexpectedOutputException` otherwise (the unit-test
+  /// `CapturingBuildStep` stub does not enforce it, which is why the bug
+  /// hid from the unit suite). `build.yaml` declares the same list.
   @override
-  Map<String, List<String>> get buildExtensions => const {
-    '.dart': ['.zorphy.dart'],
+  Map<String, List<String>> get buildExtensions => {
+    '.dart': [
+      '.zorphy.dart',
+      for (var i = 1; i <= kMaxGroupedParts; i++) '.zorphy.part$i.dart',
+    ],
   };
 
   @override
@@ -283,6 +301,19 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
       );
       await buildStep.writeAsString(outputId, singleSource);
       return;
+    }
+
+    // build_runner's build_extensions is static, so the grouped writes are
+    // declared up to kMaxGroupedParts; a plan beyond that bound fails closed
+    // instead of writing an undeclared output (build_runner would throw
+    // UnexpectedOutputException).
+    if (plan.parts.length > kMaxGroupedParts) {
+      throw InvalidGenerationSourceError(
+        'The grouped plan for ${inputUri.path} needs ${plan.parts.length} parts, '
+        'above the build_runner-declared maximum of $kMaxGroupedParts. '
+        'Raise `grouped_part_threshold` (fewer, larger parts) or raise '
+        'kMaxGroupedParts in builder_core_build.dart.',
+      );
     }
 
     // Grouped: the library must declare every emitted part; an un-migrated

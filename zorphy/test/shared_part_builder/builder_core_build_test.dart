@@ -43,6 +43,44 @@ class _CountingBuildStep extends CapturingBuildStep {
   }
 }
 
+/// One large sealed family ([leaves] leaves) as library source. With [grouped]
+/// the library declares grouped part directives (1..[partCount]); otherwise the
+/// single colocated directive. Large enough to exceed a low threshold.
+String _largeFamilySource({
+  int leaves = 30,
+  bool grouped = true,
+  int partCount = 40,
+}) {
+  final b = StringBuffer()
+    ..write("import 'package:zorphy_annotation/zorphy_annotation.dart';\n");
+  if (grouped) {
+    for (var i = 1; i <= partCount; i++) {
+      b.writeln("part 'nodes.zorphy.part$i.dart';");
+    }
+  } else {
+    b.writeln("part 'nodes.zorphy.dart';");
+  }
+  b.write(r'''
+@ZorphyValue()
+sealed class $BigNode {
+  String get id;
+}
+''');
+  for (var i = 0; i < leaves; i++) {
+    final leaf = '\$BigLeaf${i.toString().padLeft(3, '0')}';
+    b.writeln(
+      '@ZorphyValue()\n'
+      'final class $leaf implements \$BigNode {\n'
+      '  $leaf({required this.id, required this.p$i});\n'
+      '  @override\n'
+      '  final String id;\n'
+      '  final int p$i;\n'
+      '}\n',
+    );
+  }
+  return b.toString();
+}
+
 void main() {
   late Directory tempDir;
 
@@ -364,6 +402,80 @@ abstract class \$Shape {
       buildStep.inputReads,
       0,
       reason: 'the AST path threw before re-reading the input (#1587)',
+    );
+  });
+
+  /// Builds [source] with [options] using an AST-carrying resolver so grouped
+  /// directive validation throws (rather than warns) on the no-AST path.
+  Future<Map<String, String>> buildGrouped(
+    String source,
+    List<String> partUris,
+    Map<String, Object?> options,
+  ) async {
+    final lib = File('${tempDir.path}/lib/nodes.dart')
+      ..createSync(recursive: true);
+    lib.writeAsStringSync(source);
+    for (final uri in partUris) {
+      File('${tempDir.path}/lib/$uri').writeAsStringSync('');
+    }
+    final root = await resolveSharedPartRootResolver(
+      tempDir.path,
+      'lib/nodes.dart',
+    );
+    final buildStep = CapturingBuildStep(
+      root,
+      {'lib/nodes.dart': 'd1'},
+      inputId: AssetId('test_pkg', 'lib/nodes.dart'),
+      packageConfig: PackageConfig([
+        Package('test_pkg', Uri.directory(tempDir.path)),
+      ]),
+    );
+    await zorphySharedPartBuilder(BuilderOptions(options)).build(buildStep);
+    return buildStep.written;
+  }
+
+  group('grouped dispatch (#1730)', () {
+    test(
+      'a family over the cap writes grouped parts, not the single part',
+      () async {
+        final written = await buildGrouped(
+          _largeFamilySource(leaves: 30, grouped: true, partCount: 100),
+          [for (var i = 1; i <= 100; i++) 'nodes.zorphy.part$i.dart'],
+          {'grouped_part_threshold': 400},
+        );
+        expect(
+          written.keys.where((k) => k.contains('.part')),
+          isNotEmpty,
+          reason: 'a family over the cap did not take the grouped path',
+        );
+        expect(
+          written.containsKey('lib/nodes.zorphy.dart'),
+          isFalse,
+          reason: 'the grouped path also wrote the single colocated part',
+        );
+      },
+    );
+  });
+
+  group('grouped directive validation (#1730)', () {
+    test(
+      'an un-migrated large family (single directive) fails closed',
+      () async {
+        await expectLater(
+          buildGrouped(
+            _largeFamilySource(leaves: 30, grouped: false),
+            ['nodes.zorphy.dart'],
+            {'grouped_part_threshold': 400},
+          ),
+          throwsA(
+            isA<InvalidGenerationSourceError>().having(
+              (e) => e.message,
+              'message',
+              contains('part'),
+            ),
+          ),
+        );
+      },
     );
   });
 }

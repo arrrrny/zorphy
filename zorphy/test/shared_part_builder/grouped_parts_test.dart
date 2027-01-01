@@ -73,6 +73,34 @@ String _singleDirectiveSource(int leafCount) => _largeHierarchySource(leafCount)
       "part 'nodes.zorphy.dart';\n",
     );
 
+/// Many small sealed hierarchies: each family is well under [_threshold] but
+/// the total generated output crosses it — the boundary F1 pins. With a single
+/// directive the pre-#1729 behavior (and the documented one) is the single
+/// colocated part; only a family over the cap may take the grouped path.
+String _manySmallFamiliesSource(int familyCount) {
+  final buffer = StringBuffer()
+    ..write("import 'package:zorphy_annotation/zorphy_annotation.dart';\n")
+    ..write("part 'nodes.zorphy.dart';\n\n");
+  for (var i = 0; i < familyCount; i++) {
+    final root = '\$Fam$i';
+    final leaf = '${root}Leaf';
+    buffer.writeln('''
+@ZorphyValue()
+sealed class $root {
+  String get id;
+}
+
+@ZorphyValue()
+final class $leaf implements $root {
+  @override
+  final String id;
+  const $leaf(this.id);
+}
+''');
+  }
+  return buffer.toString();
+}
+
 void main() {
   late Directory tempDir;
 
@@ -272,6 +300,39 @@ final class \$SmallLeaf implements \$SmallNode {
           contains('part'),
         ),
       ),
+    );
+  });
+
+  test('F1: total over cap with every family under cap still emits the single '
+      'colocated part — the split trigger is the family over the cap, not the '
+      'total', () async {
+    // 20 minimal families (each well under the 4000 default cap) whose TOTAL
+    // generated output crosses 4000. With the single directive the documented
+    // contract is the single colocated part; the buggy total-over-cap planner
+    // wrongly took the grouped path and failed closed.
+    const familyCount = 20;
+    final source = _manySmallFamiliesSource(familyCount);
+
+    // Reference: the same source with grouping disabled is the single part.
+    final singleRef = await build(source, ['nodes.zorphy.dart'], threshold: 0);
+    expect(singleRef.keys, ['lib/nodes.zorphy.dart']);
+
+    final crossed = await build(
+      source,
+      ['nodes.zorphy.dart'],
+      threshold: 4000, // default cap: every family under it, total over it
+    );
+    expect(
+      crossed.keys,
+      ['lib/nodes.zorphy.dart'],
+      reason:
+          'total-over-cap with no family over the cap must not take the '
+          'grouped path (F1 regression)',
+    );
+    expect(
+      crossed['lib/nodes.zorphy.dart'],
+      singleRef['lib/nodes.zorphy.dart'],
+      reason: 'the single output must be byte-identical to the disabled-threshold build',
     );
   });
 }
