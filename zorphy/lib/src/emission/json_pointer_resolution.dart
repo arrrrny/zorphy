@@ -24,11 +24,12 @@ extension _JsonPointerResolution on JsonPointerEmitter {
     String field,
     String type,
     String valueExpr,
-    String valueType,
-  ) {
+    String valueType, {
+    bool cast = true,
+  }) {
     final node = ir.rootFor(className) ?? _fields._nodeByName(className);
     if (node != null && node.isConcreteLeaf) {
-      return 'root.copyWith($field: ${_writeCast(valueExpr, type, valueType)})';
+      return 'root.copyWith($field: ${cast ? _writeCast(valueExpr, type, valueType) : valueExpr})';
     }
     final allLeaves = _fields._concreteLeavesBelow(className);
     if (allLeaves.isEmpty) {
@@ -54,7 +55,7 @@ extension _JsonPointerResolution on JsonPointerEmitter {
     final arms = [
       for (final leaf in leaves)
         '${leaf.cleanName} _node => '
-            '_node.copyWith($field: ${_writeCast(valueExpr, _fields._visibleFields(leaf)[field]?.type ?? type, valueType)}),',
+            '_node.copyWith($field: ${cast ? _writeCast(valueExpr, _fields._visibleFields(leaf)[field]?.type ?? type, valueType) : valueExpr}),',
     ];
     // A non-generic root also admits generic (type-parameterized) leaves that
     // [_concreteLeavesBelow] omits, and a computed leaf has no arm above, so
