@@ -13,8 +13,12 @@ final class Item {
   const Item(this.name, this.qty);
 }
 
-final Field<Item, String> name = Field<Item, String>('name', (e) => e.name);
-final Field<Item, int> qty = Field<Item, int>('qty', (e) => e.qty);
+final ZorphyDescriptorField<Item, String> name =
+    ZorphyDescriptorField<Item, String>('name', (e) => e.name);
+final ZorphyDescriptorField<Item, int> qty = ZorphyDescriptorField<Item, int>(
+  'qty',
+  (e) => e.qty,
+);
 
 final List<Item> items = [
   const Item('c', 3),

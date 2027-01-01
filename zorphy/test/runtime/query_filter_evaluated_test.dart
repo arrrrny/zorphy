@@ -10,12 +10,30 @@ typedef _Item = ({
 });
 
 void main() {
-  final name = Field<_Item, String>('name', (item) => item.name);
-  final score = Field<_Item, int>('score', (item) => item.score);
-  final tags = Field<_Item, List<String>>('tags', (item) => item.tags);
-  final note = Field<_Item, String?>('note', (item) => item.note);
-  final payload = Field<_Item, Object?>('payload', (item) => item.payload);
-  final identity = Field<dynamic, dynamic>('identity', (value) => value);
+  final name = ZorphyDescriptorField<_Item, String>(
+    'name',
+    (item) => item.name,
+  );
+  final score = ZorphyDescriptorField<_Item, int>(
+    'score',
+    (item) => item.score,
+  );
+  final tags = ZorphyDescriptorField<_Item, List<String>>(
+    'tags',
+    (item) => item.tags,
+  );
+  final note = ZorphyDescriptorField<_Item, String?>(
+    'note',
+    (item) => item.note,
+  );
+  final payload = ZorphyDescriptorField<_Item, Object?>(
+    'payload',
+    (item) => item.payload,
+  );
+  final identity = ZorphyDescriptorField<dynamic, dynamic>(
+    'identity',
+    (value) => value,
+  );
 
   const item = (
     name: 'alpha',
@@ -97,7 +115,10 @@ void main() {
   });
 
   test('comparable filters reject null, mixed, and non-comparable values', () {
-    final field = Field<Object?, Object?>('value', (value) => value);
+    final field = ZorphyDescriptorField<Object?, Object?>(
+      'value',
+      (value) => value,
+    );
     final first = Object();
     final second = Object();
     final filters = <Filter<Object?>>[
@@ -179,7 +200,7 @@ void main() {
   test('and and or short-circuit in the same order as every and any', () {
     final yes = name.eq('alpha');
     final no = name.eq('beta');
-    final unavailable = Field<_Item, String>('missing');
+    final unavailable = ZorphyDescriptorField<_Item, String>('missing');
     final throws = Eq<_Item, String>(unavailable, 'x');
 
     expect(And<_Item>([no, throws]).matches(item), isFalse);

@@ -3,7 +3,7 @@ import 'field.dart';
 
 /// Represents a sort operation on a field
 class Sort<TEntity> {
-  final Field<TEntity, Object?> field;
+  final ZorphyDescriptorField<TEntity, Object?> field;
   final bool descending;
 
   /// Creates a sort configuration for [field].
@@ -40,7 +40,8 @@ class Sort<TEntity> {
 }
 
 /// Extension methods for sorting on fields
-extension FieldSortOps<TEntity, TValue> on Field<TEntity, TValue> {
+extension FieldSortOps<TEntity, TValue>
+    on ZorphyDescriptorField<TEntity, TValue> {
   /// Builds an ascending sort for this field.
   Sort<TEntity> asc() => Sort(this, descending: false);
 

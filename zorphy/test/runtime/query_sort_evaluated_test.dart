@@ -2,7 +2,7 @@ import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 void main() {
-  final value = Field<int, Object?>('value', (item) => item);
+  final value = ZorphyDescriptorField<int, Object?>('value', (item) => item);
 
   test('constructors and field extensions preserve sort direction', () {
     expect(Sort(value).descending, isFalse);
@@ -24,7 +24,10 @@ void main() {
     expect(value.asc().compare(1, 1), 0);
     expect(value.desc().compare(1, 1), 0);
 
-    final nullable = Field<int?, Object?>('value', (item) => item);
+    final nullable = ZorphyDescriptorField<int?, Object?>(
+      'value',
+      (item) => item,
+    );
     expect(nullable.asc().compare(null, null), 0);
     expect(nullable.desc().compare(null, null), 0);
   });
@@ -37,7 +40,10 @@ void main() {
   });
 
   test('nulls sort first ascending and last descending', () {
-    final nullable = Field<int?, Object?>('value', (item) => item);
+    final nullable = ZorphyDescriptorField<int?, Object?>(
+      'value',
+      (item) => item,
+    );
 
     expect(nullable.asc().compare(null, 1), isNegative);
     expect(nullable.asc().compare(1, null), isPositive);
@@ -46,7 +52,10 @@ void main() {
   });
 
   test('non-comparable and mixed values compare as zero', () {
-    final field = Field<Object, Object?>('value', (item) => item);
+    final field = ZorphyDescriptorField<Object, Object?>(
+      'value',
+      (item) => item,
+    );
     final first = Object();
     final second = Object();
 

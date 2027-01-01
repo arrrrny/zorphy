@@ -23,7 +23,7 @@ final class _UnionRootDescriptor implements ZorphyValueDescriptor<_UnionRoot> {
   String get typeName => '_UnionRoot';
 
   @override
-  List<Field<_UnionRoot, Object?>> get fields => const [];
+  List<ZorphyDescriptorField<_UnionRoot, Object?>> get fields => const [];
 
   @override
   Map<String, Object?> toWire(_UnionRoot entity) => const {};
@@ -35,7 +35,8 @@ final class _UnionRootDescriptor implements ZorphyValueDescriptor<_UnionRoot> {
   }) => const BoundaryOk<_UnionRoot>(_UnionRoot());
 
   @override
-  Field<_UnionRoot, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<_UnionRoot, Object?>? fieldByPath(String jsonPointer) =>
+      null;
 }
 
 void main() {

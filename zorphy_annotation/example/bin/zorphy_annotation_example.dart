@@ -343,8 +343,11 @@ final class _SingleEntityDescriptor
         ZorphyKeyMapDigestible<_SampleEntity> {
   const _SingleEntityDescriptor();
 
-  static final _idField = Field<_SampleEntity, Object?>('id', (e) => e.id);
-  static final _titleField = Field<_SampleEntity, Object?>(
+  static final _idField = ZorphyDescriptorField<_SampleEntity, Object?>(
+    'id',
+    (e) => e.id,
+  );
+  static final _titleField = ZorphyDescriptorField<_SampleEntity, Object?>(
     'title',
     (e) => e.title,
   );
@@ -360,13 +363,18 @@ final class _SingleEntityDescriptor
       null;
 
   @override
-  List<Field<_SampleEntity, Object?>> get fields => [_idField, _titleField];
+  List<ZorphyDescriptorField<_SampleEntity, Object?>> get fields => [
+    _idField,
+    _titleField,
+  ];
 
   @override
-  List<Field<_SampleEntity, Object?>> get principalKeyFields => [_idField];
+  List<ZorphyDescriptorField<_SampleEntity, Object?>> get principalKeyFields =>
+      [_idField];
 
   @override
-  Field<_SampleEntity, Object?> get principalKeyField => _idField;
+  ZorphyDescriptorField<_SampleEntity, Object?> get principalKeyField =>
+      _idField;
 
   @override
   List<ZorphyIndex<_SampleEntity>> get indexes => const [
@@ -377,7 +385,9 @@ final class _SingleEntityDescriptor
   Object principalKeyOf(_SampleEntity entity) => entity.id;
 
   @override
-  Field<_SampleEntity, Object?>? fieldByPath(String jsonPointer) {
+  ZorphyDescriptorField<_SampleEntity, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
     final normalized = jsonPointer.startsWith('/')
         ? jsonPointer.substring(1)
         : jsonPointer;
@@ -501,11 +511,11 @@ final class _CompositeDescriptor
     implements ZorphyCompositeKeyDigestible<_CompositeEntity, _CompositeKey> {
   const _CompositeDescriptor();
 
-  static final _tenantField = Field<_CompositeEntity, Object?>(
+  static final _tenantField = ZorphyDescriptorField<_CompositeEntity, Object?>(
     'tenant',
     (e) => e.tenant,
   );
-  static final _codeField = Field<_CompositeEntity, Object?>(
+  static final _codeField = ZorphyDescriptorField<_CompositeEntity, Object?>(
     'code',
     (e) => e.code,
   );
@@ -521,22 +531,22 @@ final class _CompositeDescriptor
       null;
 
   @override
-  List<Field<_CompositeEntity, Object?>> get fields => [
+  List<ZorphyDescriptorField<_CompositeEntity, Object?>> get fields => [
     _tenantField,
     _codeField,
   ];
 
   @override
-  List<Field<_CompositeEntity, Object?>> get principalKeyFields => [
-    _tenantField,
-    _codeField,
-  ];
+  List<ZorphyDescriptorField<_CompositeEntity, Object?>>
+  get principalKeyFields => [_tenantField, _codeField];
 
   @override
   List<ZorphyIndex<_CompositeEntity>> get indexes => const [];
 
   @override
-  Field<_CompositeEntity, Object?>? fieldByPath(String jsonPointer) => null;
+  ZorphyDescriptorField<_CompositeEntity, Object?>? fieldByPath(
+    String jsonPointer,
+  ) => null;
 
   @override
   Map<String, Object?> toWire(_CompositeEntity entity) => {
@@ -660,13 +670,14 @@ final class _SampleValueDescriptor
   String get typeName => 'SampleValue';
 
   @override
-  List<Field<_SampleValue, Object?>> get fields => [
-    Field<_SampleValue, Object?>('label', (v) => v.label),
+  List<ZorphyDescriptorField<_SampleValue, Object?>> get fields => [
+    ZorphyDescriptorField<_SampleValue, Object?>('label', (v) => v.label),
   ];
 
   @override
-  Field<_SampleValue, Object?>? fieldByPath(String jsonPointer) =>
-      jsonPointer == '/label' || jsonPointer == 'label' ? fields.first : null;
+  ZorphyDescriptorField<_SampleValue, Object?>? fieldByPath(
+    String jsonPointer,
+  ) => jsonPointer == '/label' || jsonPointer == 'label' ? fields.first : null;
 
   @override
   Map<String, Object?> toWire(_SampleValue entity) => {'label': entity.label};
@@ -1128,12 +1139,30 @@ void _runReq06() {
     ),
   ];
 
-  final title = Field<_SampleEntity, String>('title', (e) => e.title);
-  final note = Field<_SampleEntity, String?>('note', (e) => e.note);
-  final count = Field<_SampleEntity, int>('count', (e) => e.count);
-  final tags = Field<_SampleEntity, List<String>>('tags', (e) => e.tags);
-  final child = Field<_SampleEntity, _SampleValue>('child', (e) => e.child);
-  final childLabel = Field<_SampleValue, String>('label', (v) => v.label);
+  final title = ZorphyDescriptorField<_SampleEntity, String>(
+    'title',
+    (e) => e.title,
+  );
+  final note = ZorphyDescriptorField<_SampleEntity, String?>(
+    'note',
+    (e) => e.note,
+  );
+  final count = ZorphyDescriptorField<_SampleEntity, int>(
+    'count',
+    (e) => e.count,
+  );
+  final tags = ZorphyDescriptorField<_SampleEntity, List<String>>(
+    'tags',
+    (e) => e.tags,
+  );
+  final child = ZorphyDescriptorField<_SampleEntity, _SampleValue>(
+    'child',
+    (e) => e.child,
+  );
+  final childLabel = ZorphyDescriptorField<_SampleValue, String>(
+    'label',
+    (v) => v.label,
+  );
 
   _expect(
     items.filter(const AlwaysMatch<_SampleEntity>()).length == 3,
