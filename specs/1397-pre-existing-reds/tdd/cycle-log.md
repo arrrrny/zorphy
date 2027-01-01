@@ -1113,3 +1113,66 @@ $ cd zorphy && dart test -j 2 test/release/wire_capability_matrix_test.dart --na
 $ cd zorphy && dart analyze --fatal-warnings
 6 issues found.  (exit 0 — info only)
 ```
+
+
+## 18. PRISTINE BASE GREEN repair (task 2b9c8c65): restore the #1580 raw-Code ratchet and #1400 analyzer-clean composition after #1719
+
+Master's post-merge `Dart CI` run on `4b0cfba2` (merge of #1722/#1721) was red
+with two failing `zorphy` tests, blocking every open PR:
+
+- `test/emission/raw_code_ratchet_test.dart` — the #1719 wire-aware enum
+  boundary codecs added six raw `Code(` templates (2 in
+  `decode_collections.dart`, 4 in `helper_specs.dart`), raising the emission
+  tree total from 267 to 273, above the committed 270 ratchet ceiling.
+- `test/emission/intent_emitter/decode_test.dart` (#1400) — the composed
+  generated part analyzed under `--fatal-infos` reported
+  `unused_element` for `_boundaryEnumFromWire`, because the rich fixture in
+  that test references every helper in `helperSpecs()` and #1719 added the new
+  helper to the full set without a wire-codec enum field in the fixture.
+
+Fix (behavior-preserving): dedupe the enum-element branch in
+`decode_collections.dart` into one shared `Code` pair, build the
+`_boundaryEnumFromWire` helper body through typed code_builder AST (`Try`,
+`Catch`, `InvokeExpression` with type arguments) instead of raw `Code(`, and
+extend the #1400 rich fixture with a `WireKw` enum (`fromWire` + `toWire`) so
+`_boundaryEnumFromWire` is referenced. Paired tests in
+`decode_collections_test.dart` and `helper_specs_test.dart` pin the wire-codec
+element decode and the emitted helper shape.
+
+**RED evidence** (on unmodified `origin/master` `4b0cfba2`):
+
+```
+$ cd zorphy && dart test -j 2 test/emission/raw_code_ratchet_test.dart test/emission/intent_emitter/decode_test.dart
+00:00 +1 -1: test/emission/raw_code_ratchet_test.dart: raw Code( ratchet (#1580) emission tree raw Code( count is ratcheted (<= baseline) [E]
+  Expected: a value less than or equal to <270>
+    Actual: <273>
+→ 00:10 +4 -2: test/emission/intent_emitter/decode_test.dart: #1400 — the descriptorFor dispatch path declares no dead helper the generated dispatch part analyzes clean under --fatal-infos with the exclusion removed [E]
+  warning - intents.zorphy.dart:930:4 - The declaration '_boundaryEnumFromWire' isn't referenced. Try removing the declaration of '_boundaryEnumFromWire'. - unused_element
+→ 00:13 +6 -2: Some tests failed.
+```
+
+**GREEN evidence** (after the fix):
+
+```
+$ cd zorphy && dart test -j 2 test/emission/raw_code_ratchet_test.dart test/emission/intent_emitter/decode_test.dart
+→ 00:09 +8: All tests passed!
+```
+
+**What changed:**
+
+- `zorphy/lib/src/emission/boundary_codec_emitter/decode_collections.dart` —
+  one shared `Code` pair for the enum element decode, choosing
+  `_boundaryEnumFromWire<T>` vs `ZorphyPatchWire.enumByName<T>` as the call
+  string (emitted output unchanged).
+- `zorphy/lib/src/emission/boundary_codec_emitter/helper_specs.dart` —
+  `_boundaryEnumFromWireHelper` body via typed `Try`/`Catch` and
+  `ZorphyPatchWire.enumByName<T>` invocation (raw `Code(` at the two
+  `Parameter.defaultTo` values remains, as the API-irreducible shape).
+- `zorphy/test/emission/intent_emitter/decode_test.dart` — `_richHierarchy`
+  gains the `WireKw` wire-codec enum field (`lang`), so the full helper set
+  composition references `_boundaryEnumFromWire`.
+- `zorphy/test/emission/boundary_codec_emitter/decode_collections_test.dart` —
+  pins `_boundaryEnumFromWire<ProbeTier>` for wire-codec enum elements and
+  `enumByName` for plain enums.
+- `zorphy/test/emission/boundary_codec_emitter/helper_specs_test.dart` — pins
+  the emitted `_boundaryEnumFromWire` parse/try-catch/fallback shape.

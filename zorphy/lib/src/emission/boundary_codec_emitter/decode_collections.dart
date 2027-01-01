@@ -212,31 +212,22 @@ extension _BoundaryDecodeCollections on BoundaryCodecEmitter {
         // is not a valid `T extends Enum` type argument nor a `.values`
         // receiver, so `List<T?>` / `Map<K, T?>` must not emit `T?`. For a
         // non-nullable enum the two are identical, so behavior is unchanged.
-        if (enumWireTypes.contains(_stripNullable(staticElementType))) {
-          body = [
-            Code(
-              '    final $variable = '
-              '_boundaryEnumFromWire<$staticElementType>('
-              '$staticElementType.values, $element, '
-              '(v) => $staticElementType.fromWire(v), $pathVar, '
-              'violations, '
-              '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
-              'mode: mode);',
-            ),
-            Code('    if ($variable != null) { $assign }'),
-          ];
-        } else {
-          body = [
-            Code(
-              '    final $variable = '
-              'ZorphyPatchWire.enumByName<$staticElementType>('
-              '$staticElementType.values, $element, $pathVar, violations, '
-              '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
-              'mode: mode);',
-            ),
-            Code('    if ($variable != null) { $assign }'),
-          ];
-        }
+        final enumDecode =
+            enumWireTypes.contains(_stripNullable(staticElementType))
+            ? '_boundaryEnumFromWire<$staticElementType>('
+                  '$staticElementType.values, $element, '
+                  '(v) => $staticElementType.fromWire(v), $pathVar, '
+                  'violations, '
+                  '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
+                  'mode: mode)'
+            : 'ZorphyPatchWire.enumByName<$staticElementType>('
+                  '$staticElementType.values, $element, $pathVar, violations, '
+                  '${_enumByNameArgs(unknownEnumValue, staticElementType)}'
+                  'mode: mode)';
+        body = [
+          Code('    final $variable = $enumDecode;'),
+          Code('    if ($variable != null) { $assign }'),
+        ];
     }
 
     // A nullable element/value type accepts a wire `null` as a genuine
