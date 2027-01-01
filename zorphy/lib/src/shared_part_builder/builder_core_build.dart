@@ -12,7 +12,15 @@ class _ZorphySharedPartBuilder extends Builder {
   /// for the plain emission (the default — `zorphyBuilder`).
   final PluginRegistry? registry;
 
-  _ZorphySharedPartBuilder({this.registry});
+  /// Max lines per grouped part / the split trigger; `<= 0` disables grouping
+  /// and always writes the single colocated part (issue #1729). Resolved from
+  /// the builder options by `zorphySharedPartBuilder`.
+  final int groupedPartThreshold;
+
+  _ZorphySharedPartBuilder({
+    this.registry,
+    this.groupedPartThreshold = kDefaultGroupedPartThreshold,
+  });
 
   @override
   Map<String, List<String>> get buildExtensions => const {
@@ -205,14 +213,6 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
       // propagates (fail loudly).
       compilationUnit = null;
     }
-    await _validatePartDirective(
-      buildStep,
-      outputId,
-      compilationUnit,
-      inputUri,
-      expectedPartUri,
-    );
-
     // Pin the format width in the emitted file itself (#585). The builder
     // formats at the default width (80); a consumer whose formatter config
     // sets `page_width: 120` would otherwise re-wrap generated signatures on
@@ -235,15 +235,86 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
     // hardcoded latest would emit bytes the consumer's own `dart format`
     // re-formats. Falling back to latest only when the lookup fails mirrors
     // dart_style's own CLI resolution.
-    final source = _format(
+    // The single colocated part — today's exact output; when no sealed family
+    // exceeds the grouped-part threshold this is written byte-for-byte as-is
+    // (issue #1729 AC2) and is also the surface the grouped parts partition.
+    final singleSource = _format(
       '$partOf${_withLintHeader(output)}',
       languageVersion: languageVersion,
       trailingCommas: trailingCommas,
     );
-    // #1587: the part-directive check ran before the source was assembled
-    // (above) — it throws when the AST is available and the part is missing,
-    // and warns when it is not — so the emitted part is now written.
-    await buildStep.writeAsString(outputId, source);
+
+    if (groupedPartThreshold <= 0) {
+      // Grouping disabled: today's single-part behavior, byte-identical.
+      await _validatePartDirective(
+        buildStep,
+        outputId,
+        compilationUnit,
+        inputUri,
+        expectedPartUri,
+      );
+      await buildStep.writeAsString(outputId, singleSource);
+      return;
+    }
+
+    // #1729: split the composed part into grouped per-family files when a
+    // sealed family exceeds the threshold. The plan slices the exact single
+    // output assembled above, so partitioning cannot change the surface.
+    final localNodes = resolvedIr.nodes.values
+        .where((node) => localNames.contains(node.qualifiedName))
+        .toList();
+    final plan = planGroupedParts(
+      formattedSingleOutput: singleSource,
+      localNodes: localNodes,
+      // Reserve the per-part header so the assembled, re-formatted part file
+      // stays within the configured cap (#1729).
+      threshold: groupedPartThreshold - kGroupedPartHeaderReserveLines < 1
+          ? 1
+          : groupedPartThreshold - kGroupedPartHeaderReserveLines,
+    );
+    if (!plan.isSplit) {
+      // No family over the cap: today's single colocated part, unchanged.
+      await _validatePartDirective(
+        buildStep,
+        outputId,
+        compilationUnit,
+        inputUri,
+        expectedPartUri,
+      );
+      await buildStep.writeAsString(outputId, singleSource);
+      return;
+    }
+
+    // Grouped: the library must declare every emitted part; an un-migrated
+    // library (still only the single directive) fails closed with guidance
+    // rather than emitting orphans (issue #1729 AC1 + the #1490 no-orphan
+    // guard).
+    final baseName = libraryFileName.substring(
+      0,
+      libraryFileName.lastIndexOf('.'),
+    );
+    final partUris = [
+      for (final part in plan.parts) '$baseName.zorphy.part${part.index}.dart',
+    ];
+    await _validateGroupedPartDirectives(
+      buildStep,
+      partUris,
+      compilationUnit,
+      inputUri,
+    );
+    for (final part in plan.parts) {
+      final partFileName = '$baseName.zorphy.part${part.index}.dart';
+      final partId = AssetId(
+        buildStep.inputId.package,
+        p.join(p.dirname(buildStep.inputId.path), partFileName),
+      );
+      final partSource = _format(
+        '$partOf${_withLintHeader(part.declarations)}',
+        languageVersion: languageVersion,
+        trailingCommas: trailingCommas,
+      );
+      await buildStep.writeAsString(partId, partSource);
+    }
   }
 
   /// Ensures the input library declares a part directive for [outputId],
@@ -297,6 +368,62 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
       log.warning(
         'zorphy: input library does not declare a part for the generated '
         '$generatedName; the emitted part may be an orphan and not included.',
+      );
+    }
+  }
+
+  /// Requires the library to declare every URI in [partUris] (the grouped parts
+  /// this build is about to write). With an AST a missing directive throws —
+  /// fail closed with migration guidance, since an emitted part nothing imports
+  /// is the #1490 orphan. Without one (a resolver stub) it falls back to reading
+  /// the source and warns, keeping the no-AST harness path non-throwing.
+  Future<void> _validateGroupedPartDirectives(
+    BuildStep buildStep,
+    List<String> partUris,
+    CompilationUnit? compilationUnit,
+    Uri inputUri,
+  ) async {
+    final expectedPaths = {for (final uri in partUris) Uri.parse(uri).path};
+    if (compilationUnit != null) {
+      final declaredPaths = <String>{
+        for (final directive in compilationUnit.directives)
+          if (directive is PartDirective && directive.uri.stringValue != null)
+            Uri.parse(directive.uri.stringValue!).path,
+      };
+      final missing = [
+        for (final path in expectedPaths)
+          if (!declaredPaths.contains(path)) path,
+      ];
+      if (missing.isNotEmpty) {
+        throw InvalidGenerationSourceError(
+          'Library ${inputUri.path} is built by zorphy with grouped parts but '
+          'does not declare ${missing.join(', ')}. '
+          'Add the grouped part directives to the library — replace the single '
+          "'part <library>.zorphy.dart'; with one "
+          "'part <library>.zorphy.partN.dart'; per emitted part — or lower/"
+          'disable the split with the `grouped_part_threshold` builder option.',
+        );
+      }
+      return;
+    }
+    // No AST available (harness stub): fall back to reading the source and
+    // warn, so the no-AST path keeps its old non-throwing behavior.
+    String source;
+    try {
+      source = await buildStep.readAsString(buildStep.inputId);
+    } on Object catch (_) {
+      return;
+    }
+    if (source.isEmpty) return;
+    final missing = [
+      for (final uri in partUris)
+        if (!RegExp("part\\s+['\"]${RegExp.escape(uri)}['\"]").hasMatch(source))
+          uri,
+    ];
+    if (missing.isNotEmpty) {
+      log.warning(
+        'zorphy: library does not declare grouped part(s) '
+        '${missing.join(', ')}; the emitted parts may be orphans and not included.',
       );
     }
   }
