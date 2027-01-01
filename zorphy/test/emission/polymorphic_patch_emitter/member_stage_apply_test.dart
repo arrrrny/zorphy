@@ -9,7 +9,9 @@
 // runtime behavior of the apply stage, not a lookalike.
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy.dart';
+import 'package:zorphy/src/emission/polymorphic_patch_emitter.dart';
 
+import '../../runtime/fixtures/fieldless_patch.dart';
 import '../../runtime/fixtures/notification.dart';
 
 void main() {
@@ -56,6 +58,46 @@ void main() {
             'the covariant narrowing must reject a mismatched element instead '
             'of silently skipping it — a skipped element in a bulk update is '
             'data loss nobody sees',
+      );
+    });
+  });
+
+  group('apply — the empty-fields branch (fieldless subtype, #1734)', () {
+    test('a fieldless subtype apply returns the target unchanged', () {
+      final target = const FieldlessLeaf();
+      final result = FieldlessLeafPatch().apply(target);
+      expect(
+        identical(result, target),
+        isTrue,
+        reason:
+            'an empty-fields patch must return the identical target, not '
+            'a rebuilt copy',
+      );
+      expect(result, isA<FieldlessLeaf>());
+    });
+
+    test('a fieldless subtype emits an apply that returns target and copies '
+        'no fields', () {
+      final emitted = const PolymorphicPatchEmitter().emitSubtypePatch(
+        subtypeName: 'FieldlessLeaf',
+        rootName: 'FieldlessRoot',
+        fields: const [],
+        sharedFields: const [],
+      );
+      expect(
+        emitted,
+        contains('FieldlessLeaf apply(covariant FieldlessLeaf target)'),
+        reason: 'the fieldless subtype patch must narrow apply to its entity',
+      );
+      expect(
+        emitted,
+        contains('return target;'),
+        reason: 'the empty-fields apply must be the identity return',
+      );
+      expect(
+        emitted,
+        isNot(contains('copyWith')),
+        reason: 'the empty-fields apply must not route through copyWith',
       );
     });
   });
