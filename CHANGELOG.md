@@ -416,3 +416,18 @@ What changed:
 - Fieldless explicit subtypes emit a minimal patch class + identity `patchWith`
   (additive only).
 - Coming from freezed: use the `zorphy_migrator` codemod.
+
+## [3.11.9] - 2027-01-01
+
+- Release 3.11.9 (3.11-line backport). Publishes `zorphy_annotation`, `zorphy`,
+  `zorphy_migrator` 3.11.9 in lockstep to pub.dev, carrying the #1424 fix
+  (the #1396 dart-format canonicalization: the emitter resolves the consumer's
+  `analysis_options` in the build context via a cwd walk-up and prefers the
+  lib-relative candidate, so generated parts are `dart format`-canonical for
+  consumers like `zuraffa_ui`). Version decision: **3.11.9 patch backport** —
+  the fleet lockstep is on ^3.11.x (`zuraffa_ui` pins `zorphy ^3.11.8`), which
+  this satisfies and which unblocks `zuraffa_ui#468/#496`. Master's 4.0.0 line
+  already contains #1424 but does not satisfy ^3.11.8. The code release is on
+  the 3.11 line (tag `v3.11.9` → `ab928db9`, pub.dev 3.11.9, branch
+  `release/3.11.9`); this entry is the master-side backport record.
+  Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
