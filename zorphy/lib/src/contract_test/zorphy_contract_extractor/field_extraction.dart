@@ -304,6 +304,15 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
   }
 
   /// Every pointer `resolvePath` answers, nested records included.
+  ///
+  /// A nullable nested field is a leaf, not a descent head: the resolvePath
+  /// emitter (`JsonPointerEmitter._buildResolvePath`) excludes nullable
+  /// nested fields from descent because the composed lens would have to be
+  /// `ZorphyLens<Node, T?>` while the child resolver is
+  /// `ZorphyLens<T, …>`, and `then` requires the outer value type to equal
+  /// the child's source type. Asserting nested pointers for such a field
+  /// would pin assertions the resolver answers `null` to — so the recursion
+  /// stops at nullable fields, matching the emitter exactly.
   List<String> _pointerPaths(List<ZorphyContractFieldSpec> fields) {
     final pointers = <String>[];
     final seen = <String>{};
@@ -312,7 +321,7 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
         final path = '$prefix/${field.wireKey}';
         if (seen.add(path)) pointers.add(path);
         final nested = field.nestedVariant;
-        if (nested != null) visit(nested.fields, path);
+        if (nested != null && !field.isNullable) visit(nested.fields, path);
       }
     }
 
