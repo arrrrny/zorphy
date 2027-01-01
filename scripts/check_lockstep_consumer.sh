@@ -69,7 +69,7 @@ cat > "$WORK_DIR/bin/main.dart" <<'EOF'
 // shim's deprecation pointed at.
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-List<Field<T, Object?>> keyFieldsOf<T extends ZorphyEntityBase>(
+List<ZorphyDescriptorField<T, Object?>> keyFieldsOf<T extends ZorphyEntityBase>(
   ZorphyEntityDescriptor<T> descriptor,
 ) => descriptor.principalKeyFields;
 
