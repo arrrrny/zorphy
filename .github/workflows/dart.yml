@@ -429,6 +429,28 @@ jobs:
           echo "matrix SDK: ${{ matrix.sdk }}"
           dart --version
 
+      - name: Hold zci engine to SDK-compatible release on pre-stable legs
+        # zuraffa_ci >= 1.5.9 requires Dart >= 3.14.0, so the committed pin
+        # (^1.5.15) cannot resolve on the 3.13 legs and the job would fail at
+        # dependency resolution before any generated-code check runs. The zci
+        # engine is a dev-only CI tool, not part of the generated-code compat
+        # surface, so on the pre-stable legs it is held at the last release
+        # supporting the SDK floor (1.5.8, SDK ^3.8.0). The stable leg keeps
+        # the real ^1.5.15 pin: this step does not run there.
+        if: matrix.sdk != 'stable'
+        working-directory: zorphy_annotation
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          p = pathlib.Path("pubspec_overrides.yaml")
+          text = p.read_text()
+          if "zuraffa_ci" in text:
+              sys.exit(0)
+          marker = "dependency_overrides:\n"
+          assert marker in text, "unexpected pubspec_overrides.yaml shape"
+          p.write_text(text.replace(marker, marker + '  zuraffa_ci: ">=1.5.8 <1.5.9"\n', 1))
+          PY
+
       - name: Install dependencies (zorphy_annotation)
         # Drop the committed lock so every leg re-resolves cleanly — the repo
         # commits pubspec.lock and a lock that admits this SDK would otherwise

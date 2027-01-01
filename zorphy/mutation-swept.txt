@@ -170,3 +170,6 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
+zorphy/lib/src/shared_part_builder/builder_core_build.dart
+zorphy/lib/src/shared_part_builder/builder_core_graph.dart
+zorphy/lib/src/shared_part_builder/builder_core_support.dart
