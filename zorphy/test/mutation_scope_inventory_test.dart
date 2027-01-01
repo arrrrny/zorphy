@@ -125,7 +125,7 @@ const int mutationBacklogBudget = 0;
 // (128 + the three new parts). Raised with this written reason per AGENTS.md
 // rule 7 and the #1581/#1647 split precedent; the ratchet walks it back down
 // as the three parts are swept clean.
-const int mutationUngradedBudget = 131;
+const int mutationUngradedBudget = 124;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
