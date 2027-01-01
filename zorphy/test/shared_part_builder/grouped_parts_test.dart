@@ -50,9 +50,11 @@ sealed class \$BigNode {
 }
 ''');
   for (var i = 0; i < leafCount; i++) {
+    final leaf = '\$BigLeaf${i.toString().padLeft(3, '0')}';
     buffer.writeln('''
 @ZorphyValue()
-final class \$BigLeaf${i.toString().padLeft(3, '0')} implements \$BigNode {
+final class $leaf implements \$BigNode {
+  $leaf({required this.id, required this.payload$i, required this.count$i});
   @override
   final String id;
   final String payload$i;
