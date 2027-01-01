@@ -330,7 +330,7 @@ final class JsonPointerEmitter {
           'final ${field.name} = root.${field.name}; '
           'if (${field.name} == null) return root; '
           'if (value == null) return root; '
-          'return root.copyWith(${field.name}: nested.set(${field.name}, value)); '
+          'return ${_rebuild(className, field.name, target, 'nested.set(${field.name}, value)', target, cast: false)}; '
           '}, '
           ');',
         );

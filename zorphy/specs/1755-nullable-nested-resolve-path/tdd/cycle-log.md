@@ -84,3 +84,28 @@ itself was clean — it failed on the missing delegation before those mattered.
 
 **Sliced:** ran the two changed files' mirrors + caller/goldens + the wire
 capability matrix; full suite deferred to the merge gate (#1184).
+## Cycle 3 — RED→GREEN: correction — covariant-narrowed nullable nested arm
+
+**RED (merge task 3b601aaf-1afd-47b4-9570-8995360c31f5, post-#1758 base merge):**
+the Cycle-2 nullableNested inline arm emitted
+`root.copyWith(<field>: nested.set(<field>, value))` on the base class. For a
+covariant-narrowed nullable field (`Animal.pet` narrowed to `Dog?` on `Dog`) the
+base `Animal` has no matching `copyWith`, so `test/emission/issue_1239_...` —
+"the emitted part analyzes clean under --fatal-infos" — failed with 3 analyzer
+infos (`copyWith isn't defined for Animal`, emitted.dart:92). The non-nullable
+arm already routed the same field through `_rebuild`'s covariant leaf switch
+(the #1239 narrowed cast); the nullable arm bypassed it with a base copyWith.
+
+**GREEN (correction):**
+
+1. `zorphy/lib/src/emission/json_pointer_resolution.dart` — `_JsonPointerResolution._rebuild` gains an optional `cast` flag (default `true`; the non-nullable and flat arms keep their narrowed casts). When `false` it emits the value expression directly, relying on the implicit upcast to the leaf's nullable field type (rule 2: no `unnecessary_cast`).
+2. `zorphy/lib/src/emission/json_pointer_emitter.dart` — the nullableNested arm's setter now rebuilds through `_rebuild(..., cast: false)` with the nested write inlined, so covariant-narrowed nullable fields dispatch to the leaf like the non-nullable arm, null-safe on the nullable parent.
+
+**GREEN evidence (fixed tree, merge result b4bab1b6 + correction):**
+- `dart test -j 2 test/emission/issue_1239_lens_setter_covariant_nullable_cast_test.dart` → `All tests passed!` (incl. the clean-under-fatal-infos probe).
+- `dart test -j 2 test/emission/json_pointer_emitter_test.dart` → `All tests passed!` (31).
+- `dart test -j 2 test/contract_test/zorphy_contract_extractor/field_extraction_test.dart` → `All tests passed!` (19).
+- `dart analyze --fatal-infos` on both changed lib files → `No issues found!`
+- `dart format --output=none --set-exit-if-changed` on both → clean (0 changed).
+
+**Sliced:** the two changed files' mirrors + the #1239 regression + the contract extractor; full suite deferred to the merge gate (#1184).
