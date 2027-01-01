@@ -24,6 +24,7 @@ import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
 import '../../support/flat_source.dart';
+
 import 'package:zorphy/src/emission/emission_name_helpers.dart';
 
 const _annotationImport =
@@ -251,7 +252,11 @@ void main() {
       // part is clean. This is the merge-result state (PR #1391 drops the
       // example's `.zorphy.dart` exclusion).
       final ir = await _resolve(_richHierarchy);
-      final fixture = _writeAnalyzeFixture(_richHierarchy, ir, compose: _composeUsed);
+      final fixture = _writeAnalyzeFixture(
+        _richHierarchy,
+        ir,
+        compose: _composeUsed,
+      );
       final result = await Process.run(Platform.resolvedExecutable, [
         'analyze',
         '--fatal-infos',

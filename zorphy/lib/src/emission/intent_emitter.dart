@@ -177,7 +177,9 @@ final class IntentEmitter {
         ..name = '_zorphyIntentIdentical'
         ..returns = refer('bool')
         ..requiredParameters.addAll([objectParam('a'), objectParam('b')])
-        ..body = Block.of([refer('identical').call([refer('a'), refer('b')]).returned.statement]);
+        ..body = Block.of([
+          refer('identical').call([refer('a'), refer('b')]).returned.statement,
+        ]);
     });
   }
 
