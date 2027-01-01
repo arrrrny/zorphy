@@ -10,11 +10,14 @@
 # (2) a behaviour-preserving mutation sweep under the unchanged-test lock,
 # (3) an analyze-based red (`dart analyze` reporting a non-zero issue count
 # before the fix — the generated code did not compile; no unchanged-test lock), or
-# (4) a detection-neutral pure move (#1727): a byte-exact reassembly that changes
-# no behaviour, recorded with a base==HEAD undetected count, paired-test green
-# and the unchanged-test lock intact. Shapes 1-3 cannot honestly accept a neutral
-# move (no failing test, no survivor drop, no analyze red), so shape 4 exists for
-# exactly that case and is scoped to lock-intact, byte-exact reassemblies only.
+# (4) a detection-neutral pure move — accepted under the unchanged-test lock
+# in two disjoint evidence levels: the strict #1727 form (a
+# `(detection-neutral pure move)` marker with a byte-exact reassembly,
+# paired-test green and a base==HEAD undetected count) or the #1725 loose form
+# (a `(detection-neutral)` / `(behaviour-preserving)` marker with equal
+# non-zero base/head counts and no head `0`). Shapes 1-3 cannot honestly
+# accept a neutral move (no failing test, no survivor drop, no analyze red),
+# so shape 4 exists for exactly that case.
 # zorphy was ~85% TDD because the discipline was opt-in and unaudited; this gate
 # makes it mechanical — CI, not memory, enforces it.
 #
@@ -481,9 +484,42 @@ while IFS= read -r log; do
     # Shape 4 — evaluated inside the selected record with an affirmative
     # reassembly; never consumes evidence from another cycle (#coderabbit
     # 5114583162/64).
-    if [ "$TESTS_LOCKED" -eq 1 ] && shape4_evidence_ok "$ADDED"; then
-        RED_FOUND=1
-        break
+    if [ "$TESTS_LOCKED" -eq 1 ]; then
+        if shape4_evidence_ok "$ADDED"; then
+            RED_FOUND=1
+            break
+        fi
+        # loose #1725 path — the marker is DISJOINT from #1727's strict block
+        # above, so a strict-marker record missing byte-exact/paired-test is NOT
+        # rescued here; the `(detection-neutral)` / `(behaviour-preserving)`
+        # markers only match the loose form and require equal non-zero base/head
+        # counts (no head `0`). Issue #1725.
+        if { grep -q -- '\*\*RED evidence (detection-neutral)' <<< "$ADDED" \
+              || grep -q -- '\*\*RED evidence (behaviour-preserving)' <<< "$ADDED"; } \
+            && grep -Eq -- 'dart run (zuraffa_)?mutation_test' <<< "$ADDED" \
+            && grep -Eq -- 'Undetected Mutations: [1-9][0-9]*' <<< "$ADDED" \
+            && ! grep -Eq -- '→ base.*→ head|→ head.*→ base' <<< "$ADDED"; then
+            # A line carrying BOTH side labels is ambiguous evidence: each
+            # side pipeline would select it and extract BOTH counts, making
+            # unequal base/head counts compare equal. Reject such a record
+            # fail-closed instead (#1726 review). A no-match on either side
+            # yields EMPTY evidence (`|| true`), never a `set -e` abort: the
+            # gate must keep checking later logs and print its verdict.
+            NB="$(
+                grep -E -- '→ base[^:]*:' <<< "$ADDED" \
+                    | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
+                    | grep -oE -- '[1-9][0-9]*' | sort -u || true
+            )"
+            NH="$(
+                grep -E -- '→ head[^:]*:' <<< "$ADDED" \
+                    | grep -oE -- 'Undetected Mutations: [1-9][0-9]*' \
+                    | grep -oE -- '[1-9][0-9]*' | sort -u || true
+            )"
+            if [ -n "$NB" ] && [ "$NB" = "$NH" ]; then
+                RED_FOUND=1
+                break
+            fi
+        fi
     fi
 done <<< "$CHANGED_LOGS"
 
@@ -514,17 +550,24 @@ if [ "$RED_FOUND" -ne 1 ]; then
     echo "       analyze ('No issues found', '0 issues') is not a red. No" >&2
     echo "       unchanged-test lock: the analyze red is about generated code" >&2
     echo "       compiling, not a weakened test." >&2
-    echo "    4. a detection-neutral pure move (#1727) — the **RED evidence" >&2
-    echo "       (detection-neutral pure move)** marker, a byte-exact reassembly" >&2
-    echo "       vs pristine, a base==HEAD undetected count (equal, not a drop)," >&2
-    echo "       a paired-test green ('All tests passed'), AND the unchanged-test" >&2
-    echo "       lock intact. Scoped to lock-intact, byte-exact reassemblies only;" >&2
-    echo "       a behaviour change still owes shapes 1-3." >&2
+    echo "    4. a detection-neutral pure move — under the unchanged-test lock in" >&2
+    echo "       two disjoint evidence levels: the strict #1727 form (the" >&2
+    echo "       **RED evidence (detection-neutral pure move)** marker, a byte-exact" >&2
+    echo "       reassembly vs pristine, a base==HEAD undetected count (equal, not" >&2
+    echo "       a drop), a paired-test green ('All tests passed'), AND the" >&2
+    echo "       unchanged-test lock intact; or the #1725 loose form (the" >&2
+    echo "       **RED evidence (detection-neutral)** or **(behaviour-preserving)**" >&2
+    echo "       marker with equal non-zero base/head counts and no head `0`," >&2
+    echo "       without the byte-exact/paired-test requirements). The loose" >&2
+    echo "       marker is disjoint from the strict one, so a strict-marker record" >&2
+    echo "       missing evidence is not rescued by the loose path. A behaviour" >&2
+    echo "       change still owes shapes 1-3." >&2
     echo "  The marker's parenthetical SELECTS the shape: mutation-sweep" >&2
     echo "  evidence under the plain marker matches neither shape and reads here" >&2
-    echo "  as absent; a zero analyze count is likewise not a red; and neutral" >&2
-    echo "  evidence under a plain marker (no '(detection-neutral pure move)')" >&2
-    echo "  matches no shape — the parenthetical selects shape 4." >&2
+    echo "  as absent; a zero analyze count is likewise not a red; and a plain" >&2
+    echo "  marker (no parenthetical) matches no shape — the parenthetical" >&2
+    echo "  selects the shape: '(detection-neutral pure move)' → strict #1727," >&2
+    echo "  '(detection-neutral)'/'(behaviour-preserving)' → loose #1725." >&2
     echo "  Touched logs:" >&2
     printf '%s\n' "$CHANGED_LOGS" | sed 's/^/    /' >&2
     exit 1

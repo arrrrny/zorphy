@@ -70,6 +70,41 @@ test/emission/boundary_codec_emitter/` → `All tests passed!` (83 tests), and
 (ratchet baseline 276 → 270 in this change; RED 291 > 276 captured before the
 sections conversion, GREEN 276 ≤ 276 after).
 
+## RED → GREEN 3: polymorphic_patch_emitter/member_stage_{apply,envelope} + intent_emitter _zorphyIntentIdentical (da52fdc)
+
+- **RED evidence** (pre-migration tree dfa255ff, the parent of da52fdc): the
+  three clean single-expression bodies were still raw `Code(` templates, so the
+  global ratchet counted them. Command (from `zorphy/`):
+  `dart test test/emission/raw_code_ratchet_test.dart` → `00:00 +1 -1: Some tests failed.` (Test B: Expected ≤ 270, Actual 273).
+  Authentic output:
+  ```
+  00:00 +1 -1: raw Code( ratchet (#1580) emission tree raw Code( count is ratcheted (<= baseline) [E]
+    Expected: a value less than or equal to <270>
+      Actual: <273>
+       Which: is not a value less than or equal to <270>
+    raw Code( in lib/src/emission/** is 273, above the ratcheted baseline 270. Migrate the new templates
+    to typed code_builder AST (#1580) — do not add raw Code( templates.
+  00:00 +1 -1: Some tests failed.
+  ```
+  Test B red (273 > baseline 270); Test A green.
+- GREEN (da52fdc): the three bodies converted to typed code_builder nodes —
+  `member_stage_envelope.dart` empty-field invert (`return this;`),
+  `member_stage_apply.dart` empty-field apply (`return target;`), and
+  `intent_emitter.dart` `_zorphyIntentIdentical`
+  (`return identical(a, b);` → `Block.of([refer('identical').call([
+  refer('a'), refer('b')]).returned.statement]`) — mirroring the 5f0b3a8b
+  precedent (`refer(...).returned.statement` in a `Block`). Command:
+  `dart test test/emission/raw_code_ratchet_test.dart` → `00:00 +2: All tests
+  passed!`
+  Count 273 → 270 (baseline 270 ≤ 270, unchanged). Zero-drift: the converted
+  methods emit byte-identical output — `dart test
+  test/emission/polymorphic_patch_emitter/` (37), `dart test
+  test/emission/intent_emitter/` (24), `dart test
+  test/emitters/intent_emitter_test.dart` (10) → `All tests passed!`, and
+  `dart format` clean on the touched files (a follow-up commit reformatted
+  intent_emitter.dart and decode_test.dart; whitespace-only, no semantic
+  change).
+
 ## Named residuals (code_builder 4.13 API gaps — reported, not hidden)
 
 The remaining raw `Code(` in these files are constructs for which code_builder

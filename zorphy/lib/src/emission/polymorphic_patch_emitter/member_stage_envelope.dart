@@ -87,7 +87,7 @@ extension _PolymorphicPatchMemberStageEnvelope on PolymorphicPatchEmitter {
     m.annotations.add(refer('override'));
 
     if (fields.isEmpty) {
-      m.body = const Code('return this;');
+      m.body = Block.of([refer('this').returned.statement]);
       return;
     }
 
