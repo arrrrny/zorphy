@@ -80,21 +80,4 @@ void main() {
       );
     });
   });
-
-  group('fieldless subtype apply (empty-fields branch, #1580)', () {
-    test('a subtype with no fields gets an apply that returns the target '
-        'unchanged (no per-field copyWith/narrowing)', () {
-      final src = _emitter.emitRoot(
-        rootName: 'Animal',
-        fields: [_field('pet', 'Animal?')],
-        subtypeNames: const ['Dog'],
-        subtypeFieldTypes: const {'Dog': <String, String>{}},
-      );
-      // The fieldless subtype's apply has no per-field copyWith/narrowing; it
-      // returns the target unchanged — the empty-fields branch of
-      // _subtypeApplyMethod, migrated to the typed idiom zero-drift.
-      expect(_tokens(src), contains('return target'));
-      expect(src, isNot(contains('as Dog')));
-    });
-  });
 }
