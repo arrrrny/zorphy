@@ -1,5 +1,21 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+File _findPackageConfig() {
+  var dir = Directory.current;
+  while (true) {
+    final candidate = File('${dir.path}/.dart_tool/package_config.json');
+    if (candidate.existsSync()) return candidate;
+    final parent = dir.parent;
+    if (parent.path == dir.path) {
+      fail('could not locate .dart_tool/package_config.json from ${Directory.current.path}');
+    }
+    dir = parent;
+  }
+}
 
 final class Item {
   final int value;
@@ -118,5 +134,55 @@ void main() {
       expect(field.getValue, isNull);
       expect(field.setValue, isNull);
     });
+  });
+
+  group('barrel does not export bare Field (#1746)', () {
+    test(
+      'importing zorphy_annotation alongside another Field class compiles cleanly',
+      () {
+        final tempDir = Directory.systemTemp.createTempSync('zorphy_1746_');
+        addTearDown(() => tempDir.deleteSync(recursive: true));
+
+        final sourceConfig = _findPackageConfig();
+        final decoded =
+            jsonDecode(sourceConfig.readAsStringSync()) as Map<String, Object?>;
+        final packages = decoded['packages']! as List<Object?>;
+        final baseUri = sourceConfig.parent.uri;
+        for (final entry in packages) {
+          final map = entry! as Map<String, Object?>;
+          final rootUri = Uri.parse(map['rootUri']! as String);
+          if (!rootUri.isAbsolute) {
+            map['rootUri'] = baseUri.resolveUri(rootUri).toString();
+          }
+        }
+        Directory('${tempDir.path}/.dart_tool').createSync();
+        File(
+          '${tempDir.path}/.dart_tool/package_config.json',
+        ).writeAsStringSync(jsonEncode(decoded));
+
+        File('${tempDir.path}/other_field.dart').writeAsStringSync(
+          'class Field {\n  const Field(this.name);\n  final String name;\n}\n',
+        );
+        final probe = File('${tempDir.path}/probe.dart')
+          ..writeAsStringSync(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            "import 'other_field.dart';\n"
+            "Field makeField() => const Field('ok');\n"
+            'ZorphyDescriptorField<String, int> makeDescriptor() =>\n'
+            "    const ZorphyDescriptorField<String, int>('length');\n",
+          );
+
+        final result = Process.runSync(
+          Platform.resolvedExecutable,
+          ['--suppress-analytics', 'analyze', '--fatal-infos', probe.path],
+          workingDirectory: tempDir.path,
+        );
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+      },
+    );
   });
 }
