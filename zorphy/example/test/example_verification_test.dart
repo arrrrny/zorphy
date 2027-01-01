@@ -530,12 +530,10 @@ final raw = user.toJson();
   });
 
   // ── REQ-15: zorphy_cli.dart Validation, Doctor & VersionChecker ────────────
-  test(
-    'REQ-15: ProjectValidator, DoctorService & VersionChecker offline',
-    () async {
-      final tempDir = Directory.systemTemp.createTempSync('zorphy_ex_svc_');
-      try {
-        File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
+  test('REQ-15: ProjectValidator, DoctorService & VersionChecker offline', () async {
+    final tempDir = Directory.systemTemp.createTempSync('zorphy_ex_svc_');
+    try {
+      File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
 name: sample_app
 environment:
   sdk: ">=3.13.0 <4.0.0"
@@ -545,8 +543,8 @@ dev_dependencies:
   zorphy: ^3.11.8
   build_runner: ^2.17.2
 ''');
-        final entityDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
-        File(p.join(entityDir.path, 'item.dart')).writeAsStringSync(r'''
+      final entityDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
+      File(p.join(entityDir.path, 'item.dart')).writeAsStringSync(r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 part 'item.zorphy.dart';
 
@@ -555,89 +553,89 @@ abstract class $Item {
   String get id;
 }
 ''');
-        final generatedPath = p.join(entityDir.path, 'item.zorphy.dart');
-        File(generatedPath).writeAsStringSync('// generated clean part\n');
+      final generatedPath = p.join(entityDir.path, 'item.zorphy.dart');
+      File(generatedPath).writeAsStringSync('// generated clean part\n');
 
-        // ProjectValidator on clean project.
-        final validator = cli.ProjectValidator(projectDir: tempDir.path);
-        final cli.ValidationResult valResult = validator.validate();
-        expect(valResult.hasErrors, isFalse);
-        final sampleFinding = cli.ValidationFinding(
-          message: 'ok',
-          severity: cli.ValidationSeverity.info,
-        );
-        expect(sampleFinding.severity, equals(cli.ValidationSeverity.info));
+      // ProjectValidator on clean project.
+      final validator = cli.ProjectValidator(projectDir: tempDir.path);
+      final cli.ValidationResult valResult = validator.validate();
+      expect(valResult.hasErrors, isFalse);
+      final sampleFinding = cli.ValidationFinding(
+        message: 'ok',
+        severity: cli.ValidationSeverity.info,
+      );
+      expect(sampleFinding.severity, equals(cli.ValidationSeverity.info));
 
-        // DoctorService with offline fake seams.
-        final cli.FindGeneratedFilesFunction findFiles = (
-          dir, {
-          sourceDirs = const ['lib'],
-        }) => [generatedPath];
-        final cli.DeleteFileFunction deleteFile = (_) => true;
-        final cli.DoctorProcessRunner fakeDoctorRunner = (
-          exe,
-          args, {
-          workingDirectory,
-        }) async => ProcessResult(1, 0, 'built ok', '');
-        final cli.ReadFileFunction readFile = (_) =>
-            '// clean generated output';
+      // DoctorService with offline fake seams.
+      final cli.FindGeneratedFilesFunction findFiles = (
+        dir, {
+        sourceDirs = const ['lib'],
+      }) => [generatedPath];
+      final cli.DeleteFileFunction deleteFile = (_) => true;
+      final cli.DoctorProcessRunner fakeDoctorRunner = (
+        exe,
+        args, {
+        workingDirectory,
+      }) async => ProcessResult(1, 0, 'built ok', '');
+      final cli.ReadFileFunction readFile = (_) => '// clean generated output';
 
-        final doctor = cli.DoctorService(
-          projectDir: tempDir.path,
-          findFiles: findFiles,
-          deleteFile: deleteFile,
-          processRunner: fakeDoctorRunner,
-          readFile: readFile,
-        );
-        final cli.DoctorResult docResult = await doctor.run();
-        expect(docResult.health, equals(cli.DoctorHealth.healthy));
-        expect(docResult.deletedCount, equals(1));
+      final doctor = cli.DoctorService(
+        projectDir: tempDir.path,
+        findFiles: findFiles,
+        deleteFile: deleteFile,
+        processRunner: fakeDoctorRunner,
+        readFile: readFile,
+      );
+      final cli.DoctorResult docResult = await doctor.run();
+      expect(docResult.health, equals(cli.DoctorHealth.healthy));
+      expect(docResult.deletedCount, equals(1));
 
-        // VersionChecker with offline fake fetch & process runner. The fake
-        // latest is one patch above the current version so the "update
-        // available" path stays valid across version bumps.
-        final currentCore =
-            cli.packageVersion.split(RegExp(r'[-+]')).first.split('.');
-        final latestVersion =
-            '${currentCore[0]}.${currentCore[1]}.${int.parse(currentCore[2]) + 1}';
-        final cli.FetchJsonFunction fakeFetch = (url, {timeout}) async =>
-            jsonEncode({
-              'latest': {'version': latestVersion},
-            });
-        final cli.RunProcessFunction fakeProc = (exe, args) async =>
-            ProcessResult(2, 0, 'Activated zorphy $latestVersion', '');
-        final checker = cli.VersionChecker(
-          currentVersion: cli.packageVersion,
-          fetchJson: fakeFetch,
-          processRunner: fakeProc,
-        );
-        final cli.UpdateCheckResult check = await checker.checkForUpdate();
-        expect(check.updateAvailable, isTrue);
-        expect(check.latestVersion, equals(latestVersion));
-        final cli.UpdateResult upd = await checker.performUpdate();
-        expect(upd.success, isTrue);
+      // VersionChecker with offline fake fetch & process runner. The fake
+      // latest is one patch above the current version so the "update
+      // available" path stays valid across version bumps.
+      final currentCore = cli.packageVersion
+          .split(RegExp(r'[-+]'))
+          .first
+          .split('.');
+      final latestVersion =
+          '${currentCore[0]}.${currentCore[1]}.${int.parse(currentCore[2]) + 1}';
+      final cli.FetchJsonFunction fakeFetch = (url, {timeout}) async =>
+          jsonEncode({
+            'latest': {'version': latestVersion},
+          });
+      final cli.RunProcessFunction fakeProc = (exe, args) async =>
+          ProcessResult(2, 0, 'Activated zorphy $latestVersion', '');
+      final checker = cli.VersionChecker(
+        currentVersion: cli.packageVersion,
+        fetchJson: fakeFetch,
+        processRunner: fakeProc,
+      );
+      final cli.UpdateCheckResult check = await checker.checkForUpdate();
+      expect(check.updateAvailable, isTrue);
+      expect(check.latestVersion, equals(latestVersion));
+      final cli.UpdateResult upd = await checker.performUpdate();
+      expect(upd.success, isTrue);
 
-        // Prerelease check probe: 3.11.6-dev.1 is NOT newer than 3.11.6.
-        // Use a separate checker pinned to 3.11.6 so the synthetic same-base
-        // prerelease boundary is not coupled to cli.packageVersion, which
-        // would compare the running version against 3.11.6-dev.1 instead.
-        final preChecker = cli.VersionChecker(
-          currentVersion: '3.11.6',
-          fetchJson: fakeFetch,
-          processRunner: fakeProc,
-        );
-        final preCheck = preChecker.checkForUpdateSync(
-          pubDevResponse: {
-            'latest': {'version': '3.11.6-dev.1'},
-          },
-        );
-        expect(preCheck.updateAvailable, isFalse);
-        markPass('REQ-15', 'CLI Validation, Doctor & Version Checker');
-      } finally {
-        tempDir.deleteSync(recursive: true);
-      }
-    },
-  );
+      // Prerelease check probe: 3.11.6-dev.1 is NOT newer than 3.11.6.
+      // Use a separate checker pinned to 3.11.6 so the synthetic same-base
+      // prerelease boundary is not coupled to cli.packageVersion, which
+      // would compare the running version against 3.11.6-dev.1 instead.
+      final preChecker = cli.VersionChecker(
+        currentVersion: '3.11.6',
+        fetchJson: fakeFetch,
+        processRunner: fakeProc,
+      );
+      final preCheck = preChecker.checkForUpdateSync(
+        pubDevResponse: {
+          'latest': {'version': '3.11.6-dev.1'},
+        },
+      );
+      expect(preCheck.updateAvailable, isFalse);
+      markPass('REQ-15', 'CLI Validation, Doctor & Version Checker');
+    } finally {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
 
   // ── REQ-16: zorphy CLI Subprocess Lifecycle ────────────────────────────────
   test('REQ-16: zorphy CLI subprocess lifecycle in temp project', () async {

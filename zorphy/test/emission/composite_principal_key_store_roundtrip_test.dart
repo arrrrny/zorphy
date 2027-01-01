@@ -170,8 +170,10 @@ abstract class \$Order {
         // sqlite3, whose build hook `dart compile exe` rejects; `dart run`
         // handles code assets/native assets and still proves the round-trip
         // by real execution, never by text matching.
-        final run = Process.runSync('dart', ['run', 'bin/main.dart'],
-            workingDirectory: probe.path);
+        final run = Process.runSync('dart', [
+          'run',
+          'bin/main.dart',
+        ], workingDirectory: probe.path);
         expect(
           run.exitCode,
           0,
