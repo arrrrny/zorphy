@@ -162,4 +162,71 @@ void main() {
       });
     },
   );
+
+  group(
+    'enum elements with a wire codec route through _boundaryEnumFromWire',
+    () {
+      test('List<ProbeTier> with enumWireTypes decodes via fromWire', () {
+        final code = _tokens(
+          _emit(const [
+            BoundaryField(
+              name: 'tiers',
+              type: 'List<ProbeTier>',
+              isEnum: true,
+              enumElementTypes: {'ProbeTier'},
+              enumWireTypes: {'ProbeTier'},
+              unknownEnumValue: 'ProbeTier.unknown',
+            ),
+          ]),
+        );
+        // #1719: an element enum that declares its own wire codec (fromWire +
+        // toWire) decodes through `_boundaryEnumFromWire` with the enum's
+        // `fromWire` callback, not the name-based `enumByName` path.
+        expect(
+          code,
+          contains('_boundaryEnumFromWire<ProbeTier>(ProbeTier.values'),
+        );
+        expect(code, contains('(v) => ProbeTier.fromWire(v)'));
+        expect(code, contains('unknownValue: ProbeTier.unknown'));
+        expect(code, contains('mode: mode'));
+        expect(code, isNot(contains('enumByName<ProbeTier>')));
+      });
+
+      test('Map<String, ProbeTier> with enumWireTypes decodes values via '
+          'fromWire', () {
+        final code = _tokens(
+          _emit(const [
+            BoundaryField(
+              name: 'labels',
+              type: 'Map<String, ProbeTier>',
+              isEnum: true,
+              enumElementTypes: {'ProbeTier'},
+              enumWireTypes: {'ProbeTier'},
+            ),
+          ]),
+        );
+        expect(
+          code,
+          contains('_boundaryEnumFromWire<ProbeTier>(ProbeTier.values'),
+        );
+        expect(code, contains('(v) => ProbeTier.fromWire(v)'));
+        expect(code, isNot(contains('enumByName<ProbeTier>')));
+      });
+
+      test('a plain enum element without enumWireTypes keeps enumByName', () {
+        final code = _tokens(
+          _emit(const [
+            BoundaryField(
+              name: 'tiers',
+              type: 'List<ProbeTier>',
+              isEnum: true,
+              enumElementTypes: {'ProbeTier'},
+            ),
+          ]),
+        );
+        expect(code, contains('ZorphyPatchWire.enumByName<ProbeTier>('));
+        expect(code, isNot(contains('_boundaryEnumFromWire<ProbeTier>')));
+      });
+    },
+  );
 }
