@@ -31,6 +31,11 @@
   (`_packageRelativeOutputDir` is called from `cli/entity_creator.dart:69`),
   and `UpdateCheckResult.statusCode` (public API, outside this cleanup's scope.)
 
+- **Split `lib/src/shared_part_builder/builder_core.dart` under the LOC ceiling
+  (#1501)**: re-homed into `lib/src/shared_part_builder/builder_core_build.dart`,
+  `builder_core_graph.dart` and `builder_core_support.dart` (symbols preserved
+  across the split; 5 orphaned statics dropped). No behavior change.
+
 ### Removed
 
 - Dead v2 scripts (`zorphy/publish.sh`, `zorphy_annotation/publish.sh` — which
