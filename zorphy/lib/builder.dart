@@ -19,14 +19,7 @@ export 'src/contract_test/zorphy_contract_test_builder.dart'
 /// library, so the mutation gate's generated-code surface is pinned by tests
 /// rather than excluded.
 Builder zorphyBuilder(BuilderOptions options) {
-  if (options.config.isNotEmpty) {
-    final names = options.config.keys.join(', ');
-    throw ArgumentError.value(
-      options.config,
-      'options',
-      'Unsupported zorphy builder options: $names',
-    );
-  }
+  _checkSupportedOptions(options);
   return zorphySharedPartBuilder(options);
 }
 
@@ -36,19 +29,30 @@ Builder zorphyBuilder(BuilderOptions options) {
 /// Every emitted class is routed through the registry's typed hooks and the
 /// registry's required imports are validated against the owning library; an
 /// empty registry produces byte-identical output to [zorphyBuilder].
-/// Non-empty [BuilderOptions.config] is still rejected — plugins are supplied
-/// as the registry argument, not build options.
+/// Unknown option keys are rejected; the supported `grouped_part_threshold`
+/// option is accepted — plugins are supplied as the registry argument, not
+/// build options.
 Builder zorphyBuilderWithPlugins(
   PluginRegistry registry,
   BuilderOptions options,
 ) {
-  if (options.config.isNotEmpty) {
-    final names = options.config.keys.join(', ');
+  _checkSupportedOptions(options);
+  return zorphySharedPartBuilder(options, registry: registry);
+}
+
+/// The only builder option `zorphyBuilder` accepts (#1729): the grouped-part
+/// line threshold. Anything else is a caller error, not a silent default, and
+/// a malformed threshold fails closed here so the error names the key.
+void _checkSupportedOptions(BuilderOptions options) {
+  final unsupported = options.config.keys
+      .where((key) => key != kGroupedPartThresholdOption)
+      .toList();
+  if (unsupported.isNotEmpty) {
     throw ArgumentError.value(
       options.config,
       'options',
-      'Unsupported zorphy builder options: $names',
+      'Unsupported zorphy builder options: ${unsupported.join(', ')}',
     );
   }
-  return zorphySharedPartBuilder(options, registry: registry);
+  groupedPartThresholdFromOptions(options);
 }

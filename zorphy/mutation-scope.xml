@@ -173,6 +173,7 @@
     <file>lib/src/shared_part_builder/builder_core_graph.dart</file>
     <file>lib/src/shared_part_builder/builder_core_build.dart</file>
     <file>lib/src/shared_part_builder/builder_core_support.dart</file>
+    <file>lib/src/shared_part_builder/grouped_parts.dart</file>
     <file>lib/src/shared_part_builder/contract_visibility.dart</file>
     <file>lib/src/shared_part_builder_emission.dart</file>
     <file>lib/src/cli/services/version_checker.dart</file>
@@ -476,6 +477,14 @@
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 1 test/cli/entity_creator_emission_test.dart</command>
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 1 test/emission/polymorphic_class_emitter_test.dart</command>
     <command group="test" expected-return="0" working-directory="." timeout="900">dart test -j 1 test/shared_part_builder/contract_visibility_test.dart</command>
+    <!-- The paired tests for the shared-part builder sources. The manifest
+         scopes shared_part_builder.dart, builder_core_build.dart and (added by
+         the #1730 grouped-parts fix) grouped_parts.dart, but no earlier rung
+         ran their paired tests, so their mutants were graded only by
+         unrelated suites — the #1373/#1375 ladder gap. This rung names all
+         three so every scoped mutant in them is detected or killed by a
+         declared command (AGENTS.md rule 13). -->
+    <command group="test" expected-return="0" working-directory="." timeout="600">dart test -j 2 test/shared_part_builder_test.dart test/shared_part_builder/grouped_parts_test.dart test/shared_part_builder/builder_core_build_test.dart</command>
     <!-- The hierarchy-resolver paired suite and the intent-emitter descriptor
          paired suite: both are analyzer-backed and were absent from every
          earlier leg, so their scoped sources were graded only by unrelated

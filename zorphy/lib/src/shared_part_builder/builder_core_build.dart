@@ -1,5 +1,14 @@
 part of '../shared_part_builder.dart';
 
+/// Upper bound on grouped parts one build emits, and the number of
+/// `.zorphy.partN.dart` outputs declared in `build.yaml` `build_extensions`.
+/// build_runner's `build_extensions` is static while the part count is
+/// input-dependent, so the grouped writes are declared up to this bound and a
+/// larger plan fails closed before writing (build_runner would otherwise throw
+/// UnexpectedOutputException on an undeclared output). 64 parts x ~4000 lines
+/// is far beyond any zorphy library's generated output at any sane threshold.
+const int kMaxGroupedParts = 64;
+
 final class _CachedIr {
   const _CachedIr(this.ir, this.libraries);
 
@@ -12,11 +21,28 @@ class _ZorphySharedPartBuilder extends Builder {
   /// for the plain emission (the default — `zorphyBuilder`).
   final PluginRegistry? registry;
 
-  _ZorphySharedPartBuilder({this.registry});
+  /// Max lines per grouped part / the split trigger; `<= 0` disables grouping
+  /// and always writes the single colocated part (issue #1729). Resolved from
+  /// the builder options by `zorphySharedPartBuilder`.
+  final int groupedPartThreshold;
 
+  _ZorphySharedPartBuilder({
+    this.registry,
+    this.groupedPartThreshold = kDefaultGroupedPartThreshold,
+  });
+
+  /// The build_runner outputs this builder can write: the single colocated
+  /// `.zorphy.dart` plus the grouped `.zorphy.partN.dart` up to
+  /// [kMaxGroupedParts]. Every grouped write must be a declared output —
+  /// build_runner throws `UnexpectedOutputException` otherwise (the unit-test
+  /// `CapturingBuildStep` stub does not enforce it, which is why the bug
+  /// hid from the unit suite). `build.yaml` declares the same list.
   @override
-  Map<String, List<String>> get buildExtensions => const {
-    '.dart': ['.zorphy.dart'],
+  Map<String, List<String>> get buildExtensions => {
+    '.dart': [
+      '.zorphy.dart',
+      for (var i = 1; i <= kMaxGroupedParts; i++) '.zorphy.part$i.dart',
+    ],
   };
 
   @override
@@ -205,14 +231,6 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
       // propagates (fail loudly).
       compilationUnit = null;
     }
-    await _validatePartDirective(
-      buildStep,
-      outputId,
-      compilationUnit,
-      inputUri,
-      expectedPartUri,
-    );
-
     // Pin the format width in the emitted file itself (#585). The builder
     // formats at the default width (80); a consumer whose formatter config
     // sets `page_width: 120` would otherwise re-wrap generated signatures on
@@ -235,70 +253,39 @@ extension _ZorphySharedPartBuilderBuild on _ZorphySharedPartBuilder {
     // hardcoded latest would emit bytes the consumer's own `dart format`
     // re-formats. Falling back to latest only when the lookup fails mirrors
     // dart_style's own CLI resolution.
-    final source = _format(
+    // The single colocated part — today's exact output; when no sealed family
+    // exceeds the grouped-part threshold this is written byte-for-byte as-is
+    // (issue #1729 AC2) and is also the surface the grouped parts partition.
+    final singleSource = _format(
       '$partOf${_withLintHeader(output)}',
       languageVersion: languageVersion,
       trailingCommas: trailingCommas,
     );
-    // #1587: the part-directive check ran before the source was assembled
-    // (above) — it throws when the AST is available and the part is missing,
-    // and warns when it is not — so the emitted part is now written.
-    await buildStep.writeAsString(outputId, source);
-  }
 
-  /// Ensures the input library declares a part directive for [outputId],
-  /// reusing the already-parsed AST when one is available. #1587: when
-  /// [compilationUnit] is present the directives are read from the AST (each
-  /// part URI resolved against [inputUri] and compared to [expectedPartUri])
-  /// and the source is NEVER re-read from disk — a missing part throws, since
-  /// an emitted part that nothing imports would be an orphan. Only when no AST
-  /// is available (a resolver stub that cannot expose the compilation unit)
-  /// does it fall back to reading the source and logging a warning, so the
-  /// no-AST harness path keeps its old behavior. Fails a build (rather than
-  /// warning) on the AST path so the strict wiring guarantee from #1439 holds.
-  Future<void> _validatePartDirective(
-    BuildStep buildStep,
-    AssetId outputId,
-    CompilationUnit? compilationUnit,
-    Uri inputUri,
-    Uri expectedPartUri,
-  ) async {
-    final generatedName = outputId.pathSegments.last;
-    final libraryFileName = buildStep.inputId.pathSegments.last;
-    if (compilationUnit != null) {
-      for (final directive in compilationUnit.directives) {
-        final uriString = directive is PartDirective
-            ? directive.uri.stringValue
-            : null;
-        if (uriString != null &&
-            inputUri.resolve(uriString) == expectedPartUri) {
-          return; // declared in the parsed AST — no disk read
-        }
-      }
-      throw InvalidGenerationSourceError(
-        'Library $libraryFileName is built by zorphy but does not declare '
-        "'part $generatedName;' --> fix: add the part directive to the "
-        'library and re-run build_runner.',
+    if (groupedPartThreshold <= 0) {
+      // Grouping disabled: today's single-part behavior, byte-identical.
+      await _validatePartDirective(
+        buildStep,
+        outputId,
+        compilationUnit,
+        inputUri,
+        expectedPartUri,
       );
-    }
-    // No AST available: fall back to reading the source (nothing parsed to
-    // reuse) and warn if the part directive is absent.
-    String source;
-    try {
-      source = await buildStep.readAsString(buildStep.inputId);
-    } on Object catch (_) {
+      await buildStep.writeAsString(outputId, singleSource);
       return;
     }
-    if (source.isEmpty) return; // harness stub; nothing to check against
-    final partDirective = RegExp(
-      "part\\s+['\"][^'\"]*${RegExp.escape(generatedName)}[^'\"]*['\"]",
+
+    await _emitGrouped(
+      buildStep,
+      singleSource: singleSource,
+      resolvedIr: resolvedIr,
+      localNames: localNames,
+      compilationUnit: compilationUnit,
+      inputUri: inputUri,
+      languageVersion: languageVersion,
+      trailingCommas: trailingCommas,
+      libraryFileName: libraryFileName,
     );
-    if (!partDirective.hasMatch(source)) {
-      log.warning(
-        'zorphy: input library does not declare a part for the generated '
-        '$generatedName; the emitted part may be an orphan and not included.',
-      );
-    }
   }
 
   @visibleForTesting

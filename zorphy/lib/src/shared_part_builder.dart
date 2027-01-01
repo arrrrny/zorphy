@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:build/build.dart' hide UnexpectedOutputException;
@@ -25,6 +26,7 @@ part 'shared_part_builder/builder_core_graph.dart';
 part 'shared_part_builder/builder_core_build.dart';
 part 'shared_part_builder/builder_core_support.dart';
 part 'shared_part_builder/contract_visibility.dart';
+part 'shared_part_builder/grouped_parts.dart';
 part 'shared_part_builder_emission.dart';
 
 /// A [Builder] that emits generated source into a single colocated part file
@@ -47,7 +49,10 @@ Builder zorphySharedPartBuilder(
   BuilderOptions options, {
   PluginRegistry? registry,
 }) {
-  return _ZorphySharedPartBuilder(registry: registry);
+  return _ZorphySharedPartBuilder(
+    registry: registry,
+    groupedPartThreshold: groupedPartThresholdFromOptions(options),
+  );
 }
 
 @visibleForTesting
