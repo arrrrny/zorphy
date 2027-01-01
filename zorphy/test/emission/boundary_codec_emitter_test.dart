@@ -19,8 +19,11 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zorphy/src/emission/archetype_composer.dart';
+import 'package:zorphy/src/emission/boundary_codec_emitter.dart';
+import 'package:zorphy/src/emission/emitter.dart';
 import 'package:zorphy/src/parser/hierarchy_resolver.dart';
 import 'package:zorphy/src/parser/polymorphic_ir.dart';
 
@@ -135,6 +138,119 @@ Map<String, String> _lines(String out) => {
         line.indexOf('=') + 1,
       ),
 };
+
+/// Direct-emit round-trip (#1599): builds a leaf entity's codec with
+/// [BoundaryCodecEmitter] from a hand-built [ZorphyNodeIr] (no analyzer build),
+/// emits it together with the helpers it uses and [extraDefs] (a plain enum or
+/// a custom codec class the composer would not otherwise include), compiles
+/// the result in a temp package and executes [body] in `main`, returning the
+/// program's stdout. The composer renders each entity as a standalone library
+/// that cannot see a plain fixture enum/class, so the enum and custom-converter
+/// round-trips go through the direct emitter instead.
+Future<String> _runDirectCodecRoundTrip({
+  required String className,
+  required List<ZorphyFieldIr> fields,
+  required String extraDefs,
+  required String body,
+}) async {
+  final node = ZorphyNodeIr(
+    className: className,
+    cleanName: className,
+    archetype: ArchetypeKind.entity,
+    isSealedRoot: true,
+    isAbstractIntermediate: false,
+    isConcreteLeaf: true,
+    superTypes: const [],
+    directSubTypes: const [],
+    allConcreteLeaves: const [],
+    discriminatorKey: 'kind',
+    discriminatorValue: className.toLowerCase(),
+    principalKeyFields: const [],
+    fields: fields,
+  );
+  final boundaryFields = <String, List<BoundaryField>>{
+    className: [
+      for (final f in fields)
+        BoundaryField(
+          name: f.name,
+          type: '${f.type}${f.isNullable ? '?' : ''}',
+          isEnum: f.isEnum,
+        ),
+    ],
+  };
+  const emitter = BoundaryCodecEmitter();
+  final helpers = BoundaryCodecEmitter.usedHelperSpecs([node], boundaryFields);
+  final fromWire = emitter.fromWire(node, boundaryFields);
+  final toWire = emitter.toWire(node, boundaryFields);
+
+  String t(ZorphyFieldIr f) => '${f.type}${f.isNullable ? '?' : ''}';
+  final params = <Parameter>[
+    for (final f in fields)
+      Parameter((p) {
+        p.name = f.name;
+        p.type = refer(t(f));
+        p.named = true;
+        if (!f.isNullable) p.required = true;
+      }),
+  ];
+  final clsFields = <Field>[
+    for (final f in fields)
+      Field((f2) {
+        f2.name = f.name;
+        f2.type = refer(t(f));
+      }),
+  ];
+  final ctor = Constructor((c) {
+    c.optionalParameters.addAll(params);
+    // Non-nullable fields must be initialized in the initializer list (not the
+    // body) to satisfy definite assignment — the zorphy emitter idiom.
+    for (final f in fields) {
+      c.initializers.add(Code('${f.name} = ${f.name}'));
+    }
+  });
+  final fromTrusted = Method((f) {
+    f.name = 'fromTrusted';
+    f.static = true;
+    f.returns = refer(className);
+    f.optionalParameters.addAll(params);
+    final args = [for (final f2 in fields) '${f2.name}: ${f2.name}'].join(', ');
+    f.body = Code('return $className($args);');
+  });
+  final cls = Class((c) {
+    c.name = className;
+    c.fields.addAll(clsFields);
+    c.constructors.add(ctor);
+    c.methods.addAll([fromTrusted, fromWire, toWire]);
+  });
+
+  final program = [
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+    extraDefs,
+    ZorphyEmitter().emitSpecs(helpers),
+    ZorphyEmitter().emitSpecs([cls]),
+    'void main() {',
+    body,
+    '}',
+  ].join('\n');
+
+  final root = Directory('test/.boundary_codec_tmp').absolute
+    ..createSync(recursive: true);
+  final fixture = root.createTempSync('direct_');
+  File('${fixture.path}/main.dart').writeAsStringSync(program);
+  final result = await Process.run(Platform.resolvedExecutable, [
+    'run',
+    '${fixture.path}/main.dart',
+  ], workingDirectory: fixture.path);
+  if (result.exitCode != 0) {
+    fail(
+      'direct-emit program failed (exit ${result.exitCode})\n'
+      '--- stdout ---\n${result.stdout}\n'
+      '--- stderr ---\n${result.stderr}\n'
+      '--- program ---\n$program',
+    );
+  }
+  return result.stdout as String;
+}
 
 void main() {
   late PolymorphicIr ir;
@@ -603,5 +719,227 @@ abstract class \$Wide<T extends num> implements \$Measure<T> {}
             'this intent',
       );
     });
+  });
+
+  group('#1599 — boundary codec round-trips: nullable enum, DateTime, BigInt, custom converter', () {
+    test(
+      'a nullable enum round-trips by name for null and for a value',
+      () async {
+        final out = await _runDirectCodecRoundTrip(
+          className: 'Account',
+          fields: [
+            ZorphyFieldIr(name: 'id', type: 'String'),
+            ZorphyFieldIr(
+              name: 'tier',
+              type: 'AccountTier',
+              isNullable: true,
+              isEnum: true,
+              enumValues: const ['free', 'pro', 'enterprise'],
+            ),
+          ],
+          extraDefs: 'enum AccountTier { free, pro, enterprise }',
+          body: '''
+  final nil = Account.fromTrusted(id: 'a', tier: null);
+  final nilBack = Account.fromWire(nil.toWire());
+  print('nullBack=' + (nilBack is BoundaryOk<Account> && nilBack.value.tier == null ? 'null-ok' : 'wrong'));
+  final acct = Account.fromTrusted(id: 'b', tier: AccountTier.pro);
+  final back = Account.fromWire(acct.toWire());
+  if (back is BoundaryOk<Account>) {
+    print('tier=' + (back.value.tier?.name ?? 'null'));
+    print('id=' + back.value.id);
+  } else {
+    print('err=' + (back as BoundaryErr<Account>).violations.map((v) => v.path).join(','));
+  }
+''',
+        );
+        final lines = _lines(out);
+        expect(
+          lines['err'],
+          isNull,
+          reason: 'the enum round-trip must not fail closed: $out',
+        );
+        expect(
+          lines['nullBack'],
+          'null-ok',
+          reason: 'a null enum must survive',
+        );
+        expect(
+          lines['tier'],
+          'pro',
+          reason: 'the enum must round-trip by name',
+        );
+        expect(lines['id'], 'b');
+      },
+    );
+
+    test('a DateTime round-trips to the same instant', () async {
+      const fixtures =
+          '''
+$_annotationImport
+part 'time_bounds.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Event {
+  DateTime? createdAt;
+  String? note;
+}
+''';
+      final ir = await _resolve({'intents.dart': fixtures});
+      expect(
+        ir.diagnostics.map((d) => d.codeName),
+        isEmpty,
+        reason: 'the DateTime fixture must resolve clean',
+      );
+      final expectedMicro = DateTime.utc(
+        2026,
+        12,
+        30,
+        15,
+        30,
+        45,
+        123,
+      ).microsecondsSinceEpoch;
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': fixtures},
+        '''
+  final acct = Event.fromTrusted(
+      createdAt: DateTime.utc(2026, 12, 30, 15, 30, 45, 123), note: 'n');
+  final back = Event.fromWire(acct.toWire());
+  if (back is BoundaryOk<Event>) {
+    final v = back.value.createdAt;
+    stdout.writeln('same=' +
+        (v != null &&
+                v.isAtSameMomentAs(DateTime.utc(2026, 12, 30, 15, 30, 45, 123))
+            ? 'ok'
+            : 'wrong'));
+    stdout.writeln('micro=' + (v?.microsecondsSinceEpoch ?? -1).toString());
+  } else {
+    stdout.writeln('err=' +
+        (back as BoundaryErr<Event>).violations.map((v) => v.path).join(','));
+  }
+''',
+      );
+
+      final lines = _lines(out);
+      expect(
+        lines['err'],
+        isNull,
+        reason: 'the DateTime round-trip must not fail closed: $out',
+      );
+      expect(
+        lines['same'],
+        'ok',
+        reason: 'DateTime must round-trip to the same instant',
+      );
+      expect(
+        lines['micro'],
+        expectedMicro.toString(),
+        reason: 'DateTime must keep its microseconds across the wire',
+      );
+    });
+
+    test('a BigInt round-trips past the JSON safe-integer range', () async {
+      const fixtures =
+          '''
+$_annotationImport
+part 'big_int_bounds.zorphy.dart';
+
+@ZorphyValue()
+abstract class \$Ledger {
+  BigInt? count;
+  String? note;
+}
+''';
+      const digits = '123456789012345678901234567890';
+      final ir = await _resolve({'intents.dart': fixtures});
+      expect(
+        ir.diagnostics.map((d) => d.codeName),
+        isEmpty,
+        reason: 'the BigInt fixture must resolve clean',
+      );
+      final out = await _runComposed(
+        ir,
+        {'intents.dart': fixtures},
+        '''
+  final acct = Ledger.fromTrusted(count: BigInt.parse('$digits'), note: 'b');
+  final back = Ledger.fromWire(acct.toWire());
+  if (back is BoundaryOk<Ledger>) {
+    stdout.writeln('same=' +
+        (back.value.count.toString() == '$digits' ? 'ok' : 'wrong'));
+    stdout.writeln('val=' + back.value.count.toString());
+  } else {
+    stdout.writeln('err=' +
+        (back as BoundaryErr<Ledger>).violations.map((v) => v.path).join(','));
+  }
+''',
+      );
+
+      final lines = _lines(out);
+      expect(
+        lines['err'],
+        isNull,
+        reason: 'the BigInt round-trip must not fail closed: $out',
+      );
+      expect(
+        lines['same'],
+        'ok',
+        reason:
+            'BigInt beyond the JSON safe-integer range must round-trip exactly',
+      );
+      expect(
+        lines['val'],
+        digits,
+        reason: 'BigInt must keep every digit across the wire',
+      );
+    });
+
+    test(
+      'a custom converter field round-trips through its own codec',
+      () async {
+        final out = await _runDirectCodecRoundTrip(
+          className: 'Payment',
+          fields: [
+            ZorphyFieldIr(
+              name: 'amount',
+              type: 'Money',
+              wireElementTypes: const {'Money'},
+            ),
+            ZorphyFieldIr(name: 'currency', type: 'String'),
+          ],
+          extraDefs: '''
+class Money {
+  final int cents;
+  const Money(this.cents);
+  static Money fromWire(Map<String, Object?> raw) =>
+      Money((raw['cents'] as num).toInt());
+  Map<String, Object?> toWire() => <String, Object?>{'cents': cents};
+}
+''',
+          body: '''
+  final p = Payment.fromTrusted(amount: const Money(4200), currency: 'USD');
+  final back = Payment.fromWire(p.toWire());
+  if (back is BoundaryOk<Payment>) {
+    print('cents=' + back.value.amount.cents.toString());
+    print('currency=' + back.value.currency);
+  } else {
+    print('err=' + (back as BoundaryErr<Payment>).violations.map((v) => v.path).join(','));
+  }
+''',
+        );
+        final lines = _lines(out);
+        expect(
+          lines['err'],
+          isNull,
+          reason: 'the custom-converter round-trip must not fail closed: $out',
+        );
+        expect(
+          lines['cents'],
+          '4200',
+          reason: 'the custom converter must round-trip through its own codec',
+        );
+        expect(lines['currency'], 'USD');
+      },
+    );
   });
 }

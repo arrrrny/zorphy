@@ -196,6 +196,7 @@ class BoundaryCodecEmitter {
     _dateTimeHelper(),
     _uriHelper(),
     _entriesHelper(),
+    _boundaryEnumFromWireHelper(),
   ];
 
   /// The subset of [helperSpecs] the codecs of [nodes] actually call.
@@ -228,6 +229,10 @@ class BoundaryCodecEmitter {
     // `_boundaryAs`, whatever shape carries it (a node field or a collection
     // element).
     var hasWireInterfaceCast = false;
+    // An enum with a wire codec (fromWire + toWire, #1719) decodes through
+    // `_boundaryEnumFromWire`, so that helper is emitted when any field carries
+    // one — the same fields the codecs were built from, so the two cannot drift.
+    var hasWireEnum = false;
     // Every concrete leaf's `fromWire` emits the schemaVersion envelope check,
     // which reports a non-int / future version through `_boundaryDescribe`, so a
     // leaf references the helper even with no typed field shapes (#542).
@@ -248,6 +253,7 @@ class BoundaryCodecEmitter {
       final known = activeEmitter._known(node, additionalNodes);
       final typeParams = _bareNames(node.typeParameters).toSet();
       for (final field in _fieldsFor(fields, node)) {
+        if (field.enumWireTypes.isNotEmpty) hasWireEnum = true;
         final type = activeEmitter._classify(field, known, typeParams);
         shapes.add(type.shape);
         if (type.shape == _Shape.map && type.keyType != 'String') {
@@ -310,6 +316,7 @@ class BoundaryCodecEmitter {
       if (uses(_Shape.dateTime)) _dateTimeHelper(),
       if (uses(_Shape.uri)) _uriHelper(),
       if (hasNonStringKeyMap) _entriesHelper(),
+      if (hasWireEnum) _boundaryEnumFromWireHelper(),
     ];
   }
 

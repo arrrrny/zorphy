@@ -47,6 +47,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          enumWireTypes: field.enumWireTypes,
           encoders: encoders,
           encoderNames: encoderNames,
           known: known,
@@ -60,6 +61,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          enumWireTypes: field.enumWireTypes,
           encoders: encoders,
           encoderNames: encoderNames,
           known: known,
@@ -84,9 +86,13 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
             // throws on one: only a String is safe to pass through.
             ? 'key is String ? key : key.toString()'
             : field.enumElementTypes.contains(bareKey)
-            ? (keyNullable
-                  ? 'key == null ? null : EnumName(key!).name'
-                  : 'EnumName(key).name')
+            ? field.enumWireTypes.contains(_stripNullable(bareKey))
+                  ? (keyNullable
+                        ? 'key == null ? null : key!.toWire()'
+                        : 'key.toWire()')
+                  : (keyNullable
+                        ? 'key == null ? null : EnumName(key!).name'
+                        : 'EnumName(key).name')
             : 'ZorphyPatchWire.mapKeyOf(key)';
         if (value == null && key == 'key') return name;
         return '$name.map((key, e) => MapEntry($key, ${value ?? 'e'}))';
@@ -101,6 +107,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
           type.inner,
           recursion: recursion,
           enumTypes: field.enumElementTypes,
+          enumWireTypes: field.enumWireTypes,
           encoders: encoders,
           encoderNames: encoderNames,
           known: known,
@@ -144,11 +151,15 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       case _Shape.scalar:
         return name;
       case _Shape.enumValue:
-        // Name the enum by its identifier, never the instance `name` member:
-        // an enhanced enum may declare its own `name` field, which shadows
-        // the constant (issue #1449; the same rule #1003 applied to the patch
-        // path in PolymorphicPatchEmitter).
-        return 'EnumName($name).name';
+        // An enum with its own wire codec encodes through `toWire()` (issue
+        // #1719), so a keyword-escaped member (`as$('as')`) writes its wire
+        // `"as"`; a plain enum still encodes by identifier name. Never the
+        // instance `name` member: an enhanced enum may declare its own `name`
+        // field, which shadows the constant (issue #1449; #1003 on the patch
+        // path).
+        return field.enumWireTypes.contains(_stripNullable(type.inner))
+            ? '$name.toWire()'
+            : 'EnumName($name).name';
     }
   }
 
@@ -169,6 +180,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     String inner, {
     String? recursion,
     Set<String> enumTypes = const {},
+    Set<String> enumWireTypes = const {},
     List<String> encoders = const [],
     Map<String, String> encoderNames = const {},
     Set<String> known = const {},
@@ -198,7 +210,12 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       case _Shape.uri:
         return 'e.toString()';
       case _Shape.enumValue:
-        return 'EnumName(e).name';
+        // An enum with its own wire codec encodes through `toWire()` (issue
+        // #1719); a plain enum still encodes by identifier (issue #1449: never
+        // the instance `name` member, which an enhanced enum may shadow).
+        return enumWireTypes.contains(_stripNullable(inner))
+            ? 'e.toWire()'
+            : 'EnumName(e).name';
       case _Shape.set:
         // A nested Set element still must not reach the wire as a raw Set:
         // its wire form is the same non-growable `List<Object?>` a Set field
@@ -287,6 +304,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
     String inner, {
     String? recursion,
     Set<String> enumTypes = const {},
+    Set<String> enumWireTypes = const {},
     List<String> encoders = const [],
     Map<String, String> encoderNames = const {},
     Set<String> known = const {},
@@ -298,6 +316,7 @@ extension _BoundaryEncode on BoundaryCodecEmitter {
       inner,
       recursion: recursion,
       enumTypes: enumTypes,
+      enumWireTypes: enumWireTypes,
       encoders: encoders,
       encoderNames: encoderNames,
       known: known,

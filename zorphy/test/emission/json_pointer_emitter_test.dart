@@ -883,6 +883,101 @@ void main() {
       );
     });
   });
+
+  group('#1599 — JSON pointer boundary: RFC 6901 escaping, empty segments, array indices', () {
+    test('a field wireName with ~ and / is emitted RFC 6901-escaped in its pointer', () {
+      // RFC 6901: ~ -> ~0 and / -> ~1, with ~ escaped FIRST so the ~ in the
+      // inserted ~1 is never re-escaped into ~01.
+      final root = _node(
+        r'$R',
+        fields: [
+          ZorphyFieldIr(name: 'alpha', type: 'String', wireName: 'a~b/c'),
+          ZorphyFieldIr(name: 'plain', type: 'String'),
+        ],
+      );
+      final ir = _ir([root]);
+      final ep = JsonPointerEmitter(ir);
+      // Render the resolvePath methods AND the pointer constants: the escaping
+      // lives in the constant value, which a methods-only render omits.
+      final constFields = <Field>[
+        for (final cols in ep.pointerConstFields().values) ...cols,
+      ];
+      final code = ZorphyEmitter().emitSpecs([
+        Class((c) {
+          c.name = '_Probe';
+          c.methods.addAll(ep.resolvePathMethods().values);
+          c.fields.addAll(constFields);
+        }),
+      ]);
+      expect(
+        code,
+        contains('/a~0b~1c'),
+        reason:
+            'wireName "a~b/c" must emit the RFC 6901 escaped pointer /a~0b~1c',
+      );
+      expect(code, contains('/plain'));
+    });
+
+    test(
+      'a pointer with an empty segment falls through to the null default',
+      () {
+        final click = _node(r'$Click', fields: [_fld('id', 'String')]);
+        final hover = _node(r'$Hover', fields: [_fld('id', 'String')]);
+        final root = _node(
+          r'$UiEvent',
+          concreteLeaf: false,
+          directSubTypes: [click, hover],
+          allConcreteLeaves: [click, hover],
+          fields: [_fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        // The default arm makes unknown / empty-segment pointers answer null
+        // rather than a wrong lens, and there is no arm keyed to an empty segment.
+        expect(code, contains('_ => null'));
+        expect(code, isNot(contains('"" =>')));
+      },
+    );
+
+    test(
+      'a collection field is a whole-field pointer; index paths are not arms',
+      () {
+        final root = _node(
+          r'$Bag',
+          fields: [_fld('items', 'List<String>'), _fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        // The list resolves as a whole (/items), not by index: there is no
+        // /items/0 or /items/- arm, so an index path falls to the null default.
+        expect(code, contains('root.items')); // the list is a whole-field leaf
+        expect(
+          code,
+          isNot(contains("indexOf('/', 1)")),
+          reason:
+              'a collection is not descended/indexed: /items/0 and /items/- '
+              'are not arms and fall through to the null default',
+        );
+        expect(code, contains('_ => null'));
+      },
+    );
+
+    test(
+      'a negative array index is not an arm; it falls to the null default',
+      () {
+        final root = _node(
+          r'$Bag',
+          fields: [_fld('items', 'List<String>'), _fld('id', 'String')],
+        );
+        final code = _render(_ir([root]));
+        // /items/- (and any /items/<index>) must not be an arm: the list is a
+        // whole-field pointer, so a negative or numeric index path is not
+        // dispatched and falls through to the null default.
+        expect(code, isNot(contains('/items/-')));
+        expect(code, isNot(contains("'/items/0'")));
+        expect(code, contains('root.items')); // the whole-field leaf get
+        expect(code, contains('_ => null'));
+      },
+    );
+  });
 }
 
 /// djb2 string hash — a stable, dependency-free key for caching the compiled

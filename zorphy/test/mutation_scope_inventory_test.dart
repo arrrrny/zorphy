@@ -104,14 +104,28 @@ const int mutationBacklogBudget = 0;
 // shrank by the same content, so total mutants are unchanged; the ratchet
 // grades the four parts and walks 132 back down. Raised from 127 with this
 // written reason per AGENTS.md rule 7 (PR #1647).
-// 134 on this PR: the three equality parts (collections/core/hash.dart) were
-// wrongly listed in mutation-swept.txt as zero-survivor sweeps while each still
-// carries survivors (18/20/5 focused, 6/20/5 broad). Removing those false rows
-// correctly raises the ungraded queue 131 -> 134, so the ceiling is raised
-// 132 -> 134 with this written reason per the #1647 decomposition precedent and
-// the reviewer's explicit instruction; the ratchet lowers it back as each part
-// is swept. Not a coverage claim — the parts are ungraded pending real sweeps.
-const int mutationUngradedBudget = 134;
+//
+// 132 -> 128 on the #1712 merge resolution (2027-01-01): the ledger gains the
+// three original ratchet rows the push twin never recorded
+// (`entity_fields_generator_internal.dart`, `intent_emitter/decode.dart`,
+// `mcp/zorphy_mcp_server/tools.dart`); all three sources are byte-identical to
+// their clean-sweep commit d0f05219. A forced-zero census on the merged tree
+// measured 128 ungraded with those rows (131 without them — the 132 ceiling
+// carried one unit of slack after #1731 promoted `archetype_composer.dart`).
+// Set to the measured value per AGENTS.md rule 7. The equality-partition
+// bookkeeping that had accumulated on the #1712 branch was dropped in favour
+// of the reviewed standalone partition #1723, so it contributes no rows here.
+//
+// 128 -> 131 on the #1723 equality partition merge (2027-01-01): the facade
+// plus three new parts (`equality/{collections,core,hash}.dart`) are
+// registered in both manifests but are deliberately NOT in
+// `mutation-swept.txt` — each still carries surviving mutants (18/20/5
+// focused, 6/20/5 broad per the #1718 cycle-log), and a swept row claims zero
+// survivors. A forced-zero census on the merged tree measured 131 ungraded
+// (128 + the three new parts). Raised with this written reason per AGENTS.md
+// rule 7 and the #1581/#1647 split precedent; the ratchet walks it back down
+// as the three parts are swept clean.
+const int mutationUngradedBudget = 131;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');

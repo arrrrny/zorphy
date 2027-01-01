@@ -276,4 +276,39 @@ void main() {
       },
     );
   });
+
+  test('the parser source carries no experimental_member_use suppression', () {
+    // Issue #1583 criterion 2: the analyzer APIs this parser uses are stable in
+    // the locked analyzer (14.8.0), so the file-level
+    // `// ignore_for_file: experimental_member_use` header is dead. The A+
+    // lint baseline keeps `experimental_member_use` enabled, so re-adding the
+    // suppression would hide a real diagnostic. The pattern matches the
+    // directive anywhere on a line — a trailing `// ignore:` on a code line
+    // is a suppression too (review #1721).
+    final source = File('lib/src/parser/declared_type_text.dart')
+        .readAsStringSync();
+    final guard = RegExp(
+      r'//\s*ignore(_for_file)?:.*experimental_member_use',
+      multiLine: true,
+    );
+    expect(
+      guard.hasMatch(source),
+      isFalse,
+      reason:
+          'declared_type_text.dart must not suppress '
+          'experimental_member_use (issue #1583)',
+    );
+    // A suppression trailing a code line is the form the line-start anchor
+    // misses: it must be caught too (review of PR #1721).
+    expect(
+      guard.hasMatch(
+        'final display = type.getDisplayString(); '
+        '// ignore: experimental_member_use\n',
+      ),
+      isTrue,
+      reason:
+          'the guard must catch a trailing experimental_member_use '
+          'suppression (review #1721)',
+    );
+  });
 }
