@@ -1,3 +1,11 @@
+## [Unreleased]
+
+### Breaking
+
+- Lockstep with `zorphy_annotation` 5.0.0: the bare `Field` query class is
+  removed in favor of `ZorphyDescriptorField` (#1746/#1747). Migrated
+  query declarations must use `ZorphyDescriptorField`.
+
 ## [4.0.0] - 2026-12-30
 
 ### Changed

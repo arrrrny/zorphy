@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Breaking
+
+- **The bare `Field` query class is removed** (#1746/#1747): its role is
+  promoted to `ZorphyDescriptorField`. Query declarations that referenced
+  `Field` must move to `ZorphyDescriptorField`; the 4.0.x line is the last
+  to export the bare name. Major version bump to 5.0.0 across the lockstep
+  packages (`zorphy`, `zorphy_annotation`, `zorphy_migrator`).
+
 ## [4.0.0] - 2026-12-30
 
 ### Breaking
