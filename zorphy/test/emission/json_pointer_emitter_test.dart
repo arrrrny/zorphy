@@ -184,6 +184,136 @@ String _executableSource(
   return ZorphyEmitter().emitSpecs([lib]);
 }
 
+/// Renders a STANDALONE, executable library for [ir] where [root] carries one
+/// nullable nested field [rootFieldName] of the [child] node's type, stubbing
+/// both classes with the emitter's own pointer constants and resolvePath
+/// methods and a main that exercises the nested pointer three ways: through a
+/// non-null parent (get/set round-trip keeps siblings), through a null parent
+/// (safe-null: the lens answers null and a write is a no-op), and an unknown
+/// nested pointer (null). arrrrny/zorphy#1755.
+String _nullableNestedExecutableSource(
+  PolymorphicIr ir, {
+  required ZorphyNodeIr root,
+  required ZorphyNodeIr child,
+  required String rootFieldName,
+  required String childPointer, // e.g. '/evidence/head'
+  required String unknownPointer, // e.g. '/evidence/nope'
+}) {
+  final emitter = JsonPointerEmitter(ir);
+  final consts = emitter.pointerConstFields();
+  final methods = emitter.resolvePathMethods();
+  final rootKey = root.qualifiedName;
+  final childKey = child.qualifiedName;
+  final rootClean = root.cleanName;
+  final childClean = child.cleanName;
+  final rootFields = <(String, String)>[
+    for (final f in root.fields) (f.name, f.type),
+  ];
+  final childFields = <(String, String)>[
+    for (final f in child.fields) (f.name, f.type),
+  ];
+
+  Class entity(String cleanName, List<(String, String)> fields, String key) {
+    final clazz = Class((cl) {
+      cl.name = cleanName;
+      for (final f in fields) {
+        cl.fields.add(
+          Field((fd) {
+            fd
+              ..name = f.$1
+              ..type = refer(f.$2)
+              ..modifier = FieldModifier.final$;
+          }),
+        );
+      }
+      for (final f in consts[key] ?? const <Field>[]) {
+        cl.fields.add(f);
+      }
+      cl.constructors.add(
+        Constructor((kc) {
+          kc.requiredParameters.addAll([
+            for (final f in fields)
+              Parameter((p) {
+                p
+                  ..name = f.$1
+                  ..type = refer(f.$2)
+                  ..toThis = true;
+              }),
+          ]);
+        }),
+      );
+      cl.methods.add(
+        Method((m) {
+          m
+            ..name = 'copyWith'
+            ..returns = refer(cleanName)
+            ..optionalParameters.addAll([
+              for (final f in fields)
+                Parameter((p) {
+                  p
+                    ..name = f.$1
+                    ..type = refer('${f.$2}?')
+                    ..named = true;
+                }),
+            ])
+            ..body = Code(
+              'return $cleanName('
+              '${fields.map((f) => '${f.$1} ?? this.${f.$1}').join(', ')});',
+            );
+        }),
+      );
+      cl.methods.add(methods[key]!);
+    });
+    return clazz;
+  }
+
+  final lib = Library((l) {
+    l.directives.add(Directive.import('package:zorphy/zorphy.dart'));
+    l.body.add(entity(childClean, childFields, childKey));
+    l.body.add(entity(rootClean, rootFields, rootKey));
+    l.body.add(
+      Method((m) {
+        m
+          ..name = 'main'
+          ..body = Code('''
+            final root = $rootClean('x', $childClean('h', 's'));
+            final lens = $rootClean.resolvePath('$childPointer');
+            if (lens == null) {
+              print('RESULT_NULL');
+            } else if (lens.path != '$childPointer' ||
+                lens.get(root) != 'h' ||
+                lens.set(root, $childClean('h2', 's2')).$rootFieldName!.head != 'h2' ||
+                lens.set(root, $childClean('h2', 's2')).id != 'x') {
+              print('BEHAVIOR_FAIL');
+            } else {
+              print('BEHAVIOR_OK');
+            }
+            final nullParent = $rootClean('x', null);
+            final nullLens = $rootClean.resolvePath('$childPointer');
+            if (nullLens == null) {
+              print('RESULT_NULL_NULLPARENT');
+            } else if (nullLens.get(nullParent) != null) {
+              print('NULLPARENT_GET_NOT_NULL');
+            } else if (!identical(
+              nullLens.set(nullParent, $childClean('a', 'b')),
+              nullParent,
+            )) {
+              print('NULLPARENT_SET_CHANGED');
+            } else {
+              print('NULLPARENT_OK');
+            }
+            if ($rootClean.resolvePath('$unknownPointer') != null) {
+              print('UNKNOWN_NOT_NULL');
+            } else {
+              print('UNKNOWN_NULL_OK');
+            }
+          ''');
+      }),
+    );
+  });
+  return ZorphyEmitter().emitSpecs([lib]);
+}
+
 /// The package root (the directory holding `pubspec.yaml` +
 /// `.dart_tool/package_config.json`), found from the working directory and
 /// walking up — so a generated scratch file placed there still resolves
@@ -446,6 +576,78 @@ void main() {
       src.deleteSync();
     }
   });
+
+  test(
+    'a nullable nested object is a descent head with a null-safe arm (#1755)',
+    () {
+      final evidence = _node(
+        r'$Evidence',
+        fields: [_fld('head', 'String'), _fld('scope', 'String')],
+      );
+      final decision = _node(
+        r'$Decision',
+        fields: [_fld('id', 'String'), _fld('evidence', 'Evidence?')],
+      );
+      final ir = _ir([decision, evidence]);
+
+      // The emitted resolver delegates /evidence/... to the child resolver
+      // instead of stopping at the flat /evidence leaf.
+      final code = _render(ir);
+      expect(code, contains("pointer.startsWith('/evidence/')"));
+      expect(code, contains('Evidence.resolvePath(remainder)'));
+
+      // Executed: the nested pointer resolves through a non-null parent, is
+      // null-safe through a null parent, and an unknown nested pointer is null.
+      final source = _nullableNestedExecutableSource(
+        ir,
+        root: decision,
+        child: evidence,
+        rootFieldName: 'evidence',
+        childPointer: '/evidence/head',
+        unknownPointer: '/evidence/nope',
+      );
+      final pkgRoot = _packageRoot();
+      final hash = _djb2(source);
+      final src = File('$pkgRoot/.tmp_1755_behavior_$hash.dart');
+      final exe = File('/tmp/zorphy1755_behavior_$hash.exe');
+      src.writeAsStringSync(source);
+      try {
+        if (!exe.existsSync()) {
+          final built = Process.runSync(Platform.resolvedExecutable, [
+            'compile',
+            'exe',
+            src.path,
+            '-o',
+            exe.path,
+          ]);
+          expect(
+            built.exitCode,
+            0,
+            reason:
+                'generated resolver failed to compile:\n${built.stdout}\n'
+                '${built.stderr}',
+          );
+        }
+        final result = Process.runSync(exe.path, []);
+        expect(
+          result.exitCode,
+          0,
+          reason:
+              'generated resolver failed to run:\n${result.stdout}\n'
+              '${result.stderr}',
+        );
+        expect(result.stdout, contains('BEHAVIOR_OK'));
+        expect(result.stdout, isNot(contains('RESULT_NULL')));
+        expect(result.stdout, contains('NULLPARENT_OK'));
+        expect(result.stdout, isNot(contains('NULLPARENT_GET_NOT_NULL')));
+        expect(result.stdout, isNot(contains('NULLPARENT_SET_CHANGED')));
+        expect(result.stdout, contains('UNKNOWN_NULL_OK'));
+        expect(result.stdout, isNot(contains('UNKNOWN_NOT_NULL')));
+      } finally {
+        src.deleteSync();
+      }
+    },
+  );
   // Regression for arrrrny/zorphy#1552: pointerConstFields emitted the
   // wireName verbatim, so a field wireName containing '/' or '~' produced a
   // pointer constant that collided with nested pointers and broke the RFC 6901
