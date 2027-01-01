@@ -12,6 +12,21 @@ ship in lockstep. Per-package detail lives in each package's own
 
 - Also in this release: #1730 adds grouped-part emission behind `grouped_part_threshold` (#1729/#1730); mutation-scope refreshes (#1712, #1731), the `zorphy_annotation` equality partition refactor (#1723), a `tdd_artifact_gate` shape-4 fix (#1728), and #1599 boundary-codec round-trip tests (#1733).
 
+## [3.11.9] - 2027-01-01
+
+- Release 3.11.9 (3.11-line backport). Publishes `zorphy_annotation`, `zorphy`,
+  `zorphy_migrator` 3.11.9 in lockstep to pub.dev, carrying the #1424 fix
+  (the #1396 dart-format canonicalization: the emitter resolves the consumer's
+  `analysis_options` in the build context via a cwd walk-up and prefers the
+  lib-relative candidate, so generated parts are `dart format`-canonical for
+  consumers like `zuraffa_ui`). Version decision: **3.11.9 patch backport** —
+  the fleet lockstep is on ^3.11.x (`zuraffa_ui` pins `zorphy ^3.11.8`), which
+  this satisfies and which unblocks `zuraffa_ui#468/#496`. Master's 4.0.0 line
+  already contains #1424 but does not satisfy ^3.11.8. The code release is on
+  the 3.11 line (tag `v3.11.9` → `ab928db9`, pub.dev 3.11.9, branch
+  `release/3.11.9`); this entry is the master-side backport record.
+  Detail: [zorphy 3.11.9 release](https://github.com/arrrrny/zorphy/releases/tag/v3.11.9).
+
 ## [3.11.8] - 2026-12-29
 
 - Release 3.11.8. Cross-library sealed/abstract bases compile under Dart 3, fromJson nested entities and Object? nulls, CopyWith sentinel default, ImportResolver umbrella imports for $-prefixed types, and emitter dead-code cleanups (#1383, #1385, #1387, #1391, #1399, #1401, #1415, #1418, #1421). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
