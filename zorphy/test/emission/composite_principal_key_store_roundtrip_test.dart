@@ -8,12 +8,14 @@
 //
 // Harness: a TEMP package is generated in-package (part intact, via build_runner
 // with the LOCAL zorphy under test) carrying a composite-key entity, then driven
-// through the real `zuraffa_core` store under `dart compile exe` (AOT) — the
-// behavior is proven the way a consumer runs it, never by text matching. The
+// through the real `zuraffa_core` store by real execution (`dart run`) — the
+// behavior is proven the way a consumer runs it, never by text matching.
+// (`dart run` handles the sqlite3 build hook that the 5.0.0-compatible
+// zuraffa_core pulls; `dart compile exe` rejects build hooks.) The
 // fixture is generated in-package (not extracted) so the generated descriptor
 // keeps the type identity the store resolves.
 //
-// zuraffa_core 8.0.0-dev.68 requires SDK ^3.14.0; the zorphy CI matrix also
+// zuraffa_core 8.0.0-dev.76 requires SDK ^3.14.0; the zorphy CI matrix also
 // tests 3.13.0/3.13.3, where this round-trip is skipped with a reason (the
 // emitter fix itself is SDK-independent and covered by the unit tests + the
 // #843 E2E on every leg).
@@ -55,7 +57,7 @@ Directory _packageRoot() {
   fail('could not locate the zorphy package root');
 }
 
-/// zuraffa_core 8.0.0-dev.68 requires SDK ^3.14.0; the 3.13 CI legs skip.
+/// zuraffa_core 8.0.0-dev.76 requires SDK ^3.14.0; the 3.13 CI legs skip.
 final bool _requiresNewerDart =
     Version.parse(Platform.version.split(' ').first) < Version(3, 14, 0);
 
@@ -63,7 +65,7 @@ void main() {
   group(
     'composite principalKey store round-trip (#1392)',
     skip: _requiresNewerDart
-        ? 'zuraffa_core 8.0.0-dev.68 requires SDK ^3.14.0; this matrix leg is 3.13'
+        ? 'zuraffa_core 8.0.0-dev.76 requires SDK ^3.14.0; this matrix leg is 3.13'
         : null,
     () {
       test('store.read/delete/compareAndSet/patch via entity.principalKey '
@@ -92,7 +94,7 @@ void main() {
           'dependencies:\n'
           '  zorphy_annotation:\n'
           '    path: $annotationPkg\n'
-          '  zuraffa_core: 8.0.0-dev.68\n'
+          '  zuraffa_core: 8.0.0-dev.76\n'
           'dev_dependencies:\n'
           '  zorphy:\n'
           '    path: $zorphyPkg\n'
@@ -164,21 +166,12 @@ abstract class \$Order {
               'the round-trip probe must analyze cleanly:\n'
               '${analyze.stdout}\n${analyze.stderr}',
         );
-        final compile = Process.runSync('dart', [
-          'compile',
-          'exe',
-          'bin/main.dart',
-          '-o',
-          '${probe.path}/probe.exe',
-        ], workingDirectory: probe.path);
-        expect(
-          compile.exitCode,
-          0,
-          reason:
-              'dart compile exe failed:\n${compile.stdout}\n'
-              '${compile.stderr}',
-        );
-        final run = Process.runSync('${probe.path}/probe.exe', []);
+        // zuraffa_core 8.0.0-dev.76 (the 5.0.0-compatible line) pulls
+        // sqlite3, whose build hook `dart compile exe` rejects; `dart run`
+        // handles code assets/native assets and still proves the round-trip
+        // by real execution, never by text matching.
+        final run = Process.runSync('dart', ['run', 'bin/main.dart'],
+            workingDirectory: probe.path);
         expect(
           run.exitCode,
           0,
