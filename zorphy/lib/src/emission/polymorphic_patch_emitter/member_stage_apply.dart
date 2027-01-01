@@ -127,7 +127,7 @@ extension _PolymorphicPatchMemberStageApply on PolymorphicPatchEmitter {
     m.annotations.add(refer('override'));
 
     if (fields.isEmpty) {
-      m.body = const Code('return target;');
+      m.body = Block.of([refer('target').returned.statement]);
       return;
     }
 
