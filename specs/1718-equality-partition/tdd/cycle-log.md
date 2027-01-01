@@ -104,3 +104,46 @@ weakening it or inventing a green.)
   (zorphy) — green; census + every row < 160 with the real per-file counts
   52/86/42 (= 180).
 - Full suite deferred to the merge gate.
+---
+
+## **RED evidence** — mutation-scope inventory red→green for the new lib sources
+
+This PR is a behaviour-preserving pure move, so there is no behavioural red by
+design: the three new paired tests pass against the pre-partition monolith
+(verified: they import the public barrel and pass on master's `equality.dart`).
+The genuine, reproducible red this change carries is at the mutation-scope
+boundary: the partition adds **three new hand-written lib source files**
+(`zorphy_annotation/lib/src/equality/{collections,core,hash}.dart`), and the
+mutation-scope inventory gate requires every hand-written source to be swept,
+adapter-excluded, or declared (`every hand-written source is swept,
+adapter-excluded, or declared`). Before the PR declares them in the mutation
+scope, that gate is red; the PR declares all three (root `zorphy/mutation-scope.xml`
+lines 32–34 + `zorphy_annotation/mutation-scope.xml`) and the gate is green.
+
+Red (new parts NOT declared — reproduced on the branch with the three
+`../zorphy_annotation/lib/src/equality/{collections,core,hash}.dart` entries
+removed from `zorphy/mutation-scope.xml`):
+
+```bash
+cd zorphy && dart test test/mutation_scope_inventory_test.dart
+```
+```text
+→ +0 -1: Some tests failed.
+
+Failing tests:
+  test/mutation_scope_inventory_test.dart: mutation scope inventory (specs/440 all-file rollout) every hand-written source is swept, adapter-excluded, or declared
+```
+
+Green (the PR's declarations present, all three parts declared):
+
+```text
+00:00 +13: All tests passed!
+```
+
+This is the honest red for this pure move: a partition adds new lib sources,
+and they must enter the mutation scope before the inventory gate is green. The
+behavioural red does not exist by design (verified green against the monolith);
+the mutation shape-2 red is honestly unavailable (the partition is
+mutation-neutral: 43→43 focused, 31→31 broad — no head-zero, and the
+mutation-scope inventory test is modified for the new declarations, breaking
+shape 2's unchanged-test lock).
