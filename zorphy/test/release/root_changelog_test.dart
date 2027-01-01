@@ -31,6 +31,19 @@ List<String> _releaseVersions(String changelog) => [
   for (final match in _releaseHeading.allMatches(changelog)) match.group(1)!,
 ];
 
+/// The text of one `## [version]` section: from its heading to the next `## `
+/// heading (or end of file).
+String _entryFor(String changelog, String version) {
+  final start = RegExp(
+    r'^## \[' + RegExp.escape(version) + r'\]',
+    multiLine: true,
+  ).firstMatch(changelog);
+  expect(start, isNotNull, reason: 'no [$version] entry in the root changelog');
+  final rest = changelog.substring(start!.end);
+  final next = RegExp(r'^## \[', multiLine: true).firstMatch(rest);
+  return next == null ? rest : rest.substring(0, next.start);
+}
+
 /// Compares two release versions by SemVer precedence: the numeric core first,
 /// then a prerelease before its release (`3.0.0-dev.2` < `3.0.0`), and a
 /// prerelease compared component-wise so `3.0.0-dev.9` sorts before
@@ -79,5 +92,24 @@ void main() {
             'entry must be first',
       );
     }
+  });
+
+  test('the 4.0.0 root entry states the separate digest floor, not only the wire floor', () {
+    // Issue #1739: a 3.8.1-generated intent does not declare
+    // ZorphyIntentDigestible, so its base-typed intentDigest() throws even
+    // though the wire floor is 3.8.1. The 4.0.0 root entry must keep the
+    // wire floor at 3.8.1 AND state the 3.8.2 digest floor.
+    final entry = _entryFor(root, '4.0.0');
+    expect(entry, contains('3.8.1'), reason: 'wire floor 3.8.1 must be stated');
+    expect(
+      entry,
+      contains('3.8.2'),
+      reason: 'digest floor 3.8.2 must be stated',
+    );
+    expect(
+      entry.toLowerCase(),
+      contains('digest'),
+      reason: 'the digest floor must be tied to intentDigest',
+    );
   });
 }
