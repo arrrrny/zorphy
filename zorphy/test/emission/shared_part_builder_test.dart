@@ -42,10 +42,19 @@ File _buildYaml() {
 void main() {
   group('Zorphy claims .zorphy.dart exclusively (#1019)', () {
     test('the builder declares no .g.dart output', () {
-      final extensions = zorphyBuilder(BuilderOptions.empty).buildExtensions;
-      expect(extensions, {
-        '.dart': ['.zorphy.dart'],
-      });
+      // The grouped `.zorphy.partN.dart` outputs (#1729) are Zorphy's own and
+      // expected; the #1019 guarantee is that NOTHING else is claimed —
+      // above all no `.g.dart`, which belongs to source_gen's combining
+      // builder (zuraffa#2433).
+      expect(
+        zorphyBuilder(BuilderOptions.empty).buildExtensions,
+        {
+          '.dart': [
+            '.zorphy.dart',
+            for (var i = 1; i <= kMaxGroupedParts; i++) '.zorphy.part$i.dart',
+          ],
+        },
+      );
     });
 
     test(
@@ -54,8 +63,12 @@ void main() {
         final yaml = loadYaml(_buildYaml().readAsStringSync()) as YamlMap;
         final builders = yaml['builders'] as YamlMap;
         final zorphy = builders['zorphy'] as YamlMap;
+        // Same allow-list as the builder (#1729 grouped parts), no `.g.dart`.
         expect(zorphy['build_extensions'], {
-          '.dart': ['.zorphy.dart'],
+          '.dart': [
+            '.zorphy.dart',
+            for (var i = 1; i <= kMaxGroupedParts; i++) '.zorphy.part$i.dart',
+          ],
         });
 
         final targets = yaml['targets'] as YamlMap;
