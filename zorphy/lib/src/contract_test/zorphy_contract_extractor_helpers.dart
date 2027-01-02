@@ -68,18 +68,23 @@ class ContractExtractionHelpers {
 
   /// The wire key [getter] serializes as.
   ///
-  /// The v3 wire key IS the field name; `package:zorphy_annotation`'s
-  /// `ZorphyField` is a runtime descriptor, never an annotation, so
-  /// json_serializable's `JsonKey` is the one annotation that can rename a key.
+  /// Checks `@ZorphyField(wireName:)` first (matching `HierarchyResolver`
+  /// precedence), then json_serializable's `@JsonKey(name:)`, then [fallback].
   static String _wireKey(GetterElement getter, String fallback) {
+    String? jsonKeyFallback;
     for (final annotation in getter.metadata.annotations) {
       final constant = annotation.computeConstantValue();
       if (constant == null) continue;
-      if (constant.type?.element?.name != 'JsonKey') continue;
-      final wire = _stringField(constant, 'name');
-      if (wire != null && wire.isNotEmpty) return wire;
+      final typeName = constant.type?.element?.name;
+      if (typeName == 'ZorphyField') {
+        final wire = _stringField(constant, 'wireName');
+        if (wire != null && wire.isNotEmpty) return wire;
+      } else if (typeName == 'JsonKey' && jsonKeyFallback == null) {
+        final wire = _stringField(constant, 'name');
+        if (wire != null && wire.isNotEmpty) jsonKeyFallback = wire;
+      }
     }
-    return fallback;
+    return jsonKeyFallback ?? fallback;
   }
 
   static void _recordImport(
@@ -127,10 +132,10 @@ class ContractExtractionHelpers {
     ];
   }
 
+  static final RegExp _leadingDollars = RegExp(r'^\$+');
+
   static String _concreteName(String archetypeName) =>
-      archetypeName.startsWith(r'$')
-      ? archetypeName.substring(1)
-      : archetypeName;
+      archetypeName.replaceFirst(_leadingDollars, '');
 
   /// `List<$ZfaTaskCheckpoint>` -> `List<ZfaTaskCheckpoint>`.
   static String _rewriteArchetype(String display) =>

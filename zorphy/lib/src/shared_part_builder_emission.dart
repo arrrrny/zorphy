@@ -98,8 +98,8 @@ Version canonicalFormatVersion(LanguageVersion? languageVersion) {
 ///
 /// Both [FormatterException] (the source is not a parseable library — never
 /// expected for a composed part) and [UnexpectedOutputException] (the
-/// formatter's internal "only whitespace changed" sanity check failed) fall
-/// back to the raw source rather than failing the build.
+/// formatter's internal "only whitespace changed" sanity check failed) fail
+/// closed by throwing [InvalidGenerationSourceError].
 String _format(
   String source, {
   LanguageVersion? languageVersion,

@@ -608,8 +608,12 @@ update_package() {
     # answering the previous version — which is how 3.3.8 shipped a constant that
     # read 3.3.6 and failed CI on master after the release.
     if [ -f "$pkg_dir/lib/src/version.dart" ]; then
-        safe_sed "s/^const String packageVersion = '[^']*';$/const String packageVersion = '$VERSION';/" \
+        safe_sed "s/^const \(String \)\{0,1\}packageVersion = '[^']*';$/const String packageVersion = '$VERSION';/" \
             "$pkg_dir/lib/src/version.dart"
+        if ! $DRY_RUN && ! grep -Fq "packageVersion = '$VERSION';" "$pkg_dir/lib/src/version.dart"; then
+            echo "ERROR: failed to update $pkg_dir/lib/src/version.dart to '$VERSION'" >&2
+            exit 1
+        fi
     fi
 
     # Update CHANGELOG

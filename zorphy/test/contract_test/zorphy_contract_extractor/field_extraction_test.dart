@@ -423,6 +423,48 @@ abstract class \$ZfaDigestFlags {
     expect(_field(specs, 'ZfaDigestFlags', 'both').includeInDigest, isFalse);
   });
 
+  test('field: forwards includeInDigest and ignore on enum, collections, and nested fields (G5)', () async {
+    final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+enum Color { red, blue }
+
+@ZorphyValue()
+abstract class \$Meta {
+  String get tag;
+}
+
+@ZorphyValue()
+abstract class \$NonScalarFlags {
+  @ZorphyField(includeInDigest: false, ignore: true)
+  Color get color;
+
+  @ZorphyField(includeInDigest: false, ignore: true)
+  List<String> get tags;
+
+  @ZorphyField(includeInDigest: false, ignore: true)
+  Set<int> get codes;
+
+  @ZorphyField(includeInDigest: false, ignore: true)
+  Map<String, int> get counts;
+
+  @ZorphyField(includeInDigest: false, ignore: true)
+  \$Meta get meta;
+}
+''');
+    for (final fieldName in const [
+      'color',
+      'tags',
+      'codes',
+      'counts',
+      'meta',
+    ]) {
+      final f = _field(specs, 'NonScalarFlags', fieldName);
+      expect(f.includeInDigest, isFalse, reason: '$fieldName includeInDigest');
+      expect(f.isIgnored, isTrue, reason: '$fieldName isIgnored');
+    }
+  });
+
   test('field: static and private getters are skipped', () async {
     final specs = await extract('''
 import 'package:zorphy_annotation/zorphy_annotation.dart';

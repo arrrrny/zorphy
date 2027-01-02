@@ -428,4 +428,49 @@ void main() {
       expect(stripped, isNot(contains('Field(')));
     });
   });
+
+  group(
+    'EntityDescriptorGenerator sibling reuse and cycle guards (G3/TDD1)',
+    () {
+      test('emits nested fieldByPath pointers for sibling fields of the same nested type', () {
+        final address = _node(
+          r'$Address',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('city', 'String')],
+        );
+        final order = _node(
+          r'$Order',
+          archetype: ArchetypeKind.entity,
+          principalKeyFields: const ['id'],
+          fields: [
+            _fld('id', 'String'),
+            _fld('billingAddress', r'$Address'),
+            _fld('shippingAddress', r'$Address'),
+          ],
+        );
+        final code = _renderNodes([order, address]);
+        expect(code, contains("'/billingAddress/city'"));
+        expect(code, contains("'/shippingAddress/city'"));
+      });
+
+      test(
+        'terminates on self-referential nested entity without stack overflow',
+        () {
+          final node = _node(
+            r'$Node',
+            archetype: ArchetypeKind.entity,
+            principalKeyFields: const ['id'],
+            fields: [
+              _fld('id', 'String'),
+              _fld('label', 'String'),
+              _fld('next', r'$Node', isNullable: true),
+            ],
+          );
+          final code = _renderNodes([node]);
+          expect(code, contains("'/label'"));
+        },
+      );
+    },
+  );
 }

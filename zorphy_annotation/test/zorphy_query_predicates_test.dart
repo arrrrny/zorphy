@@ -591,5 +591,73 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test(
+      'rejects asymmetric diamond DAG when deeper branch exceeds maxDepth',
+      () {
+        // Shared chain X has height 3 (not -> not -> not -> isNull).
+        // `_checkNestedWire` pops LIFO, so putting deepBranch before
+        // shallowBranch visits X first at depth 1 (1 + 3 <= 4, valid) and then
+        // revisits X at depth 3 (3 + 3 = 6 > 4, must reject).
+        final sharedX = _notChain(3);
+        final deepBranch = <String, Object?>{
+          'op': 'not',
+          'filter': <String, Object?>{'op': 'not', 'filter': sharedX},
+        };
+        final root = <String, Object?>{
+          'op': 'and',
+          'filters': [deepBranch, sharedX],
+        };
+        final wire = <String, Object?>{
+          'op': 'nested',
+          'field': '/id',
+          'filter': root,
+        };
+        expect(
+          () => _decode(
+            wire,
+            maxDepth: 5,
+            resolveNested: (inner) =>
+                ZorphyFilter.fromWire<Object?>(inner, ItemFields.all.byPointer),
+          ),
+          throwsA(
+            isA<FormatException>().having(
+              (e) => e.message,
+              'message',
+              contains('exceeds the remaining maxDepth'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test('accepts 30-layer diamond DAG within maxDepth in linear time', () {
+      Map<String, Object?> shared = <String, Object?>{
+        'op': 'isNull',
+        'field': '/note',
+      };
+      for (var i = 0; i < 30; i++) {
+        shared = <String, Object?>{
+          'op': 'and',
+          'filters': [shared, shared],
+        };
+      }
+      final wire = <String, Object?>{
+        'op': 'nested',
+        'field': '/id',
+        'filter': shared,
+      };
+      expect(
+        _decode(
+          wire,
+          maxDepth: 100,
+          resolveNested: (inner) => ZorphyFilter.fromWire<Object?>(const {
+            'op': 'isNull',
+            'field': '/note',
+          }, (pointer) => _idProbeField),
+        ),
+        isA<ZorphyNested<Item, Object?>>(),
+      );
+    });
   });
 }

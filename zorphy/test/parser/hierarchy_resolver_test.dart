@@ -1135,5 +1135,103 @@ abstract class \$Child extends \$Local implements \$Foreign {
       expect(refusal.message, contains('cross-package'));
       expect(refusal.message, contains('Foreign'));
     });
+
+    test('pure inheritance cycles (2-node and 3-node) emit a cycle diagnostic (G7)', () async {
+      final root = Directory('test/.h_cycle_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final dir = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      File('${dir.path}/cycles.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue(explicitSubTypes: [\$B])
+abstract class \$A {
+  String get a;
+}
+
+@ZorphyValue(explicitSubTypes: [\$A])
+abstract class \$B {
+  String get b;
+}
+
+@ZorphyValue(explicitSubTypes: [\$D])
+abstract class \$C {
+  String get c;
+}
+
+@ZorphyValue(explicitSubTypes: [\$E])
+abstract class \$D {
+  String get d;
+}
+
+@ZorphyValue(explicitSubTypes: [\$C])
+abstract class \$E {
+  String get e;
+}
+''');
+      final lib = await resolveSharedPartRoot(dir.path, 'cycles.dart');
+      final ir = HierarchyResolver.resolveLibrary(lib);
+      final cycleDiagnostics = ir.diagnostics
+          .where((d) => d.message.toLowerCase().contains('cycle'))
+          .toList();
+      expect(ir.hasErrors, isTrue);
+      expect(
+        cycleDiagnostics.length,
+        greaterThanOrEqualTo(2),
+        reason: 'both 2-node and 3-node pure cycles must emit diagnostics',
+      );
+    });
+
+    test('E007 dedup keys on nodeName + path so distinct nodes keep their diagnostics (G13)', () async {
+      final root = Directory('test/.h_e007_dedup_tmp').absolute.path;
+      Directory(root).createSync(recursive: true);
+      final dir = Directory(root).createTempSync('fixture_');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      File('${dir.path}/e007.dart').writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$Meta {
+  String get tag;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['meta.missing'])
+abstract class \$First {
+  String get id;
+  \$Meta get meta;
+}
+
+@ZorphyEntity(principalKey: #id)
+@ZorphyIndex.path(['meta.missing'])
+abstract class \$Second {
+  String get id;
+  \$Meta get meta;
+}
+''');
+      final lib = await resolveSharedPartRoot(dir.path, 'e007.dart');
+      final ir = HierarchyResolver.resolveLibrary(lib);
+      final e007 = ir.diagnostics
+          .where((d) => d.code == ZorphyDiagnosticCode.e007InvalidIndex)
+          .toList();
+      final nodeNames = {
+        for (final d in e007) d.nodeName.replaceFirst(RegExp(r'^\$+'), ''),
+      };
+      expect(
+        nodeNames,
+        equals(<String>{'First', 'Second'}),
+        reason:
+            'E007 dedup must not collapse distinct nodes sharing the same path',
+      );
+      expect(
+        e007,
+        hasLength(2),
+        reason: 'each node keeps exactly one deduplicated E007 diagnostic',
+      );
+    });
   });
 }

@@ -359,19 +359,25 @@ sealed class ZorphyFilter<T> {
   /// catches an untyped `Map<dynamic, dynamic>` child that references itself
   /// (issue #1444 — the old `is Map<String, Object?>` check skipped it).
   ///
-  /// Each distinct node is validated once: a `visited` set short-circuits
-  /// already-validated subgraphs, so a shared diamond DAG costs O(V + E) in
-  /// this walk instead of re-traversing shared branches exponentially (#1549).
+  /// Each distinct node's subtree height is memoized bottom-up on leaving:
+  /// revisiting a shared node checks `depth + height[node] > maxDepth` in O(1),
+  /// so an asymmetric diamond DAG cannot bypass `maxDepth` when first reached
+  /// via a shallower branch while keeping total walk cost O(V + E) (#1549).
   static void _checkNestedWire(Map<String, Object?> wire, int maxDepth) {
     final views = <Object, Map<String, Object?>>{};
-    final visited = <Map<String, Object?>>{};
+    final height = <Map<String, Object?>, int>{};
     final pending = <(Map<String, Object?>, int, bool)>[(wire, 0, false)];
     final onPath = <Map<String, Object?>>{};
     while (pending.isNotEmpty) {
       final (node, depth, leaving) = pending.removeLast();
       if (leaving) {
         onPath.remove(node);
-        visited.add(node);
+        var maxChild = -1;
+        for (final child in _wireChildren(node, views)) {
+          final ch = height[child] ?? 0;
+          if (ch > maxChild) maxChild = ch;
+        }
+        height[node] = maxChild + 1;
         continue;
       }
       if (depth > maxDepth) {
@@ -383,7 +389,16 @@ sealed class ZorphyFilter<T> {
       if (onPath.contains(node)) {
         throw _badWire(node, 'the filter wire is cyclic');
       }
-      if (visited.contains(node)) continue; // validated once — do not re-walk
+      final knownHeight = height[node];
+      if (knownHeight != null) {
+        if (depth + knownHeight > maxDepth) {
+          throw _badWire(
+            node,
+            'the nested filter exceeds the remaining maxDepth $maxDepth',
+          );
+        }
+        continue;
+      }
       onPath.add(node);
       pending.add((node, depth, true));
       for (final child in _wireChildren(node, views)) {

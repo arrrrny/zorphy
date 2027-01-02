@@ -55,6 +55,21 @@ final class JsonKey {
   final String? name;
   const JsonKey({this.name});
 }
+
+final class ZorphyField<T extends Object?, V extends Object?> {
+  final String name;
+  final String jsonKey;
+  final String? wireName;
+  final bool ignore;
+  final bool includeInDigest;
+  const ZorphyField({
+    this.name = '',
+    this.jsonKey = '',
+    this.wireName,
+    this.ignore = false,
+    this.includeInDigest = true,
+  });
+}
 ''';
 
 void main() {
@@ -128,6 +143,47 @@ abstract class \$ZfaTask {
         (f) => f.name == 'id',
       );
       expect(idField.dartTypeSource, 'String');
+    },
+  );
+
+  test('extract: honors @ZorphyField(wireName:) over @JsonKey(name:) regardless of order (G4)', () async {
+    final specs = await extract('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class \$UserRef {
+  @ZorphyField(wireName: 'user_id')
+  String get userId;
+
+  @JsonKey(name: 'legacy_id')
+  String get legacyId;
+
+  @JsonKey(name: 'old_name')
+  @ZorphyField(wireName: 'preferred_name')
+  String get renamed;
+}
+''');
+    final fields = {
+      for (final f in specs.single.variants.single.fields) f.name: f.wireKey,
+    };
+    expect(fields['userId'], 'user_id');
+    expect(fields['legacyId'], 'legacy_id');
+    expect(fields['renamed'], 'preferred_name');
+  });
+
+  test(
+    'extract: strips all leading \$ from archetype concreteName (G4)',
+    () async {
+      final specs = await extract(r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyValue()
+abstract class $$PaymentMethod {
+  String get code;
+}
+''');
+      expect(specs.single.archetypeName, 'PaymentMethod');
+      expect(specs.single.variants.single.concreteClassName, 'PaymentMethod');
     },
   );
 }

@@ -142,6 +142,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
         dartTypeSource: display,
         typeKind: ContractFieldTypeKind.enumType,
         isNullable: isNullable,
+        includeInDigest: includeInDigest,
+        isIgnored: isIgnored,
         enumValues: <String>[
           for (final constant in element.constants)
             if ((constant.name ?? '').isNotEmpty) constant.name!,
@@ -171,6 +173,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
               'List<${elemSpec.dartTypeSource}>${isNullable ? '?' : ''}',
           typeKind: ContractFieldTypeKind.list,
           isNullable: isNullable,
+          includeInDigest: includeInDigest,
+          isIgnored: isIgnored,
           elementType: elemSpec,
         );
       }
@@ -192,6 +196,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
               'Set<${elemSpec.dartTypeSource}>${isNullable ? '?' : ''}',
           typeKind: ContractFieldTypeKind.set,
           isNullable: isNullable,
+          includeInDigest: includeInDigest,
+          isIgnored: isIgnored,
           elementType: elemSpec,
         );
       }
@@ -224,6 +230,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
               '${isNullable ? '?' : ''}',
           typeKind: ContractFieldTypeKind.map,
           isNullable: isNullable,
+          includeInDigest: includeInDigest,
+          isIgnored: isIgnored,
           keyType: keySpec,
           elementType: valSpec,
         );
@@ -264,6 +272,8 @@ extension _ZorphyContractExtractorFields on ZorphyContractExtractor {
           dartTypeSource: display,
           typeKind: ContractFieldTypeKind.nestedZorphy,
           isNullable: isNullable,
+          includeInDigest: includeInDigest,
+          isIgnored: isIgnored,
           // A self-referential field keeps its shape but not its expansion:
           // `nestedVariant: null` says "this record refers to itself", which the
           // sample builder reads as an empty collection rather than a
