@@ -69,6 +69,7 @@ zorphy/lib/src/emission/archetype_composer.dart
 zorphy/lib/src/emission/archetype_composer/payload_helpers.dart
 zorphy/lib/src/emission/boundary_codec_emitter.dart
 zorphy/lib/src/emission/boundary_codec_emitter/boundary_field.dart
+zorphy/lib/src/emission/boundary_codec_emitter/helper_specs.dart
 zorphy/lib/src/emission/construct_mode.dart
 zorphy/lib/src/emission/emission_name_helpers.dart
 zorphy/lib/src/emission/emitter.dart
@@ -81,6 +82,7 @@ zorphy/lib/src/emission/entity_fields_generator/entity_fields_generator_internal
 zorphy/lib/src/emission/intent_emitter.dart
 zorphy/lib/src/emission/intent_emitter/class_members.dart
 zorphy/lib/src/emission/intent_emitter/decode.dart
+zorphy/lib/src/emission/intent_emitter/descriptor.dart
 zorphy/lib/src/emission/intent_emitter/payload_helpers.dart
 zorphy/lib/src/emission/intent_emitter/type_helpers.dart
 zorphy/lib/src/emission/json_pointer_emitter.dart
@@ -112,6 +114,7 @@ zorphy/lib/src/migration/v3_codemod.dart
 zorphy/lib/src/migration/v3_codemod/codemod_ast.dart
 zorphy/lib/src/migration/v3_codemod/codemod_json_key.dart
 zorphy/lib/src/parser/archetype_parser.dart
+zorphy/lib/src/parser/archetype_parser/model.dart
 zorphy/lib/src/parser/bare_identifier.dart
 zorphy/lib/src/parser/declared_type_text.dart
 zorphy/lib/src/parser/hierarchy_resolver.dart
