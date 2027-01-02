@@ -109,6 +109,35 @@ String withoutComments(String source) => source
     .where((line) => !line.trimLeft().startsWith('#'))
     .join('\n');
 
+/// The commands that invoke `scripts/check_coverage.sh` in [source], each
+/// folded across backslash continuations into one logical command.
+///
+/// Only the invocation is judged: a `--min` on the adapter's own command
+/// overrides every package's floor with one number, while a `--min` elsewhere
+/// in a workflow must not trip this check. Continuations matter — the flag can
+/// sit on the line after a `\`, so one physical line is not one command.
+List<String> coverageAdapterCommands(String source) {
+  final lines = source.split('\n');
+  final commands = <String>[];
+  for (var i = 0; i < lines.length; i++) {
+    if (!withoutComments(lines[i]).contains('scripts/check_coverage.sh')) {
+      continue;
+    }
+    var start = i;
+    while (start > 0 &&
+        withoutComments(lines[start - 1]).trimRight().endsWith('\\')) {
+      start--;
+    }
+    var end = i;
+    while (end + 1 < lines.length &&
+        withoutComments(lines[end]).trimRight().endsWith('\\')) {
+      end++;
+    }
+    commands.add(lines.sublist(start, end + 1).map(withoutComments).join(' '));
+  }
+  return commands;
+}
+
 void main() {
   test('coverage-floor.txt parses: one line, one number, 0..100', () {
     final floor = committedFloor();
@@ -159,6 +188,22 @@ void main() {
           'that already resolves dependencies and runs the suite. The adapter '
           "reads each package's floor itself — the workflow must not pass "
           "`--min`, which would override every package's floor with one number.",
+    );
+    final overriding = <String>[];
+    for (final command in coverageAdapterCommands(wired.join('\n'))) {
+      if (command.contains('--min')) {
+        overriding.add(command);
+      }
+    }
+    expect(
+      overriding,
+      isEmpty,
+      reason:
+          'A wired workflow invokes `scripts/check_coverage.sh` with `--min`, '
+          'which overrides EVERY package\'s floor with one number — the bug '
+          'this wiring must not reintroduce. The adapter must be invoked bare '
+          'and read each package\'s own `coverage-floor.txt`. Found: '
+          '$overriding',
     );
   });
 
