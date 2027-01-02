@@ -59,6 +59,7 @@ zorphy/lib/src/cli/utils/signal_forwarding.dart
 zorphy/lib/src/common/classes.dart
 zorphy/lib/src/common/name_type.dart
 zorphy/lib/src/contract_test/contract_test_ast_emitter.dart
+zorphy/lib/src/contract_test/contract_test_ast_emitter/ast_helpers.dart
 zorphy/lib/src/contract_test/contract_test_ast_emitter/union_group.dart
 zorphy/lib/src/contract_test/sample_value_ast_builder.dart
 zorphy/lib/src/contract_test/zorphy_contract_extractor.dart
@@ -93,6 +94,7 @@ zorphy/lib/src/emission/polymorphic_matcher_emitter.dart
 zorphy/lib/src/emission/polymorphic_morphing_emitter.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter.dart
 zorphy/lib/src/emission/polymorphic_patch_emitter/member_stage_apply.dart
+zorphy/lib/src/emission/polymorphic_patch_emitter/wire_stage.dart
 zorphy/lib/src/emission/wire_codec_table_emitter.dart
 zorphy/lib/src/emission/wire_kind.dart
 zorphy/lib/src/helpers.dart
@@ -125,6 +127,9 @@ zorphy/lib/src/plugin/plugin_context.dart
 zorphy/lib/src/plugin/plugin_context_from_node.dart
 zorphy/lib/src/plugin/zorphy_plugin.dart
 zorphy/lib/src/shared_part_builder.dart
+zorphy/lib/src/shared_part_builder/builder_core_build.dart
+zorphy/lib/src/shared_part_builder/builder_core_graph.dart
+zorphy/lib/src/shared_part_builder/builder_core_support.dart
 zorphy/lib/src/shared_part_builder/contract_visibility.dart
 zorphy/lib/src/utils/naming_utils.dart
 zorphy/lib/src/utils/string_utils.dart
@@ -155,6 +160,7 @@ zorphy_annotation/lib/src/set_patch_op.dart
 zorphy_annotation/lib/src/wire_codec_table.dart
 zorphy_annotation/lib/src/zorphy_entity_descriptor.dart
 zorphy_annotation/lib/src/zorphy_field.dart
+zorphy_annotation/lib/src/zorphy_field/extensions_and_index.dart
 zorphy_annotation/lib/src/zorphy_intent_descriptor.dart
 zorphy_annotation/lib/src/zorphy_predicates_combinators.dart
 zorphy_annotation/lib/src/zorphy_predicates_operators.dart
@@ -170,6 +176,3 @@ zorphy_migrator/lib/src/model.dart
 zorphy_migrator/lib/src/report.dart
 zorphy_migrator/lib/src/rewriter.dart
 zorphy_migrator/lib/zorphy_migrator.dart
-zorphy/lib/src/shared_part_builder/builder_core_build.dart
-zorphy/lib/src/shared_part_builder/builder_core_graph.dart
-zorphy/lib/src/shared_part_builder/builder_core_support.dart
