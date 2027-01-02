@@ -6,6 +6,10 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [3.11.10] - 2027-01-02
+
+- Patch backport on the 3.11 line carrying PR #1768 (#1767): drops the named `library enums;` declaration from generated enum barrels so `^3.11.8` consumers (e.g. `zik_zak`, #1769) analyze clean without `unnecessary_library_name`. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [3.11.9] - 2026-12-31
 
 - Publish zorphy 3.11.9 containing #1424 (#1396 dart-format fix) for the zuraffa_ui ^3.11.x fleet lockstep (#468/#496). Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

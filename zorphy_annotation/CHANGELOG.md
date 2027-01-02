@@ -1,3 +1,10 @@
+## [3.11.10] - 2027-01-02
+
+### Changed
+
+- Lockstep 3.11.10 backport release with `zorphy` and `zorphy_migrator`; no
+  annotation API change (carries PR #1768 enum-barrel fix for #1769).
+
 ## [3.11.9] - 2026-12-31
 
 ### Change
