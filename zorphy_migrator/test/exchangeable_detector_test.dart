@@ -45,6 +45,13 @@ void main() {
       expect(models.every((m) => m.hasToJson), isFalse);
     });
 
+    test('a class-level doc comment is captured', () async {
+      final model = await detectOne('exchangeable_object_class_doc');
+
+      expect(model.name, 'NavAction');
+      expect(model.docComment, '/// A navigation action with a class-level doc comment.');
+    });
+
     test(
       'constructor parameters become fields with types and defaults',
       () async {

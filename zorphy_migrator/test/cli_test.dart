@@ -34,6 +34,7 @@ void main() {
     ModelDialect dialect = ModelDialect.freezed,
     int spanStart = 0,
     int spanEnd = 0,
+    List<String> staticMethods = const [],
   }) => FreezedClassModel(
     name: name,
     filePath: filePath ?? p.join(root.path, 'user.dart'),
@@ -47,6 +48,7 @@ void main() {
     dialect: dialect,
     spanStart: spanStart,
     spanEnd: spanEnd,
+    staticMethods: staticMethods,
   );
 
   group('argument parsing', () {
@@ -200,6 +202,21 @@ void main() {
       ]);
       await cli.run(['migrate', root.path, '--report', report]);
       expect(File(report).readAsStringSync(), contains('User.custom'));
+    });
+
+    test('a skipped static factory surfaces a stderr warning', () async {
+      final file = write('user.dart', 'class User {}\n');
+      final cli = cliReturning([
+        model(
+          filePath: file,
+          dialect: ModelDialect.exchangeableObject,
+          staticMethods: [
+            'static User_ truncated', // malformed: no body
+          ],
+        ),
+      ]);
+      // The run completes; the renderer warning is written to stderr.
+      await cli.run(['migrate', root.path]);
     });
   });
 

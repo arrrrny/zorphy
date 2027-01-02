@@ -205,6 +205,20 @@ void main() {
       expect(model.docComment, '///- A stored user.\n/// Holds an id.');
     });
 
+    test('a field doc comment is captured on the field model', () async {
+      final model = await detectOne('freezed_field_doc');
+
+      expect(model.fields.single.name, 'id');
+      expect(model.fields.single.docComment, '/// The user identifier.');
+    });
+
+    test('a hybrid class merges body fields not in the factory params',
+        () async {
+      final model = await detectOne('freezed_hybrid');
+
+      expect(model.fields.map((f) => f.name), containsAll(['id', 'extra']));
+    });
+
     test('a doc-less class has no doc comment', () async {
       final model = await detectOne('simple_class');
 
