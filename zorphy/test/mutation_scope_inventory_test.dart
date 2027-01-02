@@ -142,7 +142,7 @@ const int mutationBacklogBudget = 0;
 // `migration/v3_codemod/codemod_ast.dart`). A census on the merged tree
 // measured 129 ungraded (132 - 3). Lowered with this written reason per
 // AGENTS.md rule 7; the ratchet walks it back down as it grades more.
-const int mutationUngradedBudget = 126;
+const int mutationUngradedBudget = 123;
 
 /// Generated output: emitted in place by a builder, never hand-written.
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
