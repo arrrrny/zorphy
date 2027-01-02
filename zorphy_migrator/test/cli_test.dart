@@ -326,6 +326,18 @@ void main() {
       },
     );
 
+    test('nested block comments in leading trivia are handled', () async {
+      // Nested /* */ inside a block comment must not terminate the trivia
+      // strip early (the depth counter keeps scanning to the matching close).
+      write('user.dart', 'class User {}\n');
+      final shared = write(
+        'shared.dart',
+        '/* outer /* inner */ still outer */\n'
+            'part of "library.dart";\nclass A {}\n',
+      );
+      expect(await collected(), contains(shared));
+    });
+
     test('a generated part with leading comments is still skipped', () async {
       // The banner survives the leading-trivia strip, so a generated part is
       // still skipped even with comments above `part of`.

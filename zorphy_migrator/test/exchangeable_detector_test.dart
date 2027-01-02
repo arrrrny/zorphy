@@ -83,6 +83,16 @@ void main() {
       },
     );
 
+    test('the class-level doc comment is captured verbatim', () async {
+      final model = await detectOne('exchangeable_class_doc');
+
+      expect(model.docComment, contains('customer record exchanged'));
+      expect(model.docComment, contains('identity and contact details'));
+      // Field docs are also captured.
+      final idField = model.fields.firstWhere((f) => f.name == 'id');
+      expect(idField.docComment, contains('unique customer identifier'));
+    });
+
     test(
       'an empty @ExchangeableObjectConstructor body is convertible',
       () async {
