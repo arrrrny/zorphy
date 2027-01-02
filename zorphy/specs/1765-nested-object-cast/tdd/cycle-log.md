@@ -31,7 +31,7 @@ $ cd zorphy && dart test -j 2 test/emission/entity_descriptor_nested_object_cast
   `value as Object?` cast (#1765)
   ...
   parent: entity.parent!.copyWith(meta: value as Object?),
-01:56 +0 -1: Some tests failed.
+→ 01:56 +0 -1: Some tests failed.
 ```
 
 Independent end-to-end reproduction (full vendure regeneration with the
