@@ -10,7 +10,6 @@
 //   - does NOT contain `as Object?`  (the bug — red before the fix),
 //   - still contains `as String`    (the fix is type-targeted, not a blanket
 //     suppression — a narrowing cast to a non-top type is still emitted).
-// leaf is still emitted).
 library;
 
 import 'dart:io';
