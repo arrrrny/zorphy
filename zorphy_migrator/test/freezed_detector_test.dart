@@ -256,5 +256,17 @@ void main() {
         );
       },
     );
+
+    group('field doc comments and the merge-if-missing branch', () {
+      test('a body field doc comment is captured on the field', () async {
+        // FreezedDetector 103-105: the field's documentationComment is joined
+        // onto the FreezedField. A doc-commented body field is what executes
+        // the `.tokens.map().join()` path.
+        final model = await detectOne('field_doc');
+        final byName = {for (final f in model.fields) f.name: f};
+        expect(byName['name']!.docComment, contains('documented body name'));
+        expect(byName['age']!.docComment, contains('documented body age'));
+      });
+    });
   });
 }

@@ -293,5 +293,14 @@ void main() {
       // Informational only: the enum still converts.
       expect(mode.isMigratable, isTrue);
     });
+
+    test('an exchangeable class doc comment is captured (118-119)',
+        () async {
+      // ExchangeableDetector 117-119: the class documentationComment is
+      // joined into the model's docComment.
+      final model = await detectOne('exchangeable_doc');
+      expect(model.dialect, ModelDialect.exchangeableObject);
+      expect(model.docComment, contains('documented value object'));
+    });
   });
 }
