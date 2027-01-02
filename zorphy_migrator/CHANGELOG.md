@@ -1,3 +1,12 @@
+## [5.0.1] - 2027-01-02
+
+### Changed
+
+- Lockstep release 5.0.1 with `zorphy` and `zorphy_annotation`; internal
+  `zorphy_annotation` floor raised to `^5.0.1`, dev dependency
+  `zuraffa_mutation_gate` moved to `^0.20.7`, and coverage tests added in
+  #1762.
+
 ## [5.0.0] - 2027-01-01
 
 ### Breaking

@@ -1,3 +1,29 @@
+## [5.0.1] - 2027-01-02
+
+### Fixed
+
+- Emit nested nullable `resolvePath` arms and route nullable-nested rebuild
+  through cast-free `_rebuild` (#1755/#1757).
+- Route nested descriptor casts through `narrowingCast` (#1763/#1764).
+- Drop unnecessary `as Object?` cast on nested descriptor leaf chains
+  (#1765/#1766).
+- Drop the named `library` declaration (`library enums;`) from generated enum
+  barrels (`enums/index.dart`) to avoid `unnecessary_library_name` on Dart
+  3.13+ (#1767/#1768; also backported to 3.11.10 for #1769).
+
+### Changed
+
+- Automate `api.txt` golden checks (pre-publish for `zorphy_annotation` and
+  `zorphy_migrator`) and regeneration/staging (post-publish for all 3 packages)
+  in `scripts/publish.sh` (#1759).
+- Remove `--min` override in CI coverage step so each package is checked
+  against its own `coverage-floor.txt`, and add coverage tests for `zorphy` and
+  `zorphy_migrator` (#1762).
+- Add missing `specs/1767-enum-barrel-library/tdd/test-list.md` (#1770) and
+  `builder_core` mutation sweep updates (#1736/#1754).
+- Dev dependencies updated to `zuraffa_mutation_gate: ^0.20.7` and
+  `zuraffa_ci: ^1.5.16` (root + `zorphy_annotation`).
+
 ## [5.0.0] - 2027-01-01
 
 ### Breaking

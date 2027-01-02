@@ -6,6 +6,15 @@ ship in lockstep. Per-package detail lives in each package's own
 `CHANGELOG.md` (`zorphy/CHANGELOG.md`, `zorphy_annotation/CHANGELOG.md`,
 `zorphy_migrator/CHANGELOG.md`).
 
+## [5.0.1] - 2027-01-02
+
+- Patch release 5.0.1 (lockstep across `zorphy_annotation`, `zorphy`, and
+  `zorphy_migrator`). Emitter/cast/enum-barrel fixes (#1755/#1757, #1763/#1764,
+  #1765/#1766, #1767/#1768), CI/coverage/backfill/release-gate fixes (#1736/#1754,
+  #1759, #1762, #1770), and tooling-train dependency updates
+  (`zuraffa_mutation_gate ^0.20.7`, `zuraffa_ci ^1.5.16`). Detail:
+  [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).
+
 ## [5.0.0] - 2027-01-01
 
 - Release 5.0.0 — breaking: the bare Field query class is removed in favor of ZorphyDescriptorField (#1746/#1747); lockstep major bump across zorphy, zorphy_annotation and zorphy_migrator. Detail: [zorphy/CHANGELOG.md](zorphy/CHANGELOG.md).

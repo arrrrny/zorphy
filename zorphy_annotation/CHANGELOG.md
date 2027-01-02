@@ -1,3 +1,10 @@
+## [5.0.1] - 2027-01-02
+
+### Changed
+
+- Lockstep release 5.0.1 with `zorphy` and `zorphy_migrator`; no annotation API
+  change. Dev dependency `zuraffa_ci` moved to `^1.5.16`.
+
 ## [5.0.0] - 2027-01-01
 
 ### Breaking
