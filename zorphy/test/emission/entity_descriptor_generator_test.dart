@@ -337,6 +337,15 @@ void main() {
         // type: that cast cannot narrow and is the unnecessary_cast the issue
         // reports on the generated part.
         expect(code, isNot(contains('valueasObject?')));
+        // The complete nested write bridge, asserted as a whole so a wrong cast
+        // in the nested position cannot slip through a partial match
+        // (CodeRabbit review 2027-01-02): the Object? leaf bridges bare, with
+        // no cast anywhere in the complete expression.
+        expect(code, contains('entity.parent.copyWith(customFields:value)'));
+        expect(
+          code,
+          isNot(contains('entity.parent.copyWith(customFields:valueas')),
+        );
       });
 
       test('a nested non-nullable Object leaf retains its cast', () {
@@ -358,6 +367,13 @@ void main() {
         // (it only drops the nullable `Object?`), so the write still narrows.
         expect(code, contains('valueasObject'));
         expect(code, isNot(contains('valueasObject?')));
+        // Complete nested write bridge with the cast retained, asserted as a
+        // whole (CodeRabbit review 2027-01-02): pins the required nested Object
+        // cast so a site that drops it (e.g. promotedCast) fails here.
+        expect(
+          code,
+          contains('entity.parent.copyWith(customFields:valueasObject)'),
+        );
       });
 
       test('a nested String leaf retains its narrowing cast', () {
@@ -377,6 +393,12 @@ void main() {
 
         // An ordinary narrowing type still casts — the fix must not over-apply.
         expect(code, contains('valueasString'));
+        // Complete nested write bridge with the String cast retained, asserted
+        // as a whole (CodeRabbit review 2027-01-02).
+        expect(
+          code,
+          contains('entity.parent.copyWith(customFields:valueasString)'),
+        );
       });
     });
   });
