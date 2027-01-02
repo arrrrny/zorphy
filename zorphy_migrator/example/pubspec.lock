@@ -247,13 +247,13 @@ packages:
       path: "../../zorphy_annotation"
       relative: true
     source: path
-    version: "5.0.0"
+    version: "5.0.1"
   zorphy_migrator:
     dependency: "direct main"
     description:
       path: ".."
       relative: true
     source: path
-    version: "5.0.0"
+    version: "5.0.1"
 sdks:
   dart: ">=3.13.0 <4.0.0"
