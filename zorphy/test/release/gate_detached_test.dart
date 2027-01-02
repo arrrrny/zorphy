@@ -253,8 +253,12 @@ exit 0
 
   test('no status document after --start-timeout is a failed launch', () {
     final result = run([
+      // #1751: the detached launch is a setsid → nohup → bash → engine chain;
+      // 1s is not enough for it to reach the fake engine on a loaded host,
+      // so the launch was cancelled before any call was recorded. The verdict
+      // under test (no status document ⇒ failed launch) is timeout-independent.
       '--start-timeout',
-      '1',
+      '10',
       '--status',
       status.path,
       '--log',
