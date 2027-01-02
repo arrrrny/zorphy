@@ -265,7 +265,7 @@ void main() {
           'src/nested.dart',
           '/* outer /* inner */ still outer */\nclass Nested {}\n',
         );
-        expect(await collected(), contains(nested));
+        expect(await collected(), containsAll([user, nested]));
       },
     );
 
