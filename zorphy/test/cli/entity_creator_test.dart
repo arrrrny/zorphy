@@ -962,4 +962,35 @@ Future<void> main() async {
       );
     });
   });
+
+  group('not-found / wrong-class paths (EntityCreator failure returns)', () {
+    test('removeField on a missing entity returns not-found (140)', () async {
+      final result = await creator().removeField('Missing', 'x');
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Entity not found'));
+    });
+
+    test('removeField when the class is absent from the file returns '
+        'Could not find class definition (147)', () async {
+      // The file exists but holds $Bar, not $Foo -> class lookup fails.
+      writeEntity('Foo', entitySrc('Bar', 'String get id;'));
+      final result = await creator().removeField('Foo', 'id');
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Could not find class definition'));
+    });
+
+    test('addIndex on a missing entity returns not-found (346)', () async {
+      final result = await creator().addIndex('Missing', IndexDefinition.parse('x'));
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Entity not found'));
+    });
+
+    test('addIndex when the class is absent returns Could not find class '
+        'definition (353)', () async {
+      writeEntity('Foo', entitySrc('Bar', 'String get id;'));
+      final result = await creator().addIndex('Foo', IndexDefinition.parse('id'));
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Could not find class definition'));
+    });
+  });
 }
