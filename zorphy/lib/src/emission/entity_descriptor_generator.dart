@@ -523,7 +523,7 @@ String _nestedChainSet(
     }
     containers.add(path);
   }
-  var inner = 'value as $leafType';
+  var inner = helpers.narrowingCast('value', leafType);
   for (var i = segments.length - 2; i >= 0; i--) {
     inner = '${containers[i]}.copyWith(${segments[i + 1].name}: $inner)';
   }
