@@ -44,24 +44,21 @@ void main() {
       expect(parseString(content: source).errors, isEmpty);
     });
 
-    test(
-      'enum barrel emits no named library declaration (unnecessary_library_name)',
-      () async {
-        final creator = EntityCreator(baseOutputDir: tmp.path);
-        final result = await creator.createEnum(
-          EnumConfig(name: 'Zebra', values: ['Z'], outputDir: tmp.path),
-        );
-        expect(result.isSuccess, isTrue, reason: result.error);
+    test('enum barrel emits no named library declaration (unnecessary_library_name)', () async {
+      final creator = EntityCreator(baseOutputDir: tmp.path);
+      final result = await creator.createEnum(
+        EnumConfig(name: 'Zebra', values: ['Z'], outputDir: tmp.path),
+      );
+      expect(result.isSuccess, isTrue, reason: result.error);
 
-        final barrel =
-            await File(p.join(tmp.path, 'enums', 'index.dart')).readAsString();
-        // A re-export barrel needs no library directive; a named one is flagged
-        // by the unnecessary_library_name lint (Dart 3.13+) — issue #1767.
-        expect(barrel, isNot(contains('library enums;')));
-        expect(barrel, isNot(contains(RegExp(r'^library ', multiLine: true))));
-        expect(parseString(content: barrel).errors, isEmpty);
-      },
-    );
+      final barrel = await File(p.join(tmp.path, 'enums', 'index.dart'))
+          .readAsString();
+      // A re-export barrel needs no library directive; a named one is flagged
+      // by the unnecessary_library_name lint (Dart 3.13+) — issue #1767.
+      expect(barrel, isNot(contains('library enums;')));
+      expect(barrel, isNot(contains(RegExp(r'^library ', multiLine: true))));
+      expect(parseString(content: barrel).errors, isEmpty);
+    });
 
     test(
       'addFields emits getters and preserves the surrounding source',
