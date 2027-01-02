@@ -306,6 +306,101 @@ void main() {
       // A union root carries no `copyWith`; emitting one does not compile.
       expect(code, isNot(contains('entity.shape!.copyWith')));
     });
+
+    // Issue #1763: `_nestedChainSet` emitted `value as $leafType`
+    // unconditionally, so a nested leaf typed `Object?` got the redundant
+    // `value as Object?` that `dart analyze --fatal-infos` rejects as
+    // unnecessary_cast on the generated part. The fix routes it through
+    // `helpers.narrowingCast`, which drops the cast only for the nullable top
+    // type and keeps it for `Object` and ordinary narrowing types.
+    group('nested Object? leaf cast (#1763)', () {
+      String compact(String code) => code.replaceAll(RegExp(r'\s+'), '');
+
+      test('a nested Object? leaf omits the redundant cast', () {
+        final parent = _node(
+          r'$Parent',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('customFields', 'Object', isNullable: true)],
+        );
+        final root = _node(
+          r'$Root',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('parent', r'$Parent')],
+        );
+        final code = compact(_renderNodes([root, parent]));
+
+        // The nested leaf is reachable and bridged through /parent/customFields.
+        expect(code, contains('/parent/customFields'));
+        // ...but the write bridge must not widen `value` to the nullable top
+        // type: that cast cannot narrow and is the unnecessary_cast the issue
+        // reports on the generated part.
+        expect(code, isNot(contains('valueasObject?')));
+        // The complete nested write bridge, asserted as a whole so a wrong cast
+        // in the nested position cannot slip through a partial match
+        // (CodeRabbit review 2027-01-02): the Object? leaf bridges bare, with
+        // no cast anywhere in the complete expression.
+        expect(code, contains('entity.parent.copyWith(customFields:value)'));
+        expect(
+          code,
+          isNot(contains('entity.parent.copyWith(customFields:valueas')),
+        );
+      });
+
+      test('a nested non-nullable Object leaf retains its cast', () {
+        final parent = _node(
+          r'$Parent',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('customFields', 'Object', isNullable: false)],
+        );
+        final root = _node(
+          r'$Root',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('parent', r'$Parent')],
+        );
+        final code = compact(_renderNodes([root, parent]));
+
+        // narrowingCast keeps the cast for the non-nullable top type `Object`
+        // (it only drops the nullable `Object?`), so the write still narrows.
+        expect(code, contains('valueasObject'));
+        expect(code, isNot(contains('valueasObject?')));
+        // Complete nested write bridge with the cast retained, asserted as a
+        // whole (CodeRabbit review 2027-01-02): pins the required nested Object
+        // cast so a site that drops it (e.g. promotedCast) fails here.
+        expect(
+          code,
+          contains('entity.parent.copyWith(customFields:valueasObject)'),
+        );
+      });
+
+      test('a nested String leaf retains its narrowing cast', () {
+        final parent = _node(
+          r'$Parent',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('customFields', 'String')],
+        );
+        final root = _node(
+          r'$Root',
+          archetype: ArchetypeKind.value,
+          principalKeyFields: const [],
+          fields: [_fld('parent', r'$Parent')],
+        );
+        final code = compact(_renderNodes([root, parent]));
+
+        // An ordinary narrowing type still casts — the fix must not over-apply.
+        expect(code, contains('valueasString'));
+        // Complete nested write bridge with the String cast retained, asserted
+        // as a whole (CodeRabbit review 2027-01-02).
+        expect(
+          code,
+          contains('entity.parent.copyWith(customFields:valueasString)'),
+        );
+      });
+    });
   });
 
   group('descriptor field name survives a hide-Field barrel (#1667)', () {
