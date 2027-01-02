@@ -16,6 +16,18 @@ ship in lockstep. Per-package detail lives in each package's own
 
 - Also in this release: #1730 adds grouped-part emission behind `grouped_part_threshold` (#1729/#1730); mutation-scope refreshes (#1712, #1731), the `zorphy_annotation` equality partition refactor (#1723), a `tdd_artifact_gate` shape-4 fix (#1728), and #1599 boundary-codec round-trip tests (#1733).
 
+## [3.11.10] - 2027-01-02
+
+- Release 3.11.10 (3.11-line backport). Publishes `zorphy_annotation`,
+  `zorphy`, `zorphy_migrator` 3.11.10 in lockstep to pub.dev, carrying the
+  PR #1768 fix (#1767: drops the named `library enums;` declaration from
+  generated enum barrels so `^3.11.8` consumers like `zik_zak` analyze clean
+  without `unnecessary_library_name`, #1769) and the #1751 `gate_detached_test`
+  timeout fix. The code release is on the 3.11 line (tags `v3.11.10`,
+  `annotation-v3.11.10`, `migrator-v3.11.10` → `d7a4c0c9`, pub.dev 3.11.10,
+  branch `release/3.11.10`); this entry is the master-side backport record.
+  Detail: [zorphy 3.11.10 release](https://github.com/arrrrny/zorphy/releases/tag/v3.11.10).
+
 ## [3.11.9] - 2027-01-01
 
 - Release 3.11.9 (3.11-line backport). Publishes `zorphy_annotation`, `zorphy`,

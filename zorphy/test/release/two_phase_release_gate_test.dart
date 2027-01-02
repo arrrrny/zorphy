@@ -335,6 +335,59 @@ void main() {
             'before removing it (issue #330)',
       );
     });
+
+    test(
+      'pre-publish checks annotation and migrator api.txt goldens (#1759)',
+      () {
+        final pre = _prePublishBody(_read('scripts/publish.sh'));
+        expect(pre, isNotNull);
+        expect(
+          pre,
+          contains(
+            "cd '\$check_dir/zorphy_annotation' && tool/api_summary_regenerate.sh --check",
+          ),
+          reason: 'pre_publish_gate must verify zorphy_annotation/api.txt',
+        );
+        expect(
+          pre,
+          contains(
+            "cd '\$check_dir/zorphy_migrator' && tool/api_summary_regenerate.sh --check",
+          ),
+          reason: 'pre_publish_gate must verify zorphy_migrator/api.txt',
+        );
+      },
+    );
+
+    test(
+      'post-publish regenerates and stages api.txt for all 3 packages (#1759)',
+      () {
+        final post = _functionBody(
+          _read('scripts/publish.sh'),
+          'post_publish_verify',
+        );
+        expect(post, isNotNull);
+        for (final pkg in const [
+          'zorphy_annotation',
+          'zorphy',
+          'zorphy_migrator',
+        ]) {
+          expect(
+            post,
+            contains('"$pkg/api.txt"'),
+            reason: 'POST_PUBLISH_PATHS must stage $pkg/api.txt',
+          );
+          expect(
+            post,
+            contains(r'cp "$check_dir/' + '$pkg/api.txt"'),
+            reason: 'post_publish_verify must copy back $pkg/api.txt',
+          );
+        }
+        expect(
+          post,
+          contains('for pkg in zorphy_annotation zorphy zorphy_migrator; do'),
+        );
+      },
+    );
   });
 
   group('internal-constraint admission check (issue #325, #1226)', () {

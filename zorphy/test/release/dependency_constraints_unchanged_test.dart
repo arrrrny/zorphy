@@ -102,7 +102,7 @@ void main() {
         // adapter over it, so zorphy, zuraffa_core and zuraffa_codegen run one
         // model instead of three forked scripts. A 0.x caret cannot cross the
         // minor, so the pin moves with each released gate line.
-        'zuraffa_mutation_gate': '^0.20.5',
+        'zuraffa_mutation_gate': '^0.20.7',
         // `build_test` resolves annotations in memory for the
         // `zorphy_contract_test` builder suite (`test/contract_test/`), so the
         // archetype-extraction tests never need a real pub resolution.
@@ -137,7 +137,7 @@ void main() {
       // `test/api_summary_golden_test.dart`. It is dev-only, like `test`.
       final expectedAnnotationDevDeps = <String, String>{
         // #1349: the shared CI engine pin (scripts/zci_engine.sh) — dev-only.
-        'zuraffa_ci': '^1.5.15',
+        'zuraffa_ci': '^1.5.16',
         'api_summary': '^1.3.1',
         // issue #1199: the A+ analysis baseline (dev-only).
         'lints': '^6.1.0',
