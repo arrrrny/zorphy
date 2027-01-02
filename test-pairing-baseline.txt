@@ -1,4 +1,3 @@
-zorphy/lib/src/cli/entity_creator/enum_helpers.dart
 zorphy/lib/src/cli/services/project_validator.dart
 zorphy/lib/src/cli/services/project_validator/checks_annotation.dart
 zorphy/lib/src/cli/services/project_validator/checks_legacy_key.dart
