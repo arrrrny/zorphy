@@ -1,3 +1,11 @@
+## [3.11.10] - 2027-01-02
+
+### Fixed
+
+- Drop the named `library` declaration (`library enums;`) from generated enum
+  barrels (`enums/index.dart`) to resolve `unnecessary_library_name` on Dart
+  3.13+ (backport of PR #1768 / #1767 for `^3.11.8` consumers, #1769).
+
 ## [3.11.9] - 2026-12-31
 
 ### Change
