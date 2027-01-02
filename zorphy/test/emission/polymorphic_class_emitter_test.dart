@@ -232,8 +232,7 @@ void main() {
   });
 
   group('boundSubtype generic bounds (generic split + recursion)', () {
-    test('generic bases with equal arity recurse and compare type arguments',
-        () {
+    test('generic bases with equal arity recurse and compare type arguments', () {
       // polymorphic_class_emitter.dart 209-220: both sides generic with equal
       // bases and equal arity -> split the type args and recurse per argument.
       expect(

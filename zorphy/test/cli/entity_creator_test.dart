@@ -377,35 +377,32 @@ class \$Success implements \$Result {
       expect(File(foo).readAsStringSync(), before);
     });
 
-    test(
-      'add-index parses a complex existing @ZorphyIndex '
-      '(unique/bracketed/quoted/nested via _parseIndexAnnotation)',
-      () async {
-        // creation_helpers.dart 410-437, 452-467: the duplicate check parses
-        // each existing @ZorphyIndex — unique:true/false, bracketed components
-        // with #/quoted items, a quoted component outside brackets, and the
-        // top-level splitter with brackets and quotes.
-        final foo = writeEntity(
-          'Foo',
-          '@ZorphyEntity()\n'
-          '@ZorphyIndex(#a, #b, unique: true)\n'
-          "@ZorphyIndex.path(['x', 'y'])\n"
-          '@ZorphyIndex(#c, unique: false)\n'
-          '${entitySrc('Foo', 'String get a;\n  String get b;\n  String get c;\n  String get newfield;')}',
-        );
-        final result = await creator().addIndex(
-          'Foo',
-          IndexDefinition.parse('newfield'),
-        );
-        expect(result.isSuccess, isTrue, reason: result.error);
-        final updated = File(foo).readAsStringSync();
-        expect(updated, contains('#newfield')); // the new index was added
-        // The existing complex annotations survive the parse+re-emit.
-        expect(updated, contains('unique: true'));
-        expect(updated, contains('unique: false'));
-        expect(updated, contains('path'));
-      },
-    );
+    test('add-index parses a complex existing @ZorphyIndex '
+        '(unique/bracketed/quoted/nested via _parseIndexAnnotation)', () async {
+      // creation_helpers.dart 410-437, 452-467: the duplicate check parses
+      // each existing @ZorphyIndex — unique:true/false, bracketed components
+      // with #/quoted items, a quoted component outside brackets, and the
+      // top-level splitter with brackets and quotes.
+      final foo = writeEntity(
+        'Foo',
+        '@ZorphyEntity()\n'
+            '@ZorphyIndex(#a, #b, unique: true)\n'
+            "@ZorphyIndex.path(['x', 'y'])\n"
+            '@ZorphyIndex(#c, unique: false)\n'
+            '${entitySrc('Foo', 'String get a;\n  String get b;\n  String get c;\n  String get newfield;')}',
+      );
+      final result = await creator().addIndex(
+        'Foo',
+        IndexDefinition.parse('newfield'),
+      );
+      expect(result.isSuccess, isTrue, reason: result.error);
+      final updated = File(foo).readAsStringSync();
+      expect(updated, contains('#newfield')); // the new index was added
+      // The existing complex annotations survive the parse+re-emit.
+      expect(updated, contains('unique: true'));
+      expect(updated, contains('unique: false'));
+      expect(updated, contains('path'));
+    });
   });
 
   group('criterion 4 — pubspec zorphy.umbrella config hook', () {

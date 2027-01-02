@@ -379,12 +379,12 @@ void main() {
     final path = _writeEntity(
       'Foo',
       "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
-      "part 'foo.zorphy.dart';\n"
-      'abstract class \$Foo {\n'
-      '  Foo();\n'
-      '  String? get opt;\n'
-      '  String get id;\n'
-      '}\n',
+          "part 'foo.zorphy.dart';\n"
+          'abstract class \$Foo {\n'
+          '  Foo();\n'
+          '  String? get opt;\n'
+          '  String get id;\n'
+          '}\n',
     );
     final result =
         await EntityCreator(baseOutputDir: '$_tmp/lib/src/domain/entities')
