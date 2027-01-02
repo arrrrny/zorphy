@@ -252,17 +252,16 @@ void main() {
         // `archived` (neither duplicates a factory field), so the else-branch
         // dedup loop adds them.
         expect(model.isMigratable, isTrue);
-        expect(model.fields.map((f) => f.name), containsAll([
-          'id',
-          'name',
-          'stock',
-          'archived',
-        ]));
+        expect(
+          model.fields.map((f) => f.name),
+          containsAll(['id', 'name', 'stock', 'archived']),
+        );
         // Field-level doc comments are captured for body fields.
         final stockField = model.fields.firstWhere((f) => f.name == 'stock');
         expect(stockField.docComment, contains('stock count'));
-        final archivedField =
-            model.fields.firstWhere((f) => f.name == 'archived');
+        final archivedField = model.fields.firstWhere(
+          (f) => f.name == 'archived',
+        );
         expect(archivedField.docComment, contains('archived'));
       },
     );

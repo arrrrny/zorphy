@@ -304,8 +304,7 @@ void main() {
       expect(mode.isMigratable, isTrue);
     });
 
-    test('an exchangeable class doc comment is captured (118-119)',
-        () async {
+    test('an exchangeable class doc comment is captured (118-119)', () async {
       // ExchangeableDetector 117-119: the class documentationComment is
       // joined into the model's docComment.
       final model = await detectOne('exchangeable_doc');

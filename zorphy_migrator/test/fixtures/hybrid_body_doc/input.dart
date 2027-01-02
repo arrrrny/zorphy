@@ -4,10 +4,7 @@ part 'input.freezed.dart';
 
 @freezed
 class Product with _$Product {
-  const factory Product({
-    required String id,
-    required String name,
-  }) = _Product;
+  const factory Product({required String id, required String name}) = _Product;
 
   /// Internal stock count, not part of the factory.
   final int stock;

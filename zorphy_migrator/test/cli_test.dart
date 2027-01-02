@@ -290,7 +290,9 @@ void main() {
         expect(files, contains(lockedFile)); // unreadable file kept (362)
         expect(
           files,
-          isNot(contains(p.join(locked.path, 'secret.dart'))), // unreadable dir skipped (333)
+          isNot(
+            contains(p.join(locked.path, 'secret.dart')),
+          ), // unreadable dir skipped (333)
         );
       },
       skip: _runsAsRoot ? 'root ignores directory permissions' : false,
