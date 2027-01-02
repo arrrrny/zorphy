@@ -345,6 +345,14 @@ pre_publish_gate() {
     echo "  == sip run pub get (all packages)"
     run bash -c "cd '$check_dir' && sip run pub get --bail"
 
+    # 3b. Verify the annotation and migrator API goldens before upload (#1759).
+    #     Neither embeds a `zorphy_annotation: ^<ver>` header, so drift here is
+    #     always real stale public API surface rather than the pending release
+    #     bump. Checking pre-publish stops a stale golden from shipping.
+    echo "  == verify api.txt (zorphy_annotation, zorphy_migrator)"
+    run bash -c "cd '$check_dir/zorphy_annotation' && tool/api_summary_regenerate.sh --check"
+    run bash -c "cd '$check_dir/zorphy_migrator' && tool/api_summary_regenerate.sh --check"
+
     # 4. Format from zorphy/ AFTER step 3's `dart pub get`: the resolved package
     #    config pins the package's declared language version (>=3.12 → tall
     #    style). CI's `format` job now builds the same environment by running
@@ -480,16 +488,19 @@ post_publish_verify() {
     echo "  == sip run pub get --enforce-lockfile"
     run bash -c "cd '$check_dir' && sip run pub get --enforce-lockfile --bail"
 
-    # 2b. Regenerate and verify the public-API golden against the BUMPED
-    #     constraint (issue #807). `api.txt` renders the zorphy_annotation
-    #     constraint on every referenced library header, so leaving ^<prev>
-    #     in the committed golden makes the guard test redden the released
-    #     tree and every subsequent PR. Generate in the verified clone — the
-    #     one whose pubspec already reads ^<version> — and carry it back with
-    #     the locks below so the release commit ships a consistent golden.
-    echo "  == regenerate + verify api.txt (zorphy)"
-    run bash -c "cd '$check_dir/zorphy' && dart run api_summary --write"
-    run bash -c "cd '$check_dir/zorphy' && tool/api_summary_regenerate.sh --check"
+    # 2b. Regenerate and verify the public-API goldens against the BUMPED
+    #     constraint (issue #807, #1759). `zorphy/api.txt` renders the
+    #     zorphy_annotation constraint on every referenced library header, so
+    #     leaving ^<prev> in the committed golden makes the guard test redden
+    #     the released tree and every subsequent PR. Generate all three
+    #     packages in the verified clone — the one whose pubspecs already read
+    #     ^<version> — and carry them back with the locks below so the release
+    #     commit ships consistent goldens across the whole monorepo.
+    echo "  == regenerate + verify api.txt (zorphy_annotation, zorphy, zorphy_migrator)"
+    for pkg in zorphy_annotation zorphy zorphy_migrator; do
+        run bash -c "cd '$check_dir/$pkg' && dart run api_summary --write"
+        run bash -c "cd '$check_dir/$pkg' && tool/api_summary_regenerate.sh --check"
+    done
 
     # 3. Release guard tests against the bumped, regenerated tree.
     echo "  == dart test test/release/"
@@ -505,7 +516,9 @@ post_publish_verify() {
         done
         run cp "$check_dir/zorphy/pubspec.yaml" "$REPO_ROOT/zorphy/pubspec.yaml"
         run cp "$check_dir/zorphy_migrator/pubspec.yaml" "$REPO_ROOT/zorphy_migrator/pubspec.yaml"
+        run cp "$check_dir/zorphy_annotation/api.txt" "$REPO_ROOT/zorphy_annotation/api.txt"
         run cp "$check_dir/zorphy/api.txt" "$REPO_ROOT/zorphy/api.txt"
+        run cp "$check_dir/zorphy_migrator/api.txt" "$REPO_ROOT/zorphy_migrator/api.txt"
         run cp "$check_dir/$CONSTRAINT_SNAPSHOT" "$REPO_ROOT/$CONSTRAINT_SNAPSHOT"
         rm -rf "$check_dir"
     fi
@@ -544,7 +557,9 @@ post_publish_verify() {
         "zorphy_migrator/example/pubspec.lock"
         "zorphy/pubspec.yaml"
         "zorphy_migrator/pubspec.yaml"
+        "zorphy_annotation/api.txt"
         "zorphy/api.txt"
+        "zorphy_migrator/api.txt"
         "zorphy/test/release/dependency_constraints_unchanged_test.dart"
     )
     if $DRY_RUN; then

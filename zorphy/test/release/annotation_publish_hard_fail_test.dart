@@ -111,7 +111,9 @@ class Harness {
     Directory('${repo.path}/zorphy_migrator/example')
         .createSync(recursive: true);
     _write(repo, 'zorphy_migrator/example/pubspec.lock', '# lock\n');
+    _write(repo, 'zorphy_annotation/api.txt', '// api\n');
     _write(repo, 'zorphy/api.txt', '// api\n');
+    _write(repo, 'zorphy_migrator/api.txt', '// api\n');
     _write(
       repo,
       'zorphy/test/release/dependency_constraints_unchanged_test.dart',
@@ -129,11 +131,13 @@ class Harness {
     ]) {
       _copy(repo, 'scripts/$s', 'scripts/$s');
     }
-    _copy(
-      repo,
-      'zorphy/tool/api_summary_regenerate.sh',
-      'zorphy/tool/api_summary_regenerate.sh',
-    );
+    for (final pkg in ['zorphy_annotation', 'zorphy', 'zorphy_migrator']) {
+      _copy(
+        repo,
+        '$pkg/tool/api_summary_regenerate.sh',
+        '$pkg/tool/api_summary_regenerate.sh',
+      );
+    }
 
     // A stubbed downstream zuraffa_core for the compat probe's seam.
     _write(

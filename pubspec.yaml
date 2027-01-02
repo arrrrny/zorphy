@@ -17,7 +17,7 @@ dev_dependencies:
   # The shared CI engine (#1349): its `zci` subcommands back the local gate and
   # the canonical scripts/zci_engine.sh guard activates this pin. Hosted from
   # pub.dev — never a sibling path override.
-  zuraffa_ci: ^1.5.15
+  zuraffa_ci: ^1.5.16
 
 # Held transitive dev-tooling upgrades (#1175). The parents (hooksman,
 # sip_cli, nocterm) still declare older ranges; each override below is
