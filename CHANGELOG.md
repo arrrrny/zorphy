@@ -42,8 +42,11 @@ ship in lockstep. Per-package detail lives in each package's own
 Upgrading does not rewrite an existing `enums/index.dart`: the generator
 rewrites a barrel only when an enum is created in it (entity creation), so a
 barrel written before #1767 still carries the named `library enums;`
-declaration. Consumers on `^3.11.10` (or later) must remove that old
-directive from their existing barrels themselves; nothing else rewrites it.
+declaration. The fix is in 3.11.10 and 5.0.1; the generators on the affected
+release lines 4.0.0 and 5.0.0 still emit the directive, so consumers on
+those lines should upgrade before creating another enum in such a barrel.
+Consumers on 3.11.10 or 5.0.1 must remove that old directive from their
+existing barrels themselves; nothing else rewrites it.
 
 ## [3.11.9] - 2027-01-01
 
