@@ -177,13 +177,16 @@ _changed_beyond_whitespace() {
 # lib change, still owes a record.
 _release_version_bump() {
     local path="$1" before after
-    [ "$path" = "zorphy/lib/src/version.dart" ] || return 1
+    case "$path" in
+        zorphy/lib/src/version.dart|zorphy_migrator/lib/src/version.dart) ;;
+        *) return 1 ;;
+    esac
     before="$(git -C "$ROOT_DIR" show "$BASE:$path" 2>/dev/null)" || return 1
     after="$(git -C "$ROOT_DIR" show "$HEAD:$path" 2>/dev/null)" || return 1
     before="$(printf '%s\n' "$before" \
-        | sed -E "s/^(const String packageVersion = ).*/\1'<version>';/")"
+        | sed -E "s/^(const (String )?packageVersion = ).*/\1'<version>';/")"
     after="$(printf '%s\n' "$after" \
-        | sed -E "s/^(const String packageVersion = ).*/\1'<version>';/")"
+        | sed -E "s/^(const (String )?packageVersion = ).*/\1'<version>';/")"
     [ "$before" = "$after" ]
 }
 

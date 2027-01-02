@@ -32,6 +32,17 @@ if [ "$ZORPHY_VER" != "$ZA_VER" ] || [ "$ZORPHY_VER" != "$ZM_VER" ]; then
   exit 1
 fi
 
+# Verify every package's lib/src/version.dart constant matches pubspec.yaml.
+for pkg in zorphy_annotation zorphy zorphy_migrator; do
+  VER_FILE="$ROOT_DIR/$pkg/lib/src/version.dart"
+  [ -f "$VER_FILE" ] || continue
+  CONST_VER="$(sed -nE "s/^const (String )?packageVersion = '([^']*)';$/\2/p" "$VER_FILE" | head -n 1)"
+  if [ "$CONST_VER" != "$ZORPHY_VER" ]; then
+    echo "ERROR: $pkg/lib/src/version.dart packageVersion='${CONST_VER:-missing}' does not match pubspec version '$ZORPHY_VER'"
+    exit 1
+  fi
+done
+
 # The last published annotation release, from the tags in this checkout. With no
 # tags (a shallow or tarball checkout) only the post-publish shape is admissible
 # and the message says so rather than silently widening the check.

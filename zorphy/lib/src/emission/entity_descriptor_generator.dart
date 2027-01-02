@@ -406,21 +406,25 @@ void _collectEntries(
         nested.fields.isNotEmpty &&
         visited.add(nested.cleanName);
     if (isContainer) {
-      _collectEntries(
-        root,
-        nested,
-        ir,
-        localQualNames,
-        path,
-        segs,
-        wirePathForField,
-        visited,
-        outFields,
-        outPointers,
-        outWire,
-        pointerConsts,
-        rebuild,
-      );
+      try {
+        _collectEntries(
+          root,
+          nested,
+          ir,
+          localQualNames,
+          path,
+          segs,
+          wirePathForField,
+          visited,
+          outFields,
+          outPointers,
+          outWire,
+          pointerConsts,
+          rebuild,
+        );
+      } finally {
+        visited.remove(nested.cleanName);
+      }
       continue;
     }
     final pointer = '/${path.split('.').join('/')}';

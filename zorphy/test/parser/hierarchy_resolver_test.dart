@@ -1224,7 +1224,8 @@ abstract class \$Second {
       expect(
         nodeNames,
         equals(<String>{'First', 'Second'}),
-        reason: 'E007 dedup must not collapse distinct nodes sharing the same path',
+        reason:
+            'E007 dedup must not collapse distinct nodes sharing the same path',
       );
       expect(
         e007,

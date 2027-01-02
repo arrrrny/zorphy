@@ -171,8 +171,10 @@ abstract class \$UserRef {
     expect(fields['renamed'], 'preferred_name');
   });
 
-  test('extract: strips all leading \$ from archetype concreteName (G4)', () async {
-    final specs = await extract(r'''
+  test(
+    'extract: strips all leading \$ from archetype concreteName (G4)',
+    () async {
+      final specs = await extract(r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 @ZorphyValue()
@@ -180,7 +182,8 @@ abstract class $$PaymentMethod {
   String get code;
 }
 ''');
-    expect(specs.single.archetypeName, 'PaymentMethod');
-    expect(specs.single.variants.single.concreteClassName, 'PaymentMethod');
-  });
+      expect(specs.single.archetypeName, 'PaymentMethod');
+      expect(specs.single.variants.single.concreteClassName, 'PaymentMethod');
+    },
+  );
 }

@@ -452,7 +452,13 @@ abstract class \$NonScalarFlags {
   \$Meta get meta;
 }
 ''');
-    for (final fieldName in const ['color', 'tags', 'codes', 'counts', 'meta']) {
+    for (final fieldName in const [
+      'color',
+      'tags',
+      'codes',
+      'counts',
+      'meta',
+    ]) {
       final f = _field(specs, 'NonScalarFlags', fieldName);
       expect(f.includeInDigest, isFalse, reason: '$fieldName includeInDigest');
       expect(f.isIgnored, isTrue, reason: '$fieldName isIgnored');

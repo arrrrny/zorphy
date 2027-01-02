@@ -240,6 +240,45 @@ final class HierarchyResolver {
       link(entry.key, entry.value);
     }
 
+    // Detect pure inheritance cycles (e.g. A <-> B) before selecting roots:
+    // none of the cycle members lack a parent, so without an explicit 3-color
+    // DFS they would be silently dropped from `roots` with zero diagnostics.
+    final color = <ClassElement, int>{}; // 0=unvisited, 1=visiting, 2=done
+    final stack = <ClassElement>[];
+    for (final start in declarations.keys) {
+      if ((color[start] ?? 0) != 0) continue;
+      ClassElement? cur = start;
+      while (cur != null) {
+        final state = color[cur] ?? 0;
+        if (state == 2) break;
+        if (state == 1) {
+          final cycleStart = stack.indexWhere((e) => identical(e, cur));
+          final chain = <String>[
+            for (var i = cycleStart; i < stack.length; i++)
+              stack[i].name ?? '<unnamed>',
+            cur.name ?? '<unnamed>',
+          ];
+          diagnostics.add(
+            ZorphyDiagnostic(
+              code: ZorphyDiagnosticCode.e002MixedArchetypes,
+              nodeName: cur.name ?? '<unnamed>',
+              message:
+                  'inheritance cycle detected: ${chain.join(' -> ')} '
+                  '--> fix: break the explicitSubTypes/implements cycle',
+            ),
+          );
+          break;
+        }
+        color[cur] = 1;
+        stack.add(cur);
+        cur = parents[cur];
+      }
+      for (final node in stack) {
+        color[node] = 2;
+      }
+      stack.clear();
+    }
+
     final roots = <ClassElement>[
       for (final element in declarations.keys)
         if (!parents.containsKey(element)) element,
@@ -341,7 +380,9 @@ final class HierarchyResolver {
     diagnostics.removeWhere((d) {
       if (d.code != ZorphyDiagnosticCode.e007InvalidIndex) return false;
       final m = RegExp(r'"([^"]*\.[^"]*)"').firstMatch(d.message);
-      final key = m?.group(1) ?? d.message;
+      final path = m?.group(1) ?? d.message;
+      final normNode = d.nodeName.replaceFirst(RegExp(r'^\$+'), '');
+      final key = '$normNode:$path';
       if (seenE007.contains(key)) return true;
       seenE007.add(key);
       return false;

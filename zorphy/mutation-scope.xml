@@ -409,7 +409,7 @@
       `test/runtime/intent_emitter_evaluated_test.dart` was WRITTEN to grade
       `lib/src/emission/intent_emitter.dart` from the runtime suite (#883) but
       carries `@Tags(['analyzer'])`, because it resolves fixtures with the real
-      analyzer. The cheap leg runs `--exclude-tags analyzer`, so that file never
+      analyzer. The cheap leg runs `exclude-tags analyzer`, so that file never
       ran in either leg and six of the emitter's thirty-five mutants survived
       (17.14%, quality B): the descriptor-name guard, the computed getter's
       return type, its `@override`, and `_typeKey`'s whitespace fold. Naming it
@@ -466,7 +466,7 @@
       - entity_creator_emission_test.dart grades creation_helpers.dart's
         validation messages: the runtime leg already runs
         test/runtime/entity_creator_test.dart and still misses the exact
-        `--principal-key` message and the entity-only --index guards.
+        `principal-key` message and the entity-only index guards.
       - polymorphic_class_emitter_test.dart grades variant_rewriter.dart
         (61/61 killed with it); the pure paired-directory rung above covers
         the other class-emitter parts.
