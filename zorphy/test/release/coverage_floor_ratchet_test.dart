@@ -1,9 +1,10 @@
 // The coverage floor is a ratchet, not a slogan.
 //
 // `coverage-floor.txt` holds the one number CI holds this package's own `lib/`
-// to — `bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"`,
-// where the gate itself is `zuraffa_ci`'s `zci coverage` (one published
-// implementation, a one-line adapter per repository). This fleet's mutation
+// to — `bash scripts/check_coverage.sh` (the adapter reads this file's number
+// per package; the workflow must NOT pass `--min`, which would override every
+// package's floor with one number), where the gate itself is `zuraffa_ci`'s
+// `zci coverage` (one published implementation, a one-line adapter per repository). This fleet's mutation
 // backlog already lives by the same rule, so it is stated once here and
 // enforced in every repository that carries a floor:
 //
@@ -52,18 +53,16 @@ double committedFloor() {
     lines,
     hasLength(1),
     reason:
-        'coverage-floor.txt is ONE line: the percentage '
-        r'`scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"` is '
-        'handed. Found $lines.',
+        'coverage-floor.txt is ONE line: the percentage the adapter reads and '
+        'hands to `zci coverage --min` for this package. Found $lines.',
   );
   final floor = double.tryParse(lines.single);
   expect(
     floor,
     isNotNull,
     reason:
-        '"${lines.single}" is not a number, so `cat coverage-floor.txt` would '
-        'reach `zci coverage --min` as a usage error (exit 2) rather than a '
-        'floor.',
+        '"${lines.single}" is not a number, so the adapter would pass a '
+        'usage error (exit 2) to `zci coverage` rather than a floor.',
   );
   return floor!;
 }
@@ -146,8 +145,7 @@ void main() {
     final wired = <String>[];
     for (final source in workflows().values) {
       final code = withoutComments(source);
-      if (code.contains('scripts/check_coverage.sh') &&
-          code.contains('coverage-floor.txt')) {
+      if (code.contains('scripts/check_coverage.sh')) {
         wired.add(source);
       }
     }
@@ -155,11 +153,12 @@ void main() {
       wired,
       isNotEmpty,
       reason:
-          r'No workflow runs `scripts/check_coverage.sh --min '
-          r'"$(cat coverage-floor.txt)"`. The shim is the adapter and the floor '
-          'is the number, but a number no job passes to the gate enforces '
-          'nothing: wire the step into the cheapest job that already resolves '
-          'dependencies and runs the suite.',
+          'No workflow runs `scripts/check_coverage.sh`. The shim is the adapter '
+          'and each package carries its own floor in `coverage-floor.txt`, but a '
+          'gate no job runs enforces nothing: wire the step into the cheapest job '
+          'that already resolves dependencies and runs the suite. The adapter '
+          "reads each package's floor itself — the workflow must not pass "
+          "`--min`, which would override every package's floor with one number.",
     );
   });
 
