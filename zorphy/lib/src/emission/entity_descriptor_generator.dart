@@ -523,7 +523,11 @@ String _nestedChainSet(
     }
     containers.add(path);
   }
-  var inner = 'value as $leafType';
+  // Issue #1763: a nested leaf typed `Object?` must not emit `value as Object?`
+  // — that cast cannot narrow and is rejected as unnecessary_cast by
+  // `dart analyze --fatal-infos` on the generated part. Route through
+  // `narrowingCast`, matching the parallel index writer (indexes_class.dart).
+  var inner = helpers.narrowingCast('value', leafType);
   for (var i = segments.length - 2; i >= 0; i--) {
     inner = '${containers[i]}.copyWith(${segments[i + 1].name}: $inner)';
   }
