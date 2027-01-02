@@ -37,6 +37,14 @@ ship in lockstep. Per-package detail lives in each package's own
   branch `release/3.11.10`); this entry is the master-side backport record.
   Detail: [zorphy 3.11.10 release](https://github.com/arrrrny/zorphy/releases/tag/v3.11.10).
 
+### Migration (existing enum barrels)
+
+Upgrading does not rewrite an existing `enums/index.dart`: the generator
+rewrites a barrel only when an enum is created in it (entity creation), so a
+barrel written before #1767 still carries the named `library enums;`
+declaration. Consumers on `^3.11.10` (or later) must remove that old
+directive from their existing barrels themselves; nothing else rewrites it.
+
 ## [3.11.9] - 2027-01-01
 
 - Release 3.11.9 (3.11-line backport). Publishes `zorphy_annotation`, `zorphy`,
