@@ -23,6 +23,6 @@ Future<void> _updateEnumIndexFile(String enumsDir) async {
     for (final enumName in allEnums) Directive.export('$enumName.dart'),
   ];
   await indexFile.writeAsString(
-    EntityTemplateGenerator.emitLibrary(specs, name: 'enums'),
+    EntityTemplateGenerator.emitLibrary(specs),
   );
 }

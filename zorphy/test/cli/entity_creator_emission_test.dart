@@ -31,7 +31,10 @@ void main() {
 
       final source = await File(p.join(tmp.path, 'enums', 'index.dart'))
           .readAsString();
-      expect(source, contains('library enums;'));
+      // #1767: a re-export barrel carries no named library declaration — a
+      // named one is flagged unnecessary_library_name (Dart 3.13+).
+      expect(source, isNot(contains('library enums;')));
+      expect(source, isNot(contains(RegExp(r'^library ', multiLine: true))));
       expect(source, contains("export 'alpha.dart';"));
       expect(source, contains("export 'zebra.dart';"));
       expect(
