@@ -83,6 +83,16 @@ void main() {
       },
     );
 
+    test('the class-level doc comment is captured verbatim', () async {
+      final model = await detectOne('exchangeable_class_doc');
+
+      expect(model.docComment, contains('customer record exchanged'));
+      expect(model.docComment, contains('identity and contact details'));
+      // Field docs are also captured.
+      final idField = model.fields.firstWhere((f) => f.name == 'id');
+      expect(idField.docComment, contains('unique customer identifier'));
+    });
+
     test(
       'an empty @ExchangeableObjectConstructor body is convertible',
       () async {
@@ -292,6 +302,14 @@ void main() {
       expect(item.reason, contains('string-wire glue by hand'));
       // Informational only: the enum still converts.
       expect(mode.isMigratable, isTrue);
+    });
+
+    test('an exchangeable class doc comment is captured (118-119)', () async {
+      // ExchangeableDetector 117-119: the class documentationComment is
+      // joined into the model's docComment.
+      final model = await detectOne('exchangeable_doc');
+      expect(model.dialect, ModelDialect.exchangeableObject);
+      expect(model.docComment, contains('documented value object'));
     });
   });
 }

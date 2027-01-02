@@ -376,6 +376,33 @@ class \$Success implements \$Result {
       expect(result.error, contains('already exists'));
       expect(File(foo).readAsStringSync(), before);
     });
+
+    test('add-index parses a complex existing @ZorphyIndex '
+        '(unique/bracketed/quoted/nested via _parseIndexAnnotation)', () async {
+      // creation_helpers.dart 410-437, 452-467: the duplicate check parses
+      // each existing @ZorphyIndex — unique:true/false, bracketed components
+      // with #/quoted items, a quoted component outside brackets, and the
+      // top-level splitter with brackets and quotes.
+      final foo = writeEntity(
+        'Foo',
+        '@ZorphyEntity()\n'
+            '@ZorphyIndex(#a, #b, unique: true)\n'
+            "@ZorphyIndex.path(['x', 'y'])\n"
+            '@ZorphyIndex(#c, unique: false)\n'
+            '${entitySrc('Foo', 'String get a;\n  String get b;\n  String get c;\n  String get newfield;')}',
+      );
+      final result = await creator().addIndex(
+        'Foo',
+        IndexDefinition.parse('newfield'),
+      );
+      expect(result.isSuccess, isTrue, reason: result.error);
+      final updated = File(foo).readAsStringSync();
+      expect(updated, contains('#newfield')); // the new index was added
+      // The existing complex annotations survive the parse+re-emit.
+      expect(updated, contains('unique: true'));
+      expect(updated, contains('unique: false'));
+      expect(updated, contains('path'));
+    });
   });
 
   group('criterion 4 — pubspec zorphy.umbrella config hook', () {
@@ -930,6 +957,43 @@ Future<void> main() async {
           ),
         ),
       );
+    });
+  });
+
+  group('not-found / wrong-class paths (EntityCreator failure returns)', () {
+    test('removeField on a missing entity returns not-found (140)', () async {
+      final result = await creator().removeField('Missing', 'x');
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Entity not found'));
+    });
+
+    test('removeField when the class is absent from the file returns '
+        'Could not find class definition (147)', () async {
+      // The file exists but holds $Bar, not $Foo -> class lookup fails.
+      writeEntity('Foo', entitySrc('Bar', 'String get id;'));
+      final result = await creator().removeField('Foo', 'id');
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Could not find class definition'));
+    });
+
+    test('addIndex on a missing entity returns not-found (346)', () async {
+      final result = await creator().addIndex(
+        'Missing',
+        IndexDefinition.parse('x'),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Entity not found'));
+    });
+
+    test('addIndex when the class is absent returns Could not find class '
+        'definition (353)', () async {
+      writeEntity('Foo', entitySrc('Bar', 'String get id;'));
+      final result = await creator().addIndex(
+        'Foo',
+        IndexDefinition.parse('id'),
+      );
+      expect(result.isSuccess, isFalse);
+      expect(result.error, contains('Could not find class definition'));
     });
   });
 }

@@ -253,6 +253,50 @@ void main() {
       Link(p.join(root.path, 'src', 'loop')).createSync(root.path);
       expect(await collected(), [user]);
     }, skip: Platform.isWindows ? 'symlinks need privileges' : false);
+
+    test(
+      'a nested block comment in a file header is stripped without error',
+      () async {
+        // Covers the nested-block-comment increment in _stripLeadingTrivia
+        // (cli.dart 407-408): a `/* ... /* ... */ ... */` in the leading
+        // trivia of a scanned file.
+        final user = write('src/user.dart', 'class User {}\n');
+        final nested = write(
+          'src/nested.dart',
+          '/* outer /* inner */ still outer */\nclass Nested {}\n',
+        );
+        expect(await collected(), containsAll([user, nested]));
+      },
+    );
+
+    test(
+      'an unreadable subdirectory is skipped and an unreadable file is kept',
+      () async {
+        // Covers the walk's unreadable-directory `continue` (cli.dart 333)
+        // and the removeWhere's unreadable-file `return false` keep
+        // (cli.dart 362): a chmod-000 subdirectory is skipped while a
+        // chmod-000 .dart file is still collected (conservative keep).
+        final user = write('src/user.dart', 'class User {}\n');
+        final locked = Directory(p.join(root.path, 'locked'))..createSync();
+        File(p.join(locked.path, 'secret.dart'))
+            .writeAsStringSync('class Secret {}\n');
+        Process.runSync('chmod', ['000', locked.path]);
+        addTearDown(() => Process.runSync('chmod', ['700', locked.path]));
+        final lockedFile = write('src/lockedfile.dart', 'class Locked {}\n');
+        Process.runSync('chmod', ['000', lockedFile]);
+        addTearDown(() => Process.runSync('chmod', ['600', lockedFile]));
+        final files = await collected();
+        expect(files, contains(user)); // readable kept
+        expect(files, contains(lockedFile)); // unreadable file kept (362)
+        expect(
+          files,
+          isNot(
+            contains(p.join(locked.path, 'secret.dart')),
+          ), // unreadable dir skipped (333)
+        );
+      },
+      skip: _runsAsRoot ? 'root ignores directory permissions' : false,
+    );
   });
 
   group('part of detection', () {
@@ -283,6 +327,18 @@ void main() {
         expect(await collected(), contains(shared));
       },
     );
+
+    test('nested block comments in leading trivia are handled', () async {
+      // Nested /* */ inside a block comment must not terminate the trivia
+      // strip early (the depth counter keeps scanning to the matching close).
+      write('user.dart', 'class User {}\n');
+      final shared = write(
+        'shared.dart',
+        '/* outer /* inner */ still outer */\n'
+            'part of "library.dart";\nclass A {}\n',
+      );
+      expect(await collected(), contains(shared));
+    });
 
     test('a generated part with leading comments is still skipped', () async {
       // The banner survives the leading-trivia strip, so a generated part is

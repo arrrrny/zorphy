@@ -632,5 +632,27 @@ void main() {
       expect(source, contains('static URLRequest good()'));
       expect(source, isNot(contains('truncated')));
     });
+
+    test('a long malformed factory snippet is truncated at 120 chars', () {
+      final renderer = ZorphyRenderer();
+      final longSource =
+          'static URLRequest_ ${'x' * 200}'; // malformed: no body, >120 chars
+      renderer.render(
+        exchangeable(
+          name: 'URLRequest',
+          fields: const [
+            FreezedField(name: 'url', type: 'String', isRequired: true),
+          ],
+          staticMethods: [longSource],
+        ),
+      );
+
+      expect(renderer.warnings, hasLength(1));
+      final warning = renderer.warnings.single;
+      expect(warning, contains('skipped static factory'));
+      // The snippet is truncated at 120 chars with an ellipsis.
+      expect(warning, contains('…'));
+      expect(warning.length, lessThan(longSource.length));
+    });
   });
 }

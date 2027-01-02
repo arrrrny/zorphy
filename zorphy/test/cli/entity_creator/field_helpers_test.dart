@@ -370,4 +370,30 @@ void main() {
       expect(result.error, contains('not found'));
     });
   });
+
+  test('adds a field to an entity with a constructor and a nullable getter '
+      '(ctor name-collection + nullable read)', () async {
+    // field_helpers.dart 150-153 (constructor in the name collection),
+    // 209-211 (_memberName on a field/constructor), 231-232 (nullable getter
+    // type stripped of the '?').
+    final path = _writeEntity(
+      'Foo',
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          "part 'foo.zorphy.dart';\n"
+          'abstract class \$Foo {\n'
+          '  Foo();\n'
+          '  String? get opt;\n'
+          '  String get id;\n'
+          '}\n',
+    );
+    final result =
+        await EntityCreator(baseOutputDir: '$_tmp/lib/src/domain/entities')
+            .addFields('Foo', [
+              const FieldDefinition(name: 'newField', type: 'String'),
+            ]);
+    expect(result.isSuccess, isTrue, reason: '${result.error}');
+    final updated = _read(path);
+    expect(updated, contains('String get newField;'));
+    expect(updated, contains('String? get opt;')); // nullable preserved
+  });
 }
