@@ -977,7 +977,10 @@ Future<void> main() async {
     });
 
     test('addIndex on a missing entity returns not-found (346)', () async {
-      final result = await creator().addIndex('Missing', IndexDefinition.parse('x'));
+      final result = await creator().addIndex(
+        'Missing',
+        IndexDefinition.parse('x'),
+      );
       expect(result.isSuccess, isFalse);
       expect(result.error, contains('Entity not found'));
     });
@@ -985,7 +988,10 @@ Future<void> main() async {
     test('addIndex when the class is absent returns Could not find class '
         'definition (353)', () async {
       writeEntity('Foo', entitySrc('Bar', 'String get id;'));
-      final result = await creator().addIndex('Foo', IndexDefinition.parse('id'));
+      final result = await creator().addIndex(
+        'Foo',
+        IndexDefinition.parse('id'),
+      );
       expect(result.isSuccess, isFalse);
       expect(result.error, contains('Could not find class definition'));
     });

@@ -6,8 +6,10 @@ part 'input.freezed.dart';
 @freezed
 class DocGen with _$DocGen {
   const DocGen._();
+
   ///The documented body name.
   final String name;
+
   ///The documented body age.
   final int age;
 }
