@@ -1847,8 +1847,8 @@ lib/zorphy_cli.dart 0
 # mutant-line lib/src/emission/entity_descriptor_generator.dart 505 3
 # mutant-line lib/src/emission/entity_descriptor_generator.dart 518 1
 # mutant-line lib/src/emission/entity_descriptor_generator.dart 523 1
-# mutant-line lib/src/emission/entity_descriptor_generator.dart 528 1
-# mutant-line lib/src/emission/entity_descriptor_generator.dart 539 4
+# mutant-line lib/src/emission/entity_descriptor_generator.dart 532 1
+# mutant-line lib/src/emission/entity_descriptor_generator.dart 543 4
 # mutant-line lib/src/emission/entity_descriptor_generator/diff_helpers.dart 42 1
 # mutant-line lib/src/emission/entity_descriptor_generator/diff_helpers.dart 47 1
 # mutant-line lib/src/emission/entity_descriptor_generator/diff_helpers.dart 80 1
@@ -5234,8 +5234,8 @@ lib/zorphy_cli.dart 0
 # mutant-span lib/src/emission/entity_descriptor_generator.dart 505 505
 # mutant-span lib/src/emission/entity_descriptor_generator.dart 518 518
 # mutant-span lib/src/emission/entity_descriptor_generator.dart 523 524
-# mutant-span lib/src/emission/entity_descriptor_generator.dart 528 528
-# mutant-span lib/src/emission/entity_descriptor_generator.dart 539 539
+# mutant-span lib/src/emission/entity_descriptor_generator.dart 532 532
+# mutant-span lib/src/emission/entity_descriptor_generator.dart 543 543
 # mutant-span lib/src/emission/entity_descriptor_generator/diff_helpers.dart 42 42
 # mutant-span lib/src/emission/entity_descriptor_generator/diff_helpers.dart 47 47
 # mutant-span lib/src/emission/entity_descriptor_generator/diff_helpers.dart 80 80
