@@ -16,7 +16,7 @@ code_builder `Library` name and emitted `library enums;` at the top of
 `enums/index.dart`. A current analyzer (Dart 3.13+) flags that as
 `unnecessary_library_name` in a re-export barrel.
 
-## RED (before the fix)
+## **RED evidence** (before the fix)
 
 - New regression test, committed first:
   `test/cli/entity_creator_emission_test.dart` →
